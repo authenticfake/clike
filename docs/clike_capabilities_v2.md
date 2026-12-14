@@ -45,8 +45,8 @@ Supported Harper commands:
 /finalize
 /ragIndex <glob>
 /ragSearch <query>
-/agent-default claude|codex|auto
-/agent-model [claude|codex] [model|list]
+/agent-default claude|codex|opencode|auto
+/agent-model [claude|codex|opencode] [model|list]
 /agent-session [new|new all]
 ```
 

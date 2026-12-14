@@ -35,7 +35,7 @@ The current webview parser supports the following slash commands.
 - `/plan`
 - `/kit`
 - `/agent-model list` — list the models you can set: Codex from your Codex login (`~/.codex/models_cache.json`), Claude Code the aliases opus/sonnet/haiku and the Claude ids of the catalog; `(cloud too)` marks a model the cloud selector has as well. The cloud model is chosen separately, in the chat model selector
-- `/agent-model [claude|codex] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`); applies to chat and Harper phases, saved in the workspace settings
+- `/agent-model [claude|codex|opencode] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`); applies to chat and Harper phases, saved in the workspace settings
 - `/eval <REQ-ID>`
 - `/eval <REQ-ID> --fix ["hint"]` — auto-eval: repair from the real failures and re-evaluate (see `auto-eval.md`)
 - `/gate <REQ-ID>`
@@ -50,7 +50,7 @@ The current webview parser supports the following slash commands.
   sandbox (kcat, mysqldump, aws, kubectl, terraform, jdk@17…). CLike installs what an eval needs on
   its own after asking; `/tools` shows the catalog and what is installed, `add` installs and
   approves for the project (`.clike/eval-tools.yaml`). See `auto-eval.md`.
-- `/autopilot [N] [--executor cloud|codex|claude] [--methodology bmad] | stop | status` — the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each, a REQ that needs you parked with its reason (see below)
+- `/autopilot [N] [--executor cloud|codex|claude|opencode] [--methodology bmad] | stop | status` — the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each, a REQ that needs you parked with its reason (see below)
 - `/finalize`
 - `/extend` — appends REQs to the existing plan, plan only (see `CLike_Harper_Extend_Feature.md`); for a new release use `/idea --extend`
 
@@ -316,7 +316,7 @@ and then passes on a re-run is a nondeterministic warning, not a regression. A r
 files the candidate replaced names those files, with a short diff, for the repair.
 
 ### `/autopilot`
-`/autopilot [N] [--executor cloud|codex|claude] [--methodology bmad]`, `/autopilot stop`, `/autopilot status`.
+`/autopilot [N] [--executor cloud|codex|claude|opencode] [--methodology bmad]`, `/autopilot stop`, `/autopilot status`.
 
 ![/autopilot](images/autopilot.svg)
 
@@ -345,7 +345,7 @@ first open REQ whose dependencies are done).
   sandbox out of resources), is not a failure: the step waits `clike.autopilot.quotaWaitMinutes`
   (30) and retries, at most `clike.autopilot.quotaRetries` (8) times, then parks the REQ.
 - `N` stops after N promoted REQs; `stop` after the current step; Cancel stops it now.
-- `--executor cloud|codex|claude`: who writes the KITs and the repairs in this run (the chat's
+- `--executor cloud|codex|claude|opencode`: who writes the KITs and the repairs in this run (the chat's
   execution preference and local agent, set for the run and restored at the end); without it, as
   configured. The agent's model stays the one set with `/agent-model`.
 - `--methodology bmad`: the KIT runs as the BMAD developer, the eval with the BMAD QA advisory; the
