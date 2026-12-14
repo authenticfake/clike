@@ -19,6 +19,8 @@ import os
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
+from services import ltc as ltc_profile
+
 CASE = "acceptance::test-strength"
 
 _TEST_COMMAND_RE = re.compile(
@@ -49,19 +51,8 @@ def enabled() -> bool:
 
 
 def _ltc_commands(ltc: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    """Check id -> command, for every shape the runner accepts (checks / cases / commands)."""
-    doc = ltc or {}
-    items = doc.get("checks") or doc.get("cases") or doc.get("commands") or []
-    if isinstance(items, dict):
-        items = [{**raw, "id": name} if isinstance(raw, dict) else {"id": name, "run": raw} for name, raw in items.items()]
-    out: Dict[str, str] = {}
-    for index, item in enumerate(items if isinstance(items, list) else []):
-        if isinstance(item, str):
-            out[f"case::{index + 1}"] = item
-        elif isinstance(item, dict):
-            key = str(item.get("id") or item.get("name") or f"case::{index + 1}")
-            out[key] = str(item.get("command") or item.get("run") or item.get("cmd") or "")
-    return out
+    """Check name -> command, as the runner reads the profile."""
+    return ltc_profile.commands(ltc or {})
 
 
 def is_test_check(name: str, command: str) -> bool:

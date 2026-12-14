@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
+import eval_state_seal
 import eval_tools
 import sandbox_resources
 from services import lockfiles
@@ -36,6 +37,10 @@ _leaked = sorted(k for k in os.environ if _SECRET_ENV_NAME_RE.search(k))
 if _leaked:
     # Fail closed: a misconfigured deployment must not expose credentials to LTC commands.
     raise RuntimeError(f"eval sandbox refuses to start with credentials in its environment: {_leaked}")
+
+# The judge's state on the eval volume is sealed with a key held in this process's memory only
+# (eval_state_seal): a check, a child process, must not be able to read it.
+eval_state_seal.protect_process()
 
 app = FastAPI(title="CLike eval sandbox", docs_url=None, redoc_url=None, openapi_url=None)
 
