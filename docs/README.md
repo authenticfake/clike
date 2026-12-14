@@ -19,7 +19,8 @@ This documentation reflects the current source tree in the inspected package and
 - `harper-workflow.md` — IDEA → SPEC → PLAN → KIT → EVAL → GATE → FINALIZE, then `/idea --extend` for the next release
 - `auto-eval.md` — `/eval REQ --fix`: governed KIT ⇄ EVAL repair loop, regression of promoted REQs, gate warnings policy, extra cycles while improving
 - `artifacts.md` — canonical docs, run artifacts, candidate artifacts, and promotion files
-- `local-agents.md` — current local execution path, GPT Codex / Claude Code integration, and restrictions
+- `local-agents.md` — current local execution path, the three local agents (`claude_code`, `gpt_codex`, `opencode`), and restrictions
+- `local-model.md` — a local open-weight model on any platform: download, serve, use it in cloud or agent execution
 - `context-sources.md` — `.clike/context.yaml`: project files (requirements, UI references, data, ...) read by the phases, release folders (`docs/inputs/vN/`, `docs/reference/vN/`), formats and rules
 - `rag.md` — indexing, search, fetch, attachment strategy, repository grounding, and the Memory panel (project memory and CLike guide)
 - `git-and-promotion.md` — current Git behavior, stacked REQ branches, gate auto-merge promotion (3-way, conflicts, report), merge flow

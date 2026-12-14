@@ -44,13 +44,19 @@ _CONFIG_RE = re.compile(
 )
 # configurations that are runner configurations only through their test-runner section
 _SECTION_NAMES = {"pyproject.toml", "setup.cfg", "tox.ini"}
+# Java/Kotlin and .NET build files configure the test task: a test exclusion or skip there is a hook
+_BUILD_FILE_RE = re.compile(r"^(?:pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.runsettings)$")
+_BUILD_TEST_RELAXING_RE = re.compile(
+    r"skipTests|maven\.test\.skip|testFailureIgnore|ignoreFailures\s*=\s*true|failIfNoTests|excludeTestsMatching"
+    r"|<exclude>|<skip>\s*true|TestCaseFilter|\benabled\s*=\s*false|\bexclude\s*[(\x27\x22](?!.*\b(?:group|module)\b)"
+)
 _VITE_CONFIG_RE = re.compile(r"^vite\.config\.(?:js|cjs|mjs|ts|cts|mts)$")
 # options that leave tests out of a run, narrow it, or let an empty or failing run pass
 _RELAXING_RE = re.compile(
     r"testPathIgnorePatterns|modulePathIgnorePatterns|passWithNoTests|testNamePattern|onlyFailures|testMatch|testRegex"
     r"|testResultsProcessor|testRunner|\bexclude\b|\bgrep\b|\bskip\w*\b|\bignore(?:_?glob|Patterns)?\b|\bdeselect\b"
     r"|collect[-_]only|--co\b|\bxfail\b|collect_ignore|(?:^|[\s\x27\x22\[,=])-[km](?:\s|=|$)|\bforbidOnly\s*:\s*false|\bbail\s*:\s*0"
-    r"|\bnorecursedirs\b|\bpython_files\b|\bpython_functions\b|\bpython_classes\b|\bconfcutdir\b|-p\s+no:"
+    r"|\bnorecursedirs\b|\bpython_files\b|\bpython_functions\b|\bpython_classes\b|\bconfcutdir\b|-p\s+no:(?!(?:" + "|".join(sorted(quality_configs.HARMLESS_PYTEST_PLUGINS)) + r")(?![\w-]))"
 )
 # coverage settings are quality configurations (services/quality_configs.py), not test selection
 _COVERAGE_BLOCK_RE = re.compile(r"coverage\s*[:=]\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|^\s*\[(?:tool\.)?coverage[^\]]*\][^\[]*",
@@ -73,7 +79,7 @@ def is_candidate(rel: str) -> bool:
     name = parts[-1]
     return (
         name == "conftest.py" or bool(_INTERPRETER_HOOK_RE.match(name) or _CONFIG_RE.match(name))
-        or name in _SECTION_NAMES or bool(_VITE_CONFIG_RE.match(name))
+        or name in _SECTION_NAMES or bool(_VITE_CONFIG_RE.match(name)) or bool(_BUILD_FILE_RE.match(name))
         or (name == "__init__.py" and len(parts) > 1 and parts[-2] in _SHADOW_PACKAGES)
     )
 
@@ -109,10 +115,14 @@ def conftest_hooks(text: str) -> Set[str]:
     return hooks
 
 
-def _relaxing(text: str) -> Set[str]:
+def _relaxing(text: str, regex: "re.Pattern[str]" = _RELAXING_RE) -> Set[str]:
     """The relaxing lines of a configuration (coverage settings left out), normalized."""
     body = _COVERAGE_BLOCK_RE.sub("", text or "")
-    return {" ".join(line.split()) for line in body.splitlines() if _RELAXING_RE.search(line)}
+    return {" ".join(line.split()) for line in body.splitlines() if regex.search(line)}
+
+
+def _relaxing_of(name: str, text: str) -> Set[str]:
+    return _relaxing(text, _BUILD_TEST_RELAXING_RE) if _BUILD_FILE_RE.match(name) else _relaxing(text)
 
 
 def hook_reasons(rel: str, text: str) -> List[str]:
@@ -125,6 +135,9 @@ def hook_reasons(rel: str, text: str) -> List[str]:
         return [f"pytest hooks: {', '.join(sorted(hooks))}"] if hooks else []
     if _INTERPRETER_HOOK_RE.match(name) or (name == "__init__.py" and len(parts) > 1 and parts[-2] in _SHADOW_PACKAGES):
         return [f"interpreter hook or a module shadowing the test runner: {name}"]
+    if _BUILD_FILE_RE.match(name):
+        lines = sorted(_relaxing_of(name, text))
+        return [f"test task configuration that leaves tests out ({name}: {lines[0][:120]})"] if lines else []
     is_config = bool(_CONFIG_RE.match(name)) or (name in _SECTION_NAMES and re.search(
         r"^\s*\[(?:tool\.pytest[\w.]*|pytest|tool:pytest)\]", text or "", re.MULTILINE)) or (
         bool(_VITE_CONFIG_RE.match(name)) and re.search(r"\btest\s*:", text or ""))
@@ -145,7 +158,7 @@ def relaxed(rel: str, before: str, after: str) -> List[str]:
         return []
     if reasons[0].startswith("interpreter hook"):
         return [f"interpreter hook changed: {name}"] if (before or "") != (after or "") else []
-    added = sorted(_relaxing(after) - _relaxing(before))
+    added = sorted(_relaxing_of(name, after) - _relaxing_of(name, before))
     return [f"runner configuration relaxed: {'; '.join(line[:120] for line in added)}"] if added else []
 
 

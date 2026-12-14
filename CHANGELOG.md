@@ -11,6 +11,11 @@ fast as before.
 
 ### Added
 
+- **A local open-weight model on any platform, outside the stack.** `scripts/local-model.sh` (macOS, Linux) and
+  `scripts/local-model.ps1` (Windows) download a model into the user's model cache, serve it on `127.0.0.1:8100`
+  with the OpenAI chat API (an MLX server on Apple silicon, `llama-server` with a GGUF model elsewhere), check it,
+  and print the catalog entry (cloud execution through the gateway) and the agent's provider block (agent
+  execution). The model is never in the repository nor in the compose stack: [local model](docs/local-model.md).
 - **A third local agent for the Harper phases (`opencode`).** An open-source terminal agent that runs any model
   its configuration lists, a local open-weight one included: the Harper phases on a model that never leaves the
   machine, with no cloud account. It runs idea, spec, plan, the KIT and its repairs, the eval pre-pass, finalize and
@@ -108,6 +113,14 @@ fast as before.
 
 ### Changed
 
+- **Every ecosystem's packages and static checks, not only Python's.** Go, Maven, Gradle, NuGet and Cargo kept
+  their caches under the sandbox's `HOME`, a 1 GB memory-backed folder lost at every restart and too small for a
+  Java project's dependencies; they live on the eval volume now, shared by every eval and regression (Maven with
+  the resolver's file locks), and a value the KIT sets itself wins. Static checks of every ecosystem (`go vet`,
+  `clippy`, `checkstyle`, `detekt`, `rubocop`, `shellcheck`…) run beside the tests too, and those that rewrite
+  files stay in sequence. The test task of a Java/Kotlin or .NET build that leaves tests out after the lock
+  (`skipTests`, `excludeTestsMatching`, a `TestCaseFilter`…) blocks the gate like a pytest or jest hook.
+
 - **Python packages come from one shared cache.** The regression of a project with 25 promoted REQs spent a
   quarter of its time installing the same Python packages again, REQ after REQ: the KIT scripts pointed uv at a
   cache inside each run's temp folder, always empty. Every check now gets the eval volume's shared pip and uv
@@ -125,6 +138,11 @@ fast as before.
 
 ### Fixed
 
+- **Turning off pytest's cache is not a weakening.** A repair that made a project stricter (linters, strict typing,
+  test paths) and added `-p no:cacheprovider` to pytest's options — as CLike's own KIT examples do — was blocked
+  as `acceptance::integrity` (the runner configuration and the quality settings read it as a plugin turned off).
+  The plugins that keep every test and its verdict (cache, order, workers, output) may be turned off, in the
+  configuration and in a check command; any other plugin turned off (coverage, warnings…) still blocks.
 - **An agent KIT needs the same outputs as a cloud KIT.** A cloud KIT without its eval profile, acceptance coverage
   or docs is refused by the gateway; an agent KIT was accepted by the orchestrator with any one file, and only a
   weaker check in the extension stood in the way (an agent that exited with an error after one file was accepted

@@ -207,6 +207,7 @@ tool-oriented providers. `GET /v1/models` reports each entry's availability and,
 - An answer cut at the output limit or the context window is never written (`output_truncated`, as for every
   provider): raise `max_output_tokens` within what the server allows, or choose a model with a larger limit.
 - To compare models on the same projects, run the Harper benchmark with `--models` (`benchmark/README.md`).
+- A model on this machine, with the scripts that download and serve it: [local model](local-model.md).
 
 ### Default model choices
 Current defaults:

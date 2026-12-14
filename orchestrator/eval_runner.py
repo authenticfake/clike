@@ -752,6 +752,9 @@ _STATIC_CHECK_TOKENS = frozenset({
     "lint", "linter", "format", "fmt", "style", "ruff", "flake8", "pylint", "eslint", "prettier", "typecheck",
     "types", "type", "typing", "mypy", "pyright", "tsc", "security", "sast", "secret", "secrets", "audit",
     "bandit", "vuln", "vulns", "coverage", "cov", "syntax", "sbom", "license", "licenses",
+    # other ecosystems: Go, Rust, Java/Kotlin, .NET, Ruby, PHP, containers, IaC, shell
+    "vet", "golangci", "staticcheck", "gosec", "clippy", "checkstyle", "spotbugs", "pmd", "detekt", "ktlint",
+    "stylecop", "rubocop", "phpstan", "psalm", "hadolint", "tflint", "shellcheck", "semgrep", "trivy",
 })
 # Marks the report of a test-strength baseline run (EvalRunner(baseline=True)).
 TEST_STRENGTH_BASELINE_CASE = "env::test-strength-baseline"
@@ -773,22 +776,35 @@ _PARALLEL_STATIC_TOKENS = frozenset({
     "lint", "linter", "ruff", "flake8", "pylint", "eslint", "typecheck", "types", "type", "typing", "mypy",
     "pyright", "tsc", "security", "sast", "secret", "secrets", "audit", "bandit", "vuln", "vulns", "sbom",
     "license", "licenses", "syntax", "format", "fmt", "style", "prettier",
+    # other ecosystems: Go, Rust, Java/Kotlin, .NET, Ruby, PHP, containers, IaC, shell
+    "vet", "golangci", "staticcheck", "gosec", "clippy", "checkstyle", "spotbugs", "pmd", "detekt", "ktlint",
+    "stylecop", "rubocop", "phpstan", "psalm", "hadolint", "tflint", "shellcheck", "semgrep", "trivy",
 })
 # coverage runs the tests; a formatter or a linter that writes changes the files the tests read
 _SEQUENTIAL_TOKENS = frozenset({"coverage", "cov", "fix", "build", "compile", "install", "setup"})
 _FORMAT_TOKENS = frozenset({"format", "fmt", "style", "prettier"})
-_WRITES_FILES_RE = re.compile(r"--fix\b|--write\b|(?:^|\s)-w(?:\s|$)|--in-place\b|--unsafe-fixes\b")
+_WRITES_FILES_RE = re.compile(
+    r"--fix\b|--write\b|(?:^|\s)-w(?:\s|$)|--in-place\b|--unsafe-fixes\b"
+    r"|(?:^|\s)-F(?:\s|$)|--format(?:\s|$)|(?:^|\s)-[aA](?:\s|$)|--auto-?correct\b|spotless:?apply|\bfmt\b(?!.*--check)"
+)
 _CHECK_ONLY_RE = re.compile(r"--check\b|--diff\b|--list-different\b|--verify-no-changes\b|(?:^|\s)-l(?:\s|$)")
 # programs that run tests (by the program a command runs, never by a word in a path)
 _TEST_PROGRAMS = frozenset({
     "pytest", "py.test", "unittest", "nose", "nose2", "tox", "nox", "jest", "vitest", "mocha", "ava", "playwright",
-    "cypress", "karma", "rspec", "phpunit", "mvn", "gradle", "npm:test", "pnpm:test", "yarn:test", "bun:test",
+    "cypress", "karma", "rspec", "phpunit", "npm:test", "pnpm:test", "yarn:test", "bun:test",
 })
 _TEST_SUBCOMMAND_RE = re.compile(r"(?:^|[\s;&|(])(?:go|cargo|dotnet|deno|bun)\s+test\b")
+# Maven and Gradle run the tests through these lifecycle goals / tasks (checkstyle:check or detekt do not)
+_BUILD_TOOL_RE = re.compile(r"(?:^|[\s;&|(/])(?:mvn|mvnw|gradle|gradlew)(?:\.bat|\.cmd)?\b(?P<rest>[^;&|]*)")
+_BUILD_TEST_GOALS_RE = re.compile(
+    r"(?:^|\s)(?:(?:surefire|failsafe):)?(?:test\w*|verify|check|build|package|install|deploy|integration-test)(?:\s|$)"
+)
 
 
 def _runs_tests(command: str) -> bool:
-    return bool(set(ltc_profile.programs(command)) & _TEST_PROGRAMS) or bool(_TEST_SUBCOMMAND_RE.search(command))
+    if set(ltc_profile.programs(command)) & _TEST_PROGRAMS or _TEST_SUBCOMMAND_RE.search(command):
+        return True
+    return any(_BUILD_TEST_GOALS_RE.search(m.group("rest") + " ") for m in _BUILD_TOOL_RE.finditer(command))
 
 
 def parallel_static_checks() -> int:
@@ -1949,6 +1965,24 @@ class EvalRunner:
             log.info("npm store link %s -> %s failed: %s", src, dst, exc)
             shutil.rmtree(dst, ignore_errors=True)
             return False
+
+    def _toolchain_cache_env(self) -> Dict[str, str]:
+        """Package caches of the other ecosystems on the eval volume, shared by every eval and regression:
+        their defaults live under HOME, which in the sandbox is a 1 GB tmpfs (lost at every restart,
+        counted against the sandbox memory, and a Java project's dependencies could fill it). Content
+        caches, safe to share: the same artifacts, verified by their build tools; Maven gets the resolver's
+        file locks, since parallel regressions share its local repository."""
+        root = Path(os.getenv("XDG_CACHE_HOME") or (self._eval_base_dir() / ".cache"))
+        maven_repo = root / "m2"
+        return {
+            "GOMODCACHE": str(root / "go-mod"),
+            "GOCACHE": str(root / "go-build"),
+            "GRADLE_USER_HOME": str(root / "gradle"),
+            "MAVEN_OPTS": (f"-Dmaven.repo.local={maven_repo} -Daether.syncContext.named.factory=file-lock "
+                           "-Daether.syncContext.named.nameMapper=file-gav"),
+            "NUGET_PACKAGES": str(root / "nuget"),
+            "CARGO_HOME": str(root / "cargo"),
+        }
 
     def _npm_cache_dir(self) -> Path:
         """One npm cache per project, shared by the REQ, its regression and its services: the
@@ -4108,6 +4142,9 @@ class EvalRunner:
 
             "npm_config_cache": str(self._npm_cache_dir()),
             "NPM_CONFIG_CACHE": str(self._npm_cache_dir()),
+            # the KIT's own values win (a MAVEN_OPTS with -Xmx, a GRADLE_USER_HOME of its own)
+            **{k: v for k, v in self._toolchain_cache_env().items()
+               if not (isinstance(top_env, dict) and k in top_env) and k not in os.environ},
         }
 
         base_env = self._merge_env(

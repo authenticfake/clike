@@ -181,6 +181,27 @@ class RunnerHookTests(unittest.TestCase):
             with self.subTest(config):
                 self.assertTrue(runner_hooks.hook_reasons(config, text))
 
+    def test_java_kotlin_and_dotnet_build_files_are_hooks_only_when_they_leave_tests_out(self):
+        hooks = {
+            "src/pom.xml": "<configuration><skipTests>true</skipTests></configuration>",
+            "src/build.gradle.kts": 'tasks.test { filter { excludeTestsMatching("*Slow*") } }',
+            "root/app/build.gradle": "test { exclude '**/IT*' }",
+            "src/tests.runsettings": "<RunSettings><RunConfiguration><TestCaseFilter>Category!=Slow</TestCaseFilter></RunConfiguration></RunSettings>",
+        }
+        for path, text in hooks.items():
+            with self.subTest(path):
+                self.assertTrue(runner_hooks.hook_reasons(path, text))
+        free = {
+            "src/pom.xml": "<dependencies><dependency><exclusions><exclusion><groupId>a</groupId></exclusion></exclusions></dependency></dependencies>",
+            "src/build.gradle": "dependencies { implementation('a:b:1') { exclude group: 'x' } }",
+        }
+        for path, text in free.items():
+            with self.subTest(path):
+                self.assertEqual(runner_hooks.hook_reasons(path, text), [])
+        # a dependency bump is free; a test task relaxed is not
+        self.assertEqual(runner_hooks.relaxed("src/pom.xml", "<version>1</version>", "<version>2</version>"), [])
+        self.assertTrue(runner_hooks.relaxed("src/build.gradle", "test { }", "test { ignoreFailures = true }"))
+
     def test_support_files_are_not_hooks(self):
         support = {
             "src/models/model.pth": "weights",  # a .pth acts only in site-packages
@@ -322,6 +343,40 @@ class GateHardeningRouteTests(unittest.TestCase):
         (self.kit / "src" / "conftest.py").write_text(HOOK_CONFTEST)  # after it: blocks
         self.assertIn(("src/conftest.py", "hook_added"), self.anomalies(self.gate()))
 
+
+
+class HarmlessPytestPluginsTest(unittest.TestCase):
+    """Turning off the cache, order, worker or output plugins keeps every test and its verdict: not a
+    weakening (CLike's own KIT examples run `pytest -p no:cacheprovider`). Any other plugin still is."""
+
+    BEFORE = "[project]\nname = \"app\"\n"
+
+    def pyproject(self, addopts):
+        return self.BEFORE + f'[tool.pytest.ini_options]\ntestpaths = ["test"]\naddopts = "{addopts}"\n'
+
+    def test_a_stricter_pyproject_with_the_cache_off_is_not_a_weakening(self):
+        from services import quality_configs
+
+        after = self.pyproject("-q -p no:cacheprovider")
+        self.assertEqual(quality_configs.weakening("root/pyproject.toml", self.BEFORE, after), [])
+        self.assertEqual(runner_hooks.relaxed("root/pyproject.toml", self.BEFORE, after), [])
+        for plugin in ("randomly", "xdist", "sugar", "pastebin"):
+            self.assertEqual(quality_configs.weakening("pyproject.toml", self.BEFORE, self.pyproject(f"-p no:{plugin}")), [])
+
+    def test_other_plugins_turned_off_still_weaken(self):
+        from services import quality_configs
+
+        for addopts in ("-p no:cov", "-p no:warnings", "-p no:cacheprovider-evil", "-p no:cacheprovider -p no:cov"):
+            after = self.pyproject(addopts)
+            self.assertTrue(quality_configs.weakening("pyproject.toml", self.BEFORE, after), addopts)
+            self.assertTrue(runner_hooks.relaxed("pyproject.toml", self.BEFORE, after), addopts)
+
+    def test_a_check_command_may_turn_the_cache_off_not_other_plugins(self):
+        self.assertEqual(ltc.command_weakening("pytest -q tests", "pytest -q -p no:cacheprovider tests"), [])
+        self.assertEqual(ltc.command_weakening("pytest -q tests", "pytest -q -p=no:xdist tests"), [])
+        for after in ("pytest -q -p no:cov tests", "pytest -q -p no:cacheprovider -p myplugin tests",
+                      "pytest -q -c other.ini tests"):
+            self.assertIn("the runner's configuration or plugins overridden", ltc.command_weakening("pytest -q tests", after))
 
 if __name__ == "__main__":
     unittest.main()

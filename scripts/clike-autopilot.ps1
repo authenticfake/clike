@@ -1,7 +1,7 @@
 # /autopilot of CLike from PowerShell, Claude Code or Codex, through the extension MCP server
 # (VS Code open on the project, clike.mcp.extensionServerEnabled = true). Same as clike-autopilot.sh:
 #
-#   scripts/clike-autopilot.ps1 [-Via direct|claude|codex] start [N] [-Executor cloud|codex|claude] [-Methodology bmad]
+#   scripts/clike-autopilot.ps1 [-Via direct|claude|codex] start [N] [-Executor cloud|codex|claude|opencode] [-Methodology bmad]
 #   scripts/clike-autopilot.ps1 status | stop | wait
 #
 # Env: CLIKE_EXT_MCP_TOKEN, CLIKE_EXT_MCP_URL (default http://localhost:55742/mcp),
@@ -11,7 +11,7 @@ param(
   [ValidateSet('direct', 'claude', 'codex')][string]$Via = 'direct',
   [Parameter(Position = 0)][ValidateSet('start', 'status', 'stop', 'wait')][string]$Action = 'status',
   [Parameter(Position = 1)][int]$Max = 0,
-  [ValidateSet('', 'cloud', 'codex', 'claude')][string]$Executor = '',
+  [ValidateSet('', 'cloud', 'codex', 'claude', 'opencode')][string]$Executor = '',
   [ValidateSet('', 'bmad')][string]$Methodology = ''
 )
 $ErrorActionPreference = 'Stop'

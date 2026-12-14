@@ -138,6 +138,12 @@ def _mypy_override(m: Dict[str, Any], module: str, section: Dict[str, Any]) -> N
             m["ignored"].add(f"mypy[{module}]:{flag}=false")
 
 
+# pytest plugins whose absence leaves every test in the run and its verdict as it is (cache, order, workers,
+# output): turning them off is not a weakening. Any other `-p no:<plugin>` (cov, warnings, ...) is.
+HARMLESS_PYTEST_PLUGINS = frozenset({"cacheprovider", "randomly", "xdist", "sugar", "pastebin"})
+HARMLESS_PYTEST_PLUGIN_OFF = r"-p\s*=?\s*no:(?:" + "|".join(sorted(HARMLESS_PYTEST_PLUGINS)) + r")(?![\w-])"
+
+
 def _pytest(m: Dict[str, Any], section: Dict[str, Any]) -> None:
     raw = section.get("addopts")
     tokens = raw if isinstance(raw, list) else shlex.split(str(raw or ""), posix=True) if raw else []
@@ -152,7 +158,8 @@ def _pytest(m: Dict[str, Any], section: Dict[str, Any]) -> None:
             i += 2 if (not value and arg) else 1
             continue
         if head == "-p" and i + 1 < len(tokens) and tokens[i + 1].startswith("no:"):
-            m["ignored"].add(f"pytest:-p {tokens[i + 1]}")
+            if tokens[i + 1][3:] not in HARMLESS_PYTEST_PLUGINS:
+                m["ignored"].add(f"pytest:-p {tokens[i + 1]}")
             i += 2
             continue
         if head == "--cov-fail-under":
