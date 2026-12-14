@@ -132,8 +132,13 @@ Important environment variables in compose:
 Important environment variables in compose:
 - `MODELS_CONFIG=/workspace/configs/models.yaml`
 - `HARPER_TELEMETRY_DIR=/workspace/telemetry`
-- `CLIKE_TELEMETRY_RETENTION_DAYS` — delete telemetry files (prompts, raw provider responses,
-  rejected artifacts) older than N days; unset or `0` keeps everything (default).
+- `CLIKE_TELEMETRY_RETENTION_DAYS` — delete every telemetry file, cost records included, older than N
+  days; unset or `0` keeps the cost records (default).
+- `CLIKE_TELEMETRY_DUMP_RETENTION_DAYS` — full prompts, raw provider answers and rejected artifacts
+  (`prompt_debug/`, `llm_provider_raw/`, `clike_raw/`, `rejected/`): kept for 30 days by default;
+  `0` keeps them.
+- OpenAI Responses calls are sent with `store: false`: the provider does not keep the request and its
+  answer for later retrieval (CLike never reuses a stored response).
 - `HARPER_STUB_DIR=/workspace/gateway/stub`
 - `GATEWAY_DUMP_DIR=/app/runs/gateway_dumps`
 - `RAG_BASE_URL=http://orchestrator:8080/v1/rag`

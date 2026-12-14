@@ -105,6 +105,14 @@ explicit values are `read-only`, `workspace-write`, and `danger-full-access`; an
 explicit `read-only` is rejected for Harper phases (see below). Harper phases also
 pass `--skip-git-repo-check`, so they work in a project that is not a git repository yet.
 
+The agent's command line is CLike's. The orchestrator's package suggests how to run the agent, and
+only the flags CLike knows pass from it (`-p`, `--permission-mode`, `exec`, `--sandbox`,
+`--skip-git-repo-check`); anything else is dropped and reported in the chat
+(`⚠ CLike ignored agent flags …`). A wider permission than CLike's default — Claude Code
+`bypassPermissions`, Codex `danger-full-access` — is used only when you set it in
+`clike.claudeCode.permissionMode` / `clike.localAgent.codex.sandboxMode`, and an explicit
+`clike.localAgent.codex.sandboxMode` wins over the mode the package suggests.
+
 The configured model is checked before the agent starts: `clike.localAgent.codex.model`
 against the models of the Codex login (`~/.codex/models_cache.json`),
 `clike.claudeCode.model` against the Claude aliases and `claude-*` ids. An invalid id
