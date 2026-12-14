@@ -99,6 +99,10 @@ def _scenarios():
         _f(f"runs/kit/{REQ}/ci/LTC.json", json.dumps({"req_id": REQ, "checks": [{"id": "unit", "command": "pytest -q", "blocking": True}]})),
         _f(f"runs/kit/{REQ}/ci/HOWTO.md", "# HOWTO\n\nRun `pytest -q` from the KIT root.\n"),
         _f(f"runs/kit/{REQ}/ci/requirements.txt", "pytest\n"),
+        # the required outputs of every KIT, cloud or agent
+        _f(f"runs/kit/{REQ}/docs/README_{REQ}.md", f"# README {REQ}\n"),
+        _f(f"runs/kit/{REQ}/docs/KIT_{REQ}.md", f"# KIT {REQ}\n"),
+        _f(f"runs/kit/{REQ}/docs/ACCEPTANCE.json", json.dumps({"criteria": [{"id": "A01", "status": "done", "checks": ["unit"]}]})),
     ]
     extend_doc = "docs/harper/EXTEND_2026-10-04_REQ-003_REQ-003.md"
     return [

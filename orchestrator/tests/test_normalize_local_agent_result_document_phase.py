@@ -192,17 +192,47 @@ def test_kit_behavior_unchanged_requires_runs_kit_prefix():
     assert "local_agent_wrote_outside_allowed_roots" in result["errors"]
 
 
+KIT_OUTPUTS = ["runs/kit/REQ-1/docs/README_REQ-1.md", "runs/kit/REQ-1/docs/KIT_REQ-1.md", "runs/kit/REQ-1/ci/LTC.json",
+               "runs/kit/REQ-1/ci/HOWTO.md", "runs/kit/REQ-1/docs/ACCEPTANCE.json"]
+
+
 def test_kit_accepts_only_runs_kit_prefix():
     result = normalize_local_agent_result(
         {
             "phase": "kit",
             "req_id": "REQ-1",
             "files": [_file("runs/kit/REQ-1/src/foo.py")],
+            "present_paths": KIT_OUTPUTS,
             "exit_code": 0,
         }
     )
     assert result["ok"] is True
     assert {f["path"] for f in result["files"]} == {"runs/kit/REQ-1/src/foo.py"}
+
+
+def test_an_agent_kit_without_its_required_outputs_is_refused_as_in_the_cloud():
+    """Parity with the cloud KIT: no eval profile, acceptance coverage or docs, no KIT (an open-weight
+    model wrote only the source of pingboard REQ-001 and the KIT was accepted)."""
+    result = normalize_local_agent_result({
+        "phase": "kit", "req_id": "REQ-1", "exit_code": 0,
+        "files": [_file("runs/kit/REQ-1/src/foo.py"), _file("runs/kit/REQ-1/ci/FILE_REQUIREMENTS.json")],
+    })
+    assert result["ok"] is False
+    assert "kit_required_outputs_missing" in result["errors"]
+    warning = next(w for w in result["warnings"] if w.startswith("missing_required_outputs:"))
+    assert "runs/kit/REQ-1/ci/LTC.json" in warning and "runs/kit/REQ-1/docs/ACCEPTANCE.json" in warning
+    # a repair returns what it changed; the KIT's other files are in present_paths
+    repair = normalize_local_agent_result({
+        "phase": "kit", "req_id": "REQ-1", "exit_code": 0, "kit_stage": "repair",
+        "files": [_file("runs/kit/REQ-1/src/foo.py")], "present_paths": KIT_OUTPUTS,
+    })
+    assert repair["ok"] is True
+    # acceptance-first stage 1 delivers the tests and the profile only
+    stage = normalize_local_agent_result({
+        "phase": "kit", "req_id": "REQ-1", "exit_code": 0, "kit_stage": "acceptance",
+        "files": [_file("runs/kit/REQ-1/test/test_a.py"), _file("runs/kit/REQ-1/ci/LTC.json"), _file("runs/kit/REQ-1/ci/HOWTO.md")],
+    })
+    assert stage["ok"] is True
 
 
 def test_idea_missing_required_output_fails_clearly():
