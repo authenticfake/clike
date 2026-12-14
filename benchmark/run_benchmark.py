@@ -457,13 +457,25 @@ def _pricing(model: str) -> Optional[Dict[str, float]]:
     return None
 
 
+def usage_tokens(usage: Optional[Dict[str, Any]]) -> tuple:
+    """(input, output, total) of one step, whatever the provider calls them (input/output tokens,
+    prompt/completion tokens; a total the provider does not give is their sum)."""
+    u = usage or {}
+    tin = int(u.get("input_tokens") or u.get("prompt_tokens") or 0)
+    tout = int(u.get("output_tokens") or u.get("completion_tokens") or 0)
+    return tin, tout, int(u.get("total_tokens") or 0) or tin + tout
+
+
 def summarize(results: List[Dict[str, Any]], model: str) -> Dict[str, Any]:
     price = _pricing(model)
-    rows, tot = [], {"tokens": 0, "seconds": 0.0, "reqs": 0, "kit_ok": 0, "eval_pass": 0, "gate_pass": 0, "stack_ok": 0,
-                     "stack_checked": 0, "rejected": 0}
+    rows, tot = [], {"tokens": 0, "input_tokens": 0, "output_tokens": 0, "seconds": 0.0, "reqs": 0, "kit_ok": 0,
+                     "eval_pass": 0, "gate_pass": 0, "stack_ok": 0, "stack_checked": 0, "rejected": 0}
     for r in results:
         steps = r["steps"]
-        tokens = sum(int((s.get("usage") or {}).get("total_tokens") or 0) for s in steps)
+        per_step = [usage_tokens(s.get("usage")) for s in steps]
+        tokens = sum(t for _, _, t in per_step)
+        tot["input_tokens"] += sum(i for i, _, _ in per_step)
+        tot["output_tokens"] += sum(o for _, o, _ in per_step)
         seconds = sum(float(s.get("seconds") or 0) for s in steps)
         rejected = sum(1 for s in steps if s.get("status") != 200 or s.get("ok") is False)
         kit_ok = sum(1 for q in r["reqs"] if q.get("kit_ok"))
@@ -481,8 +493,13 @@ def summarize(results: List[Dict[str, Any]], model: str) -> Dict[str, Any]:
             tot[k] += v
     cost = None
     if price:
-        # without an input/output split per step we bound the cost with the output price
-        cost = round(tot["tokens"] / 1000 * float(price.get("output_per_1k", 0)), 2)
+        if tot["input_tokens"] or tot["output_tokens"]:
+            # the provider split: input and output at their own prices (cached input counted as input)
+            cost = round(tot["input_tokens"] / 1000 * float(price.get("input_per_1k", 0))
+                         + tot["output_tokens"] / 1000 * float(price.get("output_per_1k", 0)), 4)
+        else:
+            # no split reported: bound the cost with the output price
+            cost = round(tot["tokens"] / 1000 * float(price.get("output_per_1k", 0)), 2)
     return {"model": model, "rows": rows, "totals": tot, "cost_upper_bound_usd": cost,
             "tokens_per_promoted_req": (tot["tokens"] // tot["gate_pass"]) if tot["gate_pass"] else None}
 
@@ -506,9 +523,34 @@ def render_md(summary: Dict[str, Any], stamp: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _slug(model: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in model)
+
+
+def render_comparison(summaries: List[Dict[str, Any]], stamp: str) -> str:
+    """The models of one run side by side, on the same projects and the same REQ cap."""
+    lines = [f"# Harper benchmark — model comparison — {stamp}", "",
+             "Same projects, same REQ cap, same eval and gate for every model.", "",
+             "| Model | REQs run | GATE pass | EVAL pass | KIT ok | Repair cycles | Rejected steps | Tokens in | Tokens out | "
+             "Tokens per promoted REQ | Cost (USD) | Minutes |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for s in summaries:
+        t = s["totals"]
+        cycles = sum(int(r.get("repair_cycles") or 0) for r in s["rows"])
+        cost = s["cost_upper_bound_usd"]
+        lines.append(f"| `{s['model']}` | {t['reqs']} | {t['gate_pass']} | {t['eval_pass']} | {t['kit_ok']} | {cycles} | "
+                     f"{t['rejected']} | {t.get('input_tokens', 0)} | {t.get('output_tokens', 0)} | "
+                     f"{s['tokens_per_promoted_req'] or 'n/a'} | {cost if cost is not None else 'n/a'} | {round(t['seconds'] / 60, 1)} |")
+    lines += ["", "A model is better only when it promotes as many REQs (GATE pass) or more; cost and time decide among "
+              "those. Cost uses the catalog prices; without them it is n/a."]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", default="openai:gpt-6.1-sol")
+    ap.add_argument("--models", default="",
+                    help="comma-separated catalog ids: the same run for each model (cloud runner), side by side in COMPARISON.md")
     ap.add_argument("--max-reqs", type=int, default=2, help="KIT/EVAL/GATE only the first N REQs of each plan (cost cap)")
     ap.add_argument("--projects", default="", help="comma-separated subset of benchmark/projects.yaml")
     ap.add_argument("--runner", choices=["cloud", "agent"], default="cloud",
@@ -539,22 +581,34 @@ def main() -> None:
         wanted = set(args.projects.split(","))
         projects = [p for p in projects if p["name"] in wanted]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    ws_root = _projects_dir() / "clike-bench" / stamp
     client = Client(token)
-    results = []
-    for p in projects:
-        print(f"== {p['name']} ({p['complexity']})", flush=True)
-        results.append(run_project(client, p, args.model, args.max_reqs, ws_root, stamp,
-                                   runner=args.runner, executor=args.executor, agent_model=args.agent_model,
-                                   auto_eval=args.auto_eval, acceptance_first=args.acceptance_first))
-    label = args.model if args.runner == "cloud" else f"agent:{args.executor}{(':' + args.agent_model) if args.agent_model else ''}"
-    summary = summarize(results, label)
-    out_dir = REPO / "benchmark" / "results" / stamp
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "results.json").write_text(json.dumps({"summary": summary, "projects": results}, indent=2, ensure_ascii=False), encoding="utf-8")
-    (out_dir / "SUMMARY.md").write_text(render_md(summary, stamp), encoding="utf-8")
-    print(render_md(summary, stamp))
-    print(f"results: {out_dir}  workspaces: {ws_root}")
+    models = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else [args.model]
+    if len(models) > 1 and args.runner != "cloud":
+        sys.exit("--models compares catalog models: use it with --runner cloud")
+    summaries = []
+    for model in models:
+        # one sub-directory per model when several are compared, so their workspaces never mix
+        sub = _slug(model) if len(models) > 1 else ""
+        ws_root = _projects_dir() / "clike-bench" / stamp / sub if sub else _projects_dir() / "clike-bench" / stamp
+        results = []
+        for p in projects:
+            print(f"== {model} · {p['name']} ({p['complexity']})", flush=True)
+            results.append(run_project(client, p, model, args.max_reqs, ws_root, stamp,
+                                       runner=args.runner, executor=args.executor, agent_model=args.agent_model,
+                                       auto_eval=args.auto_eval, acceptance_first=args.acceptance_first))
+        label = model if args.runner == "cloud" else f"agent:{args.executor}{(':' + args.agent_model) if args.agent_model else ''}"
+        summary = summarize(results, label)
+        out_dir = REPO / "benchmark" / "results" / stamp / sub if sub else REPO / "benchmark" / "results" / stamp
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "results.json").write_text(json.dumps({"summary": summary, "projects": results}, indent=2, ensure_ascii=False), encoding="utf-8")
+        (out_dir / "SUMMARY.md").write_text(render_md(summary, stamp), encoding="utf-8")
+        print(render_md(summary, stamp))
+        print(f"results: {out_dir}  workspaces: {ws_root}")
+        summaries.append(summary)
+    if len(summaries) > 1:
+        comparison = render_comparison(summaries, stamp)
+        (REPO / "benchmark" / "results" / stamp / "COMPARISON.md").write_text(comparison, encoding="utf-8")
+        print(comparison)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,47 @@ models:
     context_window: 8192
     tags: [local, fast, coding]
 
+  # Open-weight models on an OpenAI-compatible server (provider openai_compatible; aliases deepseek,
+  # vllm): templates, disabled. Copy one, set the id, base_url, api_key_env (a *_API_KEY variable in
+  # .env, never CLIKE_*), the server's model name as remote_name, the context and output limits and
+  # the provider's prices (per 1k tokens) from its price list, then set enabled: true.
+  - id: open-weight:remote-template
+    name: open-weight-remote-template
+    provider: openai_compatible
+    base_url: https://api.example.com/v1
+    api_key_env: OPEN_WEIGHT_API_KEY
+    remote_name: remote-template-model
+    modality: chat
+    capability: large
+    latency: medium
+    cost: low
+    privacy: low
+    enabled: false
+    context_window: 131072
+    max_output_tokens: 32768
+    tags: [open-weight, cheap, coding]
+
+  # A server on this machine or the local network (e.g. an inference server in compose): plain http
+  # is accepted only for local addresses; local: true lets never_send_source_to_cloud keep it.
+  - id: open-weight:local-template
+    name: open-weight-local-template
+    provider: openai_compatible
+    base_url: http://host.containers.internal:8000/v1
+    remote_name: local-template-model
+    local: true
+    modality: chat
+    capability: medium
+    latency: medium
+    cost: ultra-low
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    privacy: high
+    enabled: false
+    context_window: 32768
+    max_output_tokens: 8192
+    tags: [open-weight, local, coding]
+
   - id: ollama:nomic-embed-text
     name: nomic-embed-text
     provider: ollama

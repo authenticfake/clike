@@ -5,7 +5,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter
 
 from config import load_models_cfg
-from providers_availability import model_availability, provider_availability
+from providers_availability import entry_availability, provider_availability
 from utils.model_catalog_validator import validate_catalog
 
 router = APIRouter()
@@ -50,7 +50,7 @@ async def list_models():
 
     annotated = []
     for m in models:
-        ok, reason = model_availability(str(m.get("provider") or ""), availability)
+        ok, reason = entry_availability(m, availability)
         entry = dict(m)
         entry["available"] = ok
         entry["unavailable_reason"] = reason

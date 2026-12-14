@@ -1,5 +1,7 @@
 from typing import List, Dict, Optional, Any
 
+from providers import endpoints
+
 
 def _score_by_weights(m: Dict[str, Any], weights: Dict[str, float]) -> float:
     cap = (m.get("capability") or "medium").lower()
@@ -178,7 +180,9 @@ def resolve_model(
     never_send_source_to_cloud = bool(routing.get("never_send_source_to_cloud", False))
 
     def _is_local(m: Dict[str, Any]) -> bool:
-        return str(m.get("provider") or "").lower() in {"ollama", "vllm"}
+        if endpoints.is_openai_compatible(m.get("provider")):
+            return endpoints.is_local_entry(m)
+        return str(m.get("provider") or "").lower() == "ollama"
 
     if never_send_source_to_cloud:
         local = [m for m in cands if _is_local(m)]

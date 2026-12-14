@@ -28,7 +28,17 @@ from utils.harper_canonical_validation import (
     attach_rejected_artifact_debug_refs,
     validate_canonical_harper_files,
 )
-from routes.chat import ANTHROPIC_API_KEY, ANTHROPIC_BASE, OLLAMA_OPENAI_BASE, OPENAI_API_KEY, _json, provider_not_configured
+from routes.chat import (
+    ANTHROPIC_API_KEY,
+    ANTHROPIC_BASE,
+    OLLAMA_OPENAI_BASE,
+    OPENAI_API_KEY,
+    _json,
+    catalog_endpoint,
+    match_catalog_entry,
+    provider_not_configured,
+)
+from providers import endpoints
 from providers import openai_compat as oai
 from providers import anthropic as anth
 import yaml
@@ -1037,17 +1047,7 @@ def _gw_load_models() -> list[dict]:
         return []
 
 def _gw_try_match_model(alias_or_id: str) -> Optional[dict]:
-    ms = (alias_or_id or "").strip().lower()
-    if not ms:
-        return None
-    models = _gw_load_models()
-    for m in models:
-        mid = str(m.get("id","")).lower()
-        name = str(m.get("name","")).lower()
-        rname = str(m.get("remote_name","")).lower()
-        if ms == mid or ms == name or ms == rname:
-            return m
-    return None
+    return match_catalog_entry(_gw_load_models(), alias_or_id)
 
 def _read_text(path: str) -> str:
     try:
@@ -2020,8 +2020,7 @@ async def run(req: HarperRunRequest,  request: Request):
         log.info("harper.rag enabled attachments=%s", len(req.attachments))
 
     provider = (
-        request.headers.get("X-CLike-Provider")
-        or (resolved_entry.get("provider") if isinstance(resolved_entry, dict) else None)
+        endpoints.effective_provider(request.headers.get("X-CLike-Provider"), resolved_entry)
         or _infer_provider_from_model_name(req.model)
         or ""
     ).lower().strip()
@@ -2443,6 +2442,23 @@ async def run(req: HarperRunRequest,  request: Request):
                 gen={**(req.gen or {}), "api": "chat", "max_tokens": eff_max},
                 timeout_s=timeout_sec,
                 base_url=OLLAMA_OPENAI_BASE,
+            )
+
+        elif endpoints.is_openai_compatible(provider):
+            # An open-weight model on an OpenAI-compatible server from the catalog. Servers differ
+            # on json_schema, so the file contract travels in the prompt, not in response_format.
+            ep = catalog_endpoint(resolved_entry, provider)
+            # eff_max is the budget: other token keys in gen would win over it in the payload
+            dropped = {"response_format", "max_completion_tokens", "max_output_tokens"}
+            gen = {k: v for k, v in (req.gen or {}).items() if k not in dropped}
+            llm_text = await oai.openai_complete_unified(
+                api_key=ep.api_key,
+                model=model,
+                messages=messages,
+                gen={**gen, "api": "chat", "max_tokens": eff_max,
+                     "token_param": oai.COMPATIBLE_TOKEN_PARAM},
+                timeout_s=timeout_sec,
+                base_url=ep.base_url,
             )
 
         elif provider == "anthropic":

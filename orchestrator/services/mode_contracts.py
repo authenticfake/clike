@@ -42,7 +42,7 @@ def apply_generate_contract(
 
     prov = str(provider or "").lower().strip()
     response_format_providers = {"openai", "azure_openai"}
-    tool_call_providers = {"ollama", "anthropic", "deepseek", "vllm"}
+    tool_call_providers = {"ollama", "anthropic", "deepseek", "vllm", "openai_compatible"}
 
     out.pop("tools", None)
     out.pop("tool_choice", None)

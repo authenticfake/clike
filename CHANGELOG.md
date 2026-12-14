@@ -9,6 +9,24 @@ locked tests. A model that takes the shortest path to green finds them sooner th
 before cheaper models go behind the gate. Every rule runs on text CLike already reads, so eval and gate are as
 fast as before.
 
+### Added
+
+- **Open-weight models on any OpenAI-compatible server.** A new provider kind, `openai_compatible`, reaches
+  every server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
+  server — so adding a model is a catalog entry, not code: `base_url`, `api_key_env`, `remote_name`, prices and
+  context. It runs the cloud phases (`/spec`, `/plan`, `/kit`, repairs) and the chat, with the same eval and
+  gate as every other executor. Two provider names the catalog validator accepted before but never routed (a
+  request answered 400) are now names of this kind. Calls use the chat API with `max_tokens` and the caller's
+  temperature; the file contract travels in the prompt, never as `response_format`. A leading `<think>` block
+  of a reasoning model is left out before the files are read, so a draft inside the reasoning never becomes a
+  file. The catalog ships two disabled templates, a remote server and a local one.
+- **Models side by side in the Harper benchmark.** `--models a,b,c` runs the same projects for each catalog
+  model and writes `COMPARISON.md`: REQs promoted, eval and KIT results, repair cycles, input and output
+  tokens, tokens per promoted REQ, cost and minutes.
+- **Each model is available on its own.** `GET /v1/models` reports an OpenAI-compatible entry available when it
+  is enabled, its endpoint is valid and its key is set, with the reason otherwise (`missing <KEY>`); a remote one
+  counts as a cloud provider, a local one as local.
+
 ### Security
 
 - **A repair can fix a check's command, never weaken it.** A repair could replace the command of a check with
@@ -48,6 +66,18 @@ fast as before.
   the chat and never committed by CLike.
 - **A skills manifest cannot delete outside the skills folder.** A skill listed in `.clike-skills.json` was
   removed by name without checking the name; only valid skill names are removed now.
+- **The catalog decides where a key goes.** The endpoint of an OpenAI-compatible model comes only from the
+  catalog (mounted read-only), never from a request: the request's `base_url`, `provider` and `remote_name` are
+  ignored for this kind, so a caller can neither send the gateway's key to another host nor make it pay for a
+  model the catalog does not declare. The key is read from a variable named `*_API_KEY` that is not CLike's own
+  (`CLIKE_*`); a remote server is reached over `https` only (plain `http` only for loopback, private addresses
+  and single-label hosts such as a compose service; never for link-local addresses, where cloud instance
+  metadata lives); the URL carries no credentials, query or fragment. An entry that breaks a rule is reported
+  by the catalog validator and answers 400 (`model_endpoint_invalid`); an entry without `enabled: true` (a
+  template) cannot be called; a missing key answers 503 (`provider_not_configured`).
+- **Local is declared, never guessed.** `never_send_source_to_cloud` and `prefer_local_for_codegen` keep an
+  OpenAI-compatible model only when its entry says `local: true` and its `base_url` is local too — a private
+  address can still be a cloud network. Before, an entry counted as local by its provider name alone.
 
 ### Changed
 
@@ -76,6 +106,11 @@ fast as before.
 - **/eval and /gate always release their run.** A cancel or an error left the run marked as in progress, and the
   MCP tools and /autopilot refused to start until the window was reloaded.
 - **A KIT without `plan.json` in its context no longer fails with an internal error** (the dependency lookup).
+- **The benchmark counts every provider's tokens.** It summed only `total_tokens`, which some providers do not
+  report: their runs showed zero tokens and no cost. Input and output tokens are read under either name now, and
+  the cost uses the input and output prices instead of bounding everything with the output price.
+- **A model is found by its id first.** The gateway matched a requested model against id, name and remote name
+  in catalog order; the id, unique, now wins over a name another entry may share.
 
 ## [1.11.0] — 2026-11-19 — Tests that verify the change
 

@@ -6,6 +6,7 @@ from typing import List, Dict, Any, Optional, Union
 
 from providers import openai_compat as oai
 from providers import anthropic as anth
+from providers import endpoints
 from config import load_models_cfg
 
 OPENAI_BASE = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
@@ -25,11 +26,11 @@ def provider_error_status(result: Any) -> int:
     return 429 if upstream == 429 else 502
 
 
-def provider_not_configured(provider: str) -> HTTPException:
+def provider_not_configured(provider: str, env: str | None = None) -> HTTPException:
     """The gateway has no credentials for ``provider``: a server configuration problem (503), not a
     client authentication failure, so it is never reported as 401 (the extension reserves 401/503
     with a top-level ``code`` for the service token)."""
-    env = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}.get(provider, f"{provider.upper()}_API_KEY")
+    env = env or {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}.get(provider, f"{provider.upper()}_API_KEY")
     return HTTPException(503, detail={
         "code": "provider_not_configured",
         "message": f"provider '{provider}' is not configured on the gateway ({env} is not set)",
@@ -45,6 +46,18 @@ def raise_for_provider_failure(result: Any, model: str) -> Any:
             detail={"message": f"provider call failed for model={model}", "errors": errors[:5]},
         )
     return result
+
+
+def catalog_endpoint(entry: dict | None, provider: str) -> endpoints.Endpoint:
+    """The OpenAI-compatible endpoint of a catalog entry: 503 when its key is not set, 400 when the
+    entry is missing or misconfigured (the endpoint never comes from the request)."""
+    try:
+        return endpoints.resolve_endpoint(entry)
+    except endpoints.EndpointError as e:
+        if e.missing_key:
+            raise provider_not_configured(provider, e.missing_key)
+        raise HTTPException(400, detail={"code": "model_endpoint_invalid", "message": str(e)})
+
 
 router = APIRouter()
 log = logging.getLogger("gateway.chat")
@@ -84,7 +97,8 @@ def _sanitize_mode_contract_payload(provider: str, mode_contract: dict | None, r
         tc = None
 
     # Tool-oriented providers should not receive response_format.
-    if prov in {"anthropic", "ollama", "deepseek", "vllm"} and rf:
+    # (OpenAI-compatible servers differ on json_schema, so the file contract travels in the prompt.)
+    if (prov in {"anthropic", "ollama"} or endpoints.is_openai_compatible(prov)) and rf:
         rf = None
 
     return {
@@ -109,7 +123,7 @@ class ChatRequest(BaseModel):
     profile: Optional[str] = None
     timeout: Optional[float] = None
 
-    provider: Optional[str] = Field(None, description="openai|anthropic|vllm|ollama|deepseek")
+    provider: Optional[str] = Field(None, description="openai|anthropic|ollama|openai_compatible")
     base_url: Optional[str] = None
     remote_name: Optional[str] = None
     max_completion_tokens: Optional[int] = Field(None, description="GPT-5 style")
@@ -136,36 +150,32 @@ def _load_model_catalog() -> list[dict]:
     except Exception:
         return []
 
-def _match_model_entry(model_name: str) -> dict | None:
+def match_catalog_entry(models: list[dict], model_name: str) -> dict | None:
+    """The catalog entry for a model: by id first, then by name or remote name. The id is unique,
+    while two hosts can serve the same remote model (one name, two prices and two keys)."""
     wanted = (model_name or "").strip().lower()
     if not wanted:
         return None
-
-    for m in _load_model_catalog():
-        mid = str(m.get("id") or "").strip().lower()
-        name = str(m.get("name") or "").strip().lower()
-        remote = str(m.get("remote_name") or "").strip().lower()
-
-        if wanted in {mid, name, remote}:
+    for m in models:
+        if str(m.get("id") or "").strip().lower() == wanted:
             return m
-
-        # Accept "provider:name"
-        if ":" in wanted and wanted == mid:
+    for m in models:
+        names = {str(m.get(k) or "").strip().lower() for k in ("name", "remote_name")}
+        if wanted in names:
             return m
-
     return None
+
+
+def _match_model_entry(model_name: str) -> dict | None:
+    return match_catalog_entry(_load_model_catalog(), model_name)
 # ---------- Endpoint ----------
 @router.post("/v1/chat/completions")
 async def chat_completions(req: ChatRequest,  request: Request):
     resolved_entry = _match_model_entry(req.model)
 
-    provider = (
-        req.provider
-        or request.headers.get("X-CLike-Provider")
-        or (resolved_entry or {}).get("provider")
-        or _infer_provider(req.model)
-        or ""
-    ).lower().strip()
+    provider = endpoints.effective_provider(
+        req.provider or request.headers.get("X-CLike-Provider"), resolved_entry
+    ) or _infer_provider(req.model)
 
     model = (
         req.remote_name
@@ -173,6 +183,9 @@ async def chat_completions(req: ChatRequest,  request: Request):
         or (resolved_entry or {}).get("name")
         or req.model
     )
+    if endpoints.is_openai_compatible(provider):
+        # the catalog decides which model the gateway's key pays for
+        model = (resolved_entry or {}).get("remote_name") or (resolved_entry or {}).get("name") or req.model
     # Convert ChatMessage (pydantic) -> dict
     messages = []
     for m in (req.messages or []):
@@ -231,6 +244,12 @@ async def chat_completions(req: ChatRequest,  request: Request):
         data = await oai.chat(OLLAMA_OPENAI_BASE, "ollama", model, messages, temperature=temperature,
                               max_tokens=max_tokens, tools=tools, tool_choice=tool_choice,
                               response_format=response_format, timeout=timeout)
+        return raise_for_provider_failure(data, model)
+    if endpoints.is_openai_compatible(provider):
+        ep = catalog_endpoint(resolved_entry, provider)
+        data = await oai.chat(ep.base_url, ep.api_key, model, messages, temperature=temperature,
+                              max_tokens=max_tokens, tools=tools, tool_choice=tool_choice,
+                              response_format=response_format, timeout=timeout, compatible=True)
         return raise_for_provider_failure(data, model)
     elif provider == "anthropic":
         if not ANTHROPIC_API_KEY:
