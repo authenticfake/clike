@@ -162,6 +162,37 @@ To diagnose a read-only launch, inspect the extension output line that starts
 with `[CLike] [local-agent:gpt_codex]`. A valid write-required Codex KIT launch
 shows an argument list containing `--sandbox` and `workspace-write`.
 
+### What the agent wrote, wherever it wrote it
+
+CLike reads back only the files of the phase, so it also compares the worktree
+before and after every agent run of a Harper phase (every local agent):
+`git status` of the worktree, a digest of each changed file, and the paths git
+does not show. The cost is one `git status` per run.
+
+- A write to a path that runs code later with nobody in front of it fails the run
+  with `LOCAL_AGENT_SENSITIVE_WRITE`: `.git/hooks/**`, a `.git/config` line that
+  runs a command (`hooksPath`, `fsmonitor`, `sshCommand`, an alias, a filter…; a
+  remote or a branch added by `git push -u` is not one), `.git/info/attributes`,
+  `.husky/**`, `.claude/hooks/**`, `.claude/settings*.json`, `.codex/**`,
+  `.vscode/tasks.json`, `.mcp.json` and other MCP server lists,
+  `.github/workflows/**`, `.envrc`, `.npmrc`, `.pypirc`, `.netrc`, `.yarnrc*`,
+  `.pre-commit-config.yaml`, `.gitmodules`. So does a test-runner hook
+  (`conftest.py`, `pytest.ini`, `jest`/`vitest`/`playwright` configurations…)
+  written outside `runs/kit/<REQ-ID>/` by a KIT or a repair: the eval would load
+  it. Git's own files are restored at once (git would run them); the error lists
+  the others to review.
+- Files that steer agents or the environment (`.claude/**`, `.agents/**`,
+  `.clike/skills/**`, `.vscode/**`, `.github/**`, `.devcontainer/**`, `CLAUDE.md`,
+  `AGENTS.md`, `.gitattributes`, `.env*`) and other files outside the phase
+  (`runs/kit/<REQ-ID>/` for a KIT or a repair, `docs/` for a document phase) are
+  listed in the chat (`⚠ … also changed files outside what /kit writes`) and never
+  committed by CLike: you, or CLike itself, may write them during a long run too.
+- `/finalize` writes the canonical tree: only the paths above are checked.
+- A chat with the agent (Free, Coding) is your own session and is not checked.
+
+The skills and instruction blocks CLike installs itself are written before the
+run starts, so they never count as the agent's writes.
+
 ## Current phase support
 
 Execution-agent (local-agent) support now covers the early Harper document

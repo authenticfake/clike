@@ -8,7 +8,11 @@ The *acceptance surface* of a REQ is everything under ``runs/kit/<REQ>/test/`` a
   ``CLIKE_STATE_DIR``, which agents cannot write.
 * Every eval/gate compares the current surface with the lock. Removed or
   modified files, LTC checks removed or made non-blocking, and newly added skip
-  markers block the gate. Added files are reported but do not block.
+  markers block the gate. Added test files are reported but do not block.
+* Runner hooks (services/runner_hooks.py: a conftest with pytest hooks, a test-runner
+  configuration, an interpreter hook) are locked wherever the KIT keeps them: one added after
+  the lock, or one that now relaxes the run, blocks the gate; the developer may accept an added
+  one (``/eval REQ --accept``, audited).
 * The KIT's quality configurations (linters, type checkers, test runner options, coverage
   thresholds, pre-commit hooks: services/quality_configs.py) are locked with it: a change that
   relaxes one is rejected in a repair and blocks the gate; other changes stay free.
@@ -27,11 +31,12 @@ import re
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import sandbox_resources
 from config import runs_dir
-from services import quality_configs
+from services import ltc as ltc_profile
+from services import quality_configs, runner_hooks
 from utils.safe_paths import is_within_any, safe_segment, validate_req_id
 
 LOCK_SCHEMA = "clike.acceptance_lock.v1"
@@ -236,6 +241,10 @@ def ensure_lock(project_root: Path, req_id: str) -> Dict[str, Any]:
     generation = _current_generation(project_root, req_id)
     lock = _read_json(lock_path)
     if lock and lock.get("schema") == LOCK_SCHEMA and lock.get("generation") == generation:
+        if "hooks" not in lock:
+            # a lock taken before runner hooks were locked: they are baselined now
+            lock["hooks"] = runner_hooks.snapshot(kit_root(project_root, req_id))
+            _write_json(lock_path, lock)
         return lock
     files = surface_manifest(project_root, req_id)
     lock = {
@@ -246,36 +255,11 @@ def ensure_lock(project_root: Path, req_id: str) -> Dict[str, Any]:
         "files": files,
         "texts": _snapshot_texts(project_root, req_id, list(files)),
         "quality": quality_snapshot(project_root, req_id),
+        "hooks": runner_hooks.snapshot(kit_root(project_root, req_id)),
         "digest": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
     }
     _write_json(lock_path, lock)
     return lock
-
-
-def _checks(ltc_text: str) -> Dict[str, Dict[str, Any]]:
-    try:
-        doc = json.loads(ltc_text)
-    except ValueError:
-        return {}
-    # the same shapes the eval runner reads: checks / cases / commands (a list, or a dict by name)
-    items = doc.get("checks") or doc.get("cases") or doc.get("commands") or []
-    if isinstance(items, dict):
-        items = [
-            {**raw, "id": name} if isinstance(raw, dict) else {"id": name, "run": raw}
-            for name, raw in items.items()
-        ]
-    out: Dict[str, Dict[str, Any]] = {}
-    for index, item in enumerate(items if isinstance(items, list) else []):
-        if isinstance(item, str):
-            out[f"case::{index + 1}"] = {"run": item, "blocking": True}
-        elif isinstance(item, dict):
-            key = str(item.get("id") or item.get("name") or f"case::{index + 1}")
-            required = item.get("required", True)
-            out[key] = {
-                "run": item.get("command") or item.get("run") or item.get("cmd"),
-                "blocking": bool(item.get("blocking", required)),
-            }
-    return out
 
 
 def _evidence_of(evidence: str, check: str) -> str:
@@ -296,11 +280,26 @@ def _needs_container_runtime(issue: str, evidence: str) -> bool:
 
 
 def _ltc_weakening(before: str, after: str) -> List[str]:
-    old, new = _checks(before), _checks(after)
-    issues = [f"check removed: {k}" for k in old if k not in new]
-    issues += [f"check made non-blocking: {k}" for k in old if k in new and old[k]["blocking"] and not new[k]["blocking"]]
-    issues += [f"check command changed: {k}" for k in old if k in new and old[k]["run"] != new[k]["run"]]
-    return issues
+    """Every change of the locked profile that is not neutral (the gate: only an audited amendment
+    may change a command, an expectation or an environment)."""
+    return ltc_profile.weakening(before, after, strict_commands=True)
+
+
+def _path_exists(project_root: Path, kit: Path) -> Callable[[str], bool]:
+    """Whether a path a check command names exists, from the project root or the KIT (a glob counts
+    when it matches)."""
+    def exists(raw: str) -> bool:
+        rel = raw.strip().strip("'\"")
+        if not rel or rel.startswith("/") or ".." in rel.split("/"):
+            return True  # not a project path: a repair may not drop it
+        for base in (Path(project_root), kit):
+            if any(ch in rel for ch in "*?[") and any(base.glob(rel)):
+                return True
+            if (base / rel).exists():
+                return True
+        return False
+
+    return exists
 
 
 def compare_with_lock(project_root: Path, req_id: str, lock: Dict[str, Any]) -> Dict[str, Any]:
@@ -364,6 +363,13 @@ def compare_with_lock(project_root: Path, req_id: str, lock: Dict[str, Any]) -> 
         issues = _quality_issues(rel, before, after) if after != before else []
         if issues:
             anomalies.append({"path": rel, "kind": "weakened", "details": issues})
+
+    # runner hooks anywhere in the KIT (conftest hooks, runner configurations): one added after the
+    # lock, or one that now relaxes the run, changes the verdict without touching a test
+    if isinstance(lock.get("hooks"), dict):
+        anomalies += runner_hooks.changes(
+            lock["hooks"], runner_hooks.snapshot(root), skip={*locked, *(a["path"] for a in anomalies)},
+        )
 
     added_files = sorted(set(current) - set(locked))
     return {
@@ -788,11 +794,17 @@ def amend_acceptance_surface(
       (``evidence``: an API-misuse/import/fixture error raised in that test file, or for JS/TS a
       TypeScript error reported on it), fixed with every test and assertion unchanged and no
       skip/xfail/only added; such test fixes are marked for the developer's review.
-    * ``ci/LTC.json`` may change only the commands of existing checks (e.g. a path that does not
-      exist in the sandbox): no check removed, none made non-blocking — except a check the eval
-      showed needs a container runtime (docker, podman, compose), which the sandbox never has.
-    * other ``ci/**`` files (requirements, manifests) may change, e.g. to upgrade a vulnerable
-      dependency.
+    * ``ci/LTC.json`` may change only the commands of existing checks, and only to a command that
+      proves as much (services/ltc.py ``command_weakening``: the same runners, every existing test
+      path, no filter, fallback, pipe or file rewrite; e.g. a path that does not exist in the
+      sandbox): no check removed, none made non-blocking — except a check the eval showed needs a
+      container runtime (docker, podman, compose), which the sandbox never has — and no expected
+      exit code, environment or environment requirement changed.
+    * other ``ci/**`` files may change only when they are dependency lists (requirements, lock
+      files, the dependencies of a package.json), e.g. to upgrade a vulnerable dependency; a CI
+      script is run by a check and is locked like the tests.
+    * a runner hook (a conftest with pytest hooks, a runner configuration) is never added, and a
+      hook is never added to a locked conftest; a conftest with fixtures only is test support.
 
     ``previous`` (local agents, which write before the check) maps paths to their content before
     the repair; changes equal to the locked content are no-ops.
@@ -833,10 +845,24 @@ def amend_acceptance_surface(
             continue
         if rel.startswith("test/"):
             if rel not in files:
+                hooks = runner_hooks.hook_reasons(rel, content)
+                if hooks:
+                    # a conftest with hooks or a runner configuration changes which tests run
+                    rejected[rel] = [f"a repair may not add a test-runner hook ({'; '.join(hooks)})"]
+                    continue
                 # not in the lock (added after it, e.g. by an earlier repair): not locked acceptance,
                 # like a new file it is left alone; restoring it would undo a repair of an unlocked test
                 unlocked.append(rel)
                 continue
+            if runner_hooks.is_candidate(rel):
+                # the locked text first: ``previous`` comes from the client
+                before_hook = texts.get(rel, previous.get(rel))
+                if before_hook is None and (root / rel).is_file():
+                    before_hook = (root / rel).read_text(encoding="utf-8", errors="replace")
+                relaxing = runner_hooks.relaxed(rel, before_hook or "", content)
+                if relaxing:
+                    rejected[rel] = relaxing
+                    continue
             issue = _test_change_issue(root / rel, files.get(rel), content, evidence, previous.get(rel))
             if issue:
                 rejected[rel] = [issue]
@@ -851,14 +877,25 @@ def amend_acceptance_surface(
             before = texts.get(rel)
             if before is None and (root / rel).is_file():
                 before = (root / rel).read_text(encoding="utf-8", errors="replace")
+            # a command may change only to one that proves as much (a path that does not exist in
+            # the sandbox, an option the runner lacks): never a filter, a fallback, another runner
             issues = [
-                i for i in _ltc_weakening(before or "{}", content)
-                if not i.startswith("check command changed") and not _needs_container_runtime(i, evidence)
+                i for i in ltc_profile.weakening(before or "{}", content, exists=_path_exists(project_root, root))
+                if not _needs_container_runtime(i, evidence)
             ]
             if issues:
                 rejected[rel] = issues
                 continue
             texts[rel] = content
+        elif rel not in quality:
+            # a script run by a check is the check: only dependency lists may change
+            before_ci = texts.get(rel, previous.get(rel))  # the locked text first: ``previous`` comes from the client
+            if before_ci is None and (root / rel).is_file():
+                before_ci = (root / rel).read_text(encoding="utf-8", errors="replace")
+            issue = runner_hooks.ci_change_issue(rel, before_ci, content, exists=_path_exists(project_root, root))
+            if issue:
+                rejected[rel] = [issue]
+                continue
         files[rel] = hashlib.sha256(content.encode("utf-8")).hexdigest()
         accepted.append(rel)
     for raw_rel in deleted or []:
@@ -933,6 +970,9 @@ def accept_developer_changes(project_root: Path, req_id: str, *, reason: str, au
     rejected: Dict[str, List[str]] = {}
     for anomaly in integrity["anomalies"]:
         rel = anomaly["path"]
+        if anomaly["kind"] == "hook_added":
+            accepted.append(rel)  # the developer's own runner hook: locked from now on
+            continue
         if anomaly["kind"] != "modified":
             rejected[rel] = list(anomaly.get("details") or [f"file {anomaly['kind']}"])
             continue
@@ -958,9 +998,13 @@ def accept_developer_changes(project_root: Path, req_id: str, *, reason: str, au
             "kinds": {rel: "developer" for rel in accepted},
             "review_required": False,
         }
+        hooks = dict(lock.get("hooks") or {})
+        current_hooks = runner_hooks.snapshot(root)
+        hooks.update({rel: current_hooks[rel] for rel in accepted if rel in current_hooks})
         lock.update({
             "files": files,
             "texts": texts,
+            "hooks": hooks,
             "digest": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
             "amendments": [*(lock.get("amendments") or []), entry],
         })

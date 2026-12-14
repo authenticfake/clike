@@ -18,6 +18,7 @@ const extensionMcp = require('./extension-mcp');
 const autopilot = require('./autopilot');
 const { safePanel, panelPost } = require('./safe-panel');
 const { syncAgentSkills, lockedRootsEnv } = require('./agent-skills');
+const { agentWriteScope } = require('./agent-write-guard');
 const { extractSessionId, sessionToResume, rememberSession, resumeArgs } = require('./agent-sessions');
 const KIT_SESSIONS_KEY = 'clike.kitAgentSessions';
 const { projectUseCaseCoverage, useCaseCoverageMessage, projectScenarioCoverage, scenarioCoverageMessage } = require('./use-case-coverage');
@@ -1332,6 +1333,9 @@ async function executeLocalAgentPackage({
       executorId: selectedExecutor,
       // during /eval the CLike guard hook refuses writes to the REQ's tests and CI
       extraEnv: lockedRootsEnv(phaseForAgent, reqForAgent),
+      // E1: what the agent wrote anywhere: sensitive paths fail the run, others outside the phase are reported
+      guardWrites: true,
+      allowedRoots: agentWriteScope(phaseForAgent, reqForAgent),
       command: executorConfig.command,
       // clike.claudeCode.model / clike.localAgent.codex.model apply to Harper phases too
       argsBeforePrompt: withIsolatedMcp(selectedExecutor, withMachineReadableOutput(selectedExecutor, [
@@ -1362,7 +1366,7 @@ async function executeLocalAgentPackage({
     // same output validation, orchestrator normalization and eval as a finished run.
     if (!err || err.code !== 'LOCAL_AGENT_TIMEOUT') throw err;
     timedOut = err;
-    agentResult = { exitCode: 124, stdout: err.stdout || '', stderr: err.stderr || '' };
+    agentResult = { exitCode: 124, stdout: err.stdout || '', stderr: err.stderr || '', writes: err.writes };
     log(`[harperRun][agent] ${selectedExecutor} timed out after ${err.timeoutMinutes} min; checking the outputs it wrote`);
     panel.webview.postMessage({
       type: 'echo',
@@ -1374,6 +1378,14 @@ async function executeLocalAgentPackage({
       log(`[evalCheck] agent used ${evalCheckBridge.runs} eval-check run(s)`);
       evalCheckBridge.stop();
     }
+  }
+  const outsideWrites = agentResult?.writes?.outside || [];
+  if (outsideWrites.length) {
+    const shown = outsideWrites.slice(0, 12).join(', ') + (outsideWrites.length > 12 ? `, … (${outsideWrites.length} in all)` : '');
+    log(`[harperRun][agent] writes outside the phase scope: ${outsideWrites.join(', ')}`);
+    panel.webview.postMessage({ type: 'echo', message:
+      `⚠ ${executorLabel} also changed files outside what /${phaseForAgent} writes: ${shown}. ` +
+      'They are not part of this phase and CLike does not commit them: review them (git status).' });
   }
   // the KIT session of this REQ, for the repairs that follow (generate, acceptance and repair runs)
   if (phaseForAgent === 'kit' && reqForAgent && clikeExtensionContext) {
@@ -6396,6 +6408,7 @@ async function cmdOpenChat(context) {
 
         clikeHarperBlockingRun = true;
         panel.webview.postMessage({ type: 'busy', on: true });
+        try {
 
         var files_git = []
         let callGit =true;
@@ -6776,7 +6789,10 @@ async function cmdOpenChat(context) {
           model:  state.model || 'auto',
         });
         panel.webview.postMessage({ type: 'echo', message: `${summaryIcon} ${report.summary}` } );
-        clikeHarperBlockingRun = false;
+        } finally {
+          // Every exit (cancel, error, early return) releases the run: MCP and /autopilot check it.
+          clikeHarperBlockingRun = false;
+        }
         panel.webview.postMessage({ type: 'busy', on: false, force: true });
         if (phase === 'eval' && msg.fix && !isManual) {
           await continueAutoEval(msg, report, targets);

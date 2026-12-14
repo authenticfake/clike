@@ -325,6 +325,9 @@ test('a changed acceptance surface names the REQ, the files and the way out', ()
   assert.match(nextAutoEvalStep(base, weakened).reason, /check removed: lint.*re-run \/kit REQ-002/);
   const gate = { ...edited, gate: 'FAIL', reason_code: 'GATE_BLOCKED_ACCEPTANCE_TAMPERED' };
   assert.match(nextAutoGateStep(base, gate).reason, /--accept/);
+  // a runner hook added after the lock (a conftest with pytest hooks): the developer may accept it
+  const hook = { ...edited, integrity: { ok: false, anomalies: [{ path: 'src/conftest.py', kind: 'hook_added', details: ['pytest hooks: pytest_runtest_makereport'] }] } };
+  assert.match(nextAutoEvalStep(base, hook).reason, /src\/conftest\.py hook_added \(pytest hooks: pytest_runtest_makereport\).*--accept/);
 });
 
 test('eval --fix keeps its methodology for every repair and re-eval', () => {

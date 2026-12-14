@@ -22,9 +22,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import eval_environment
 import eval_failures
 import eval_runtimes
+import eval_state_seal
 from services.gate_integrity import _DEFINES_TESTS_RE
 from services.root_files import KIT_ROOT_DIR, area_test_roots, extra_root_files, is_allowed_root_path, root_policy
 from services.quality_context import req_scenarios
+from services import ltc as ltc_profile
 from services import promoted_files
 import eval_tools
 import sandbox_resources
@@ -977,9 +979,11 @@ class _RegressionReuse:
 
     def load(self, digest: str) -> Optional[List[Dict[str, Any]]]:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = eval_state_seal.loads(self.path.read_text(encoding="utf-8"))
+        except OSError:
             return None
+        if not isinstance(data, dict):
+            return None  # not written by this sandbox process (planted, altered, before a restart)
         at = float(data.get("at") or 0)
         if data.get("digest") != digest or time.time() - at > _REGRESSION_REUSE_MAX_AGE_S:
             return None
@@ -1003,8 +1007,8 @@ class _RegressionReuse:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"digest": digest, "at": time.time(),
-                                       "cases": [asdict(c) for c in cases]}), encoding="utf-8")
+            tmp.write_text(eval_state_seal.dumps({"digest": digest, "at": time.time(),
+                                                  "cases": [asdict(c) for c in cases]}), encoding="utf-8")
             os.replace(tmp, self.path)
         except OSError as exc:
             log.warning("regression result not kept for reuse: %s", exc)
@@ -1034,9 +1038,11 @@ class _BaselineCache:
         if path is None:
             return
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = eval_state_seal.loads(path.read_text(encoding="utf-8"))
+        except OSError:
             return
+        if not isinstance(data, dict):
+            return  # not written by this sandbox process: a planted "already failing" is ignored
         self.flaky = {
             str(k): {"at": float(v.get("at") or 0), "errors": list(v.get("errors") or [])}
             for k, v in (data.get("flaky") or {}).items()
@@ -1134,8 +1140,8 @@ class _BaselineCache:
             history = {**self.history, **{k: self.at for k, v in self.results.items() if v}}
             history_errors = {**self.history_errors, **{k: self.errors[k] for k, v in self.results.items() if v and k in self.errors}}
             tmp.write_text(
-                json.dumps({"digest": self.digest, "at": self.at, "results": self.results, "history": history,
-                            "history_errors": history_errors, "errors": self.errors, "flaky": self.flaky}),
+                eval_state_seal.dumps({"digest": self.digest, "at": self.at, "results": self.results, "history": history,
+                                       "history_errors": history_errors, "errors": self.errors, "flaky": self.flaky}),
                 encoding="utf-8",
             )
             tmp.replace(self.path)
@@ -2759,213 +2765,9 @@ class EvalRunner:
 
 
     def _normalize_cases(self, ltc: Dict[str, Any]) -> List[Dict[str, Any]]:
-        norm_cases: List[Dict[str, Any]] = []
+        # one reading of the profile for the runner, the acceptance lock and test strength
+        return ltc_profile.normalize_cases(ltc)
 
-        if isinstance(ltc.get("checks"), list) and ltc["checks"]:
-            for check in ltc["checks"]:
-                if not isinstance(check, dict):
-                    continue
-
-                required = check.get("required", True)
-                blocking = bool(check.get("blocking", required))
-
-                norm_cases.append(
-                    {
-                        "name": check.get("id") or check.get("name") or check.get("command") or "check",
-                        "run": check.get("command") or check.get("run"),
-                        "cwd": check.get("cwd"),
-                        "expect": int(check.get("expect", check.get("expect_exit", 0))),
-                        "timeout": check.get("timeout"),
-                        "env": check.get("env") or {},
-                        "blocking": blocking,
-                        "environment_requirements": check.get("environment_requirements") or [],
-                    }
-                )
-            return norm_cases
-
-        if isinstance(ltc.get("cases"), list) and ltc["cases"]:
-            for index, case in enumerate(ltc["cases"], start=1):
-                if isinstance(case, str):
-                    run = case.strip()
-                    if not run:
-                        continue
-                    norm_cases.append(
-                        {
-                            "name": f"case::{index}",
-                            "run": run,
-                            "cwd": ltc.get("cwd") or ltc.get("working_directory"),
-                            "expect": 0,
-                            "timeout": None,
-                            "env": {},
-                            "blocking": True,
-                            "environment_requirements": [],
-                        }
-                    )
-                    continue
-
-                if not isinstance(case, dict):
-                    continue
-
-                run = (
-                    case.get("run")
-                    or case.get("command")
-                    or case.get("cmd")
-                    or case.get("shell")
-                )
-
-
-                if not run:
-                    norm_cases.append(
-                        {
-                            "name": case.get("id") or case.get("name") or f"case::{index}",
-                            "run": None,
-                            "cwd": case.get("cwd") or case.get("working_dir") or ltc.get("cwd") or ltc.get("working_directory"),
-                            "expect": 0,
-                            "timeout": case.get("timeout"),
-                            "env": case.get("env") or {},
-                            "blocking": bool(case.get("blocking", True)),
-                            "environment_requirements": case.get("environment_requirements") or [],
-                            "invalid_reason": "missing 'run' or 'command'",
-                        }
-                    )
-                    continue
-
-                expected = case.get(
-                    "expected_exit_code",
-                    case.get("expect_exit", case.get("expect", 0)),
-                )
-
-                required = case.get("required", True)
-                blocking = bool(case.get("blocking", required))
-
-                norm_cases.append(
-                    {
-                        "name": case.get("id") or case.get("name") or case.get("label") or f"case::{index}",
-                        "run": run,
-                        "setup": case.get("setup"),
-                        "cwd": case.get("cwd") or case.get("working_dir") or ltc.get("cwd") or ltc.get("working_directory"),
-                        "expect": int(expected),
-                        "timeout": case.get("timeout"),
-                        "env": case.get("env") or {},
-                        "blocking": blocking,
-                        "environment_requirements": case.get("environment_requirements") or [],
-                    }
-                )
-            return norm_cases
-
-        if isinstance(ltc.get("steps"), list) and ltc["steps"]:
-            for step in ltc["steps"]:
-                if not isinstance(step, dict):
-                    continue
-                norm_cases.append(
-                    {
-                        "name": step.get("name") or step.get("run") or "step",
-                        "run": step.get("run"),
-                        "cwd": step.get("cwd"),
-                        "expect": int(step.get("expect_exit", step.get("expect", 0))),
-                        "timeout": step.get("timeout"),
-                        "env": step.get("env") or {},
-                        "blocking": bool(step.get("blocking", True)),
-                        "environment_requirements": step.get("environment_requirements") or [],
-                    }
-                )
-            return norm_cases
-
-        if isinstance(ltc.get("commands"), list) and ltc["commands"]:
-            for index, command in enumerate(ltc["commands"], start=1):
-                if isinstance(command, str):
-                    run = command.strip()
-                    if not run:
-                        continue
-                    norm_cases.append(
-                        {
-                            "name": f"command::{index}",
-                            "run": run,
-                            "cwd": ltc.get("cwd"),
-                            "expect": 0,
-                            "timeout": None,
-                            "env": {},
-                            "blocking": True,
-                            "environment_requirements": [],
-                        }
-                    )
-                    continue
-
-                if not isinstance(command, dict):
-                    continue
-
-                run = (
-                    command.get("run")
-                    or command.get("command")
-                    or command.get("cmd")
-                    or command.get("shell")
-                )
-                if not run:
-                    continue
-
-                expected = command.get(
-                    "expected_exit_code",
-                    command.get("expect_exit", command.get("expect", 0)),
-                )
-
-                required = command.get("required", True)
-                blocking = bool(command.get("blocking", required))
-
-                norm_cases.append(
-                    {
-                        "name": command.get("id") or command.get("name") or command.get("label") or run,
-                        "run": run,
-                        "cwd": command.get("cwd") or command.get("working_dir") or ltc.get("cwd"),
-                        "expect": int(expected),
-                        "timeout": command.get("timeout"),
-                        "env": command.get("env") or {},
-                        "blocking": blocking,
-                        "environment_requirements": command.get("environment_requirements") or [],
-                    }
-                )
-            return norm_cases
-
-        if isinstance(ltc.get("commands"), dict) and ltc["commands"]:
-            for name, raw in ltc["commands"].items():
-                if isinstance(raw, list):
-                    run = " && ".join(str(item) for item in raw if str(item).strip())
-                elif isinstance(raw, dict):
-                    run = raw.get("run") or raw.get("command")
-                else:
-                    run = str(raw)
-
-                if not run:
-                    continue
-
-                norm_cases.append(
-                    {
-                        "name": str(name),
-                        "run": run,
-                        "cwd": raw.get("cwd") if isinstance(raw, dict) else ltc.get("cwd"),
-                        "expect": int(raw.get("expect", 0)) if isinstance(raw, dict) else 0,
-                        "timeout": raw.get("timeout") if isinstance(raw, dict) else None,
-                        "env": raw.get("env") if isinstance(raw, dict) else {},
-                        "blocking": bool(raw.get("blocking", raw.get("required", True))) if isinstance(raw, dict) else True,                       
-                        "environment_requirements": raw.get("environment_requirements") if isinstance(raw, dict) else [],
-                    }
-                )
-            return norm_cases
-
-        if ltc.get("run"):
-            norm_cases.append(
-                {
-                    "name": "default",
-                    "run": ltc.get("run"),
-                    "cwd": ltc.get("cwd"),
-                    "expect": int(ltc.get("expect", 0)),
-                    "timeout": ltc.get("timeout"),
-                    "env": ltc.get("env_case") or {},
-                    "blocking": True,
-                    "environment_requirements": ltc.get("environment_requirements") or [],
-                }
-            )
-
-        return norm_cases
 
     def _eval_dir(self, req_id: Optional[str]) -> Path:
         if self.eval_key:

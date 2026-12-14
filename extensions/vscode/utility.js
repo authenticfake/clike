@@ -6,6 +6,7 @@ const cp = require('child_process');
 const path = require('path');
 const { buildLocalAgentEnv, resolveLocalAgentCommandPath, buildLocalAgentSpawn, resolvePromptTransport, terminateProcessTree } = require('./local-agent-executors');
 const { toFsPath } = require('./git');
+const agentWriteGuard = require('./agent-write-guard');
 
 const PLAN_JSON_REL_PATH = 'docs/harper/plan.json';
 
@@ -2476,7 +2477,11 @@ async function runLocalAgentSync({
   onSpawn = null,
   onStdin = null,
   extraEnv = null,
+  guardWrites = false,
+  allowedRoots = [],
 }) {
+  // guardWrites: photograph the worktree around the run (agent-write-guard.js); allowedRoots: the
+  // paths the phase may write (others are reported in result.writes.outside)
   // extraEnv: variables of this run (CLIKE_LOCKED_ROOTS during /eval, read by the CLike guard hook);
   // onStdoutLine(line): each complete stdout line as it arrives (streamed chat events);
   // onSpawn(child): the running process, e.g. so Cancel can terminate it;
@@ -2536,7 +2541,32 @@ async function runLocalAgentSync({
 
   const timeoutMs = Math.max(1, Number(timeoutMinutes || 20)) * 60 * 1000;
 
-  return await new Promise((resolve, reject) => {
+  // E1: the run's real footprint, whatever the phase collects afterwards (agent-write-guard.js)
+  // (Harper phases; a chat with the agent is the developer's own session and is not guarded)
+  const writeGuard = guardWrites ? agentWriteGuard.snapshot(workspaceRootUri.fsPath) : null;
+  const inspectWrites = () => {
+    if (!writeGuard) return { changed: [], sensitive: [], restored: [], outside: [] };
+    const report = agentWriteGuard.inspect(writeGuard, { allowedRoots });
+    if (report.changed.length && out && typeof out.appendLine === 'function') {
+      out.appendLine(`[CLike] [local-agent:${normalizedExecutor}] wrote ${report.changed.length} file(s): ${report.changed.slice(0, 40).join(', ')}`);
+    }
+    return report;
+  };
+
+  let result;
+  try {
+    result = await spawnLocalAgent();
+  } catch (error) {
+    const report = inspectWrites();
+    if (report.sensitive.length) throw agentWriteGuard.sensitiveWriteError(normalizedExecutor, report);
+    if (error && typeof error === 'object') error.writes = report; // a timeout keeps what was written
+    throw error;
+  }
+  const report = inspectWrites();
+  if (report.sensitive.length) throw agentWriteGuard.sensitiveWriteError(normalizedExecutor, report);
+  return { ...result, writes: report };
+
+  function spawnLocalAgent() { return new Promise((resolve, reject) => {
     const child = cp.spawn(spawnFile, spawnArgs, {
       cwd: workspaceRootUri.fsPath,
       shell: false,
@@ -2653,8 +2683,8 @@ async function runLocalAgentSync({
     } else if (child.stdin) {
       child.stdin.end();
     }
-  });
-} 
+  }); }
+}
 async function collectReqCandidateFileArtifacts(projectRootUri, reqId) {
   const reqNorm = String(reqId || '').trim().toUpperCase();
   const reqRoot = vscode.Uri.joinPath(projectRootUri, 'runs', 'kit', reqNorm);

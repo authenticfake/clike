@@ -19,6 +19,7 @@ const BLOCK_BEGIN = '<!-- CLIKE:BEGIN (managed by CLike: edits inside this block
 const BLOCK_END = '<!-- CLIKE:END -->';
 const GUARD_REL = '.claude/hooks/clike-guard.cjs';
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const isSkillName = (name) => typeof name === 'string' && name.length <= 64 && NAME_RE.test(name);
 
 /** Flat frontmatter of a CLike SKILL.md: { meta: {key: string|string[]}, body }. */
 function parseSkill(text) {
@@ -79,7 +80,7 @@ function sourceSkills(root) {
   const base = path.join(root, '.clike', 'skills');
   const out = [];
   const add = (dir, name) => {
-    if (NAME_RE.test(name) && name.length <= 64 && fs.existsSync(path.join(dir, 'SKILL.md'))) {
+    if (isSkillName(name) && fs.existsSync(path.join(dir, 'SKILL.md'))) {
       out.push({ name, dir, source: path.relative(root, dir).split(path.sep).join('/') });
     }
   };
@@ -280,7 +281,8 @@ function syncAgentSkills(root, { instructions = true, hook = true } = {}) {
       result.written.push(`${target}/${skill.name}`);
     }
     for (const name of Object.keys(managed)) {
-      if (!next[name]) {
+      // The manifest is a workspace file: only a valid skill name is ever deleted, never a path.
+      if (!next[name] && isSkillName(name)) {
         fs.rmSync(path.join(targetDir, name), { recursive: true, force: true });
         result.removed.push(`${target}/${name}`);
       }

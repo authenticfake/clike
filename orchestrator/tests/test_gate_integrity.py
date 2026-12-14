@@ -402,10 +402,12 @@ class GateIntegrityTests(unittest.TestCase):
     def test_ltc_commands_are_governed_like_checks(self):
         from services import gate_integrity
 
+        from services import ltc
+
         listed = {"commands": [{"id": "unit", "cmd": "pytest", "blocking": True}]}
         named = {"commands": {"unit": {"run": "pytest"}, "lint": "ruff check ."}}
-        self.assertEqual(gate_integrity._checks(json.dumps(listed)), {"unit": {"run": "pytest", "blocking": True}})
-        self.assertEqual(set(gate_integrity._checks(json.dumps(named))), {"unit", "lint"})
+        self.assertEqual(ltc.commands(listed), {"unit": "pytest"})
+        self.assertEqual(set(ltc.checks(named)), {"unit", "lint"})
         weaker = {"commands": [{"id": "unit", "cmd": "pytest", "blocking": False}]}
         self.assertEqual(gate_integrity._ltc_weakening(json.dumps(listed), json.dumps(weaker)), ["check made non-blocking: unit"])
 

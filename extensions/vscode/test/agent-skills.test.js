@@ -108,6 +108,21 @@ test('a skill CLike does not manage is never overwritten, and a removed source s
   assert.ok(!fs.existsSync(path.join(root, '.agents', 'skills', 'figma-fidelity')));
 });
 
+test('a tampered skills manifest never deletes anything outside the skills folder', () => {
+  const root = project();
+  syncAgentSkills(root);
+  const victim = path.join(root, 'src');
+  fs.mkdirSync(victim, { recursive: true });
+  fs.writeFileSync(path.join(victim, 'app.js'), 'keep');
+  const manifestFile = path.join(root, '.agents', 'skills', '.clike-skills.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  for (const name of ['../../src', '..', '/tmp', 'Bad_Name']) manifest.managed[name] = { digest: 'x' };
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  const r = syncAgentSkills(root);
+  assert.equal(fs.readFileSync(path.join(victim, 'app.js'), 'utf8'), 'keep');
+  assert.ok(r.removed.every((p) => /^\.(claude|agents)\/skills\/[a-z0-9-]+$/.test(p)), r.removed.join(', '));
+});
+
 test('the guard hook is added once to settings.json, which keeps its other settings', () => {
   const root = project();
   fs.mkdirSync(path.join(root, '.claude'), { recursive: true });

@@ -180,6 +180,8 @@ the repairs. Overrides, promotion and git are not exposed. Codex: approve the CL
 | Eval checks time out and the report says `Sandbox resources exhausted (… memory …)` | the eval sandbox is out of memory: raise `CLIKE_EVAL_SANDBOX_MEM_LIMIT` (docker/.env) and the container VM memory (`podman machine set --memory 16384`), or `CLIKE_EVAL_REGRESSION_WORKERS=1`; restart the services |
 | Eval returns 503 or the orchestrator restarts | container VM memory too low: raise it ([INSTALL §1](INSTALL.md#1-requirements)), lower `CLIKE_EVAL_SANDBOX_MEM_LIMIT` |
 | "No local agent is available" | install/log in `claude` or `codex`, or switch execution to cloud |
+| `Harper <phase> failed: output_truncated` | the model stopped at its output limit and nothing was written: run the phase again with a model that has a larger output limit, or split the REQ |
+| `LOCAL_AGENT_SENSITIVE_WRITE` | the agent wrote a file that runs code later unattended (git hooks, editor tasks, agent settings, MCP lists, CI workflows…) or a test-runner hook outside the KIT: the run is not used and git's own files are restored; review the listed files (`git status`) before you run the phase again ([details](local-agents.md#what-the-agent-wrote-wherever-it-wrote-it)) |
 | An answer from the agent seems to forget the conversation | `/agent-session` — a failed resume starts a new session |
 | Browser (Playwright) checks are slow the first time | Chromium is downloaded on first use in the sandbox |
 | `EVAL BLOCKED — missing in docker/eval.env` | set the named value in `docker/eval.env` and rebuild; `EVAL BLOCKED — CLike cannot create yet` → `/eval REQ --fix` declares it |

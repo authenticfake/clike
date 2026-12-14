@@ -1202,6 +1202,13 @@ class HarperKitOptions(BaseModel):
     eval_check: Optional[bool] = Field(default=None)
     eval_check_max_runs: Optional[int] = Field(default=None, ge=1, le=20)
 
+# finish reasons of an answer cut at the output limit, as the providers normalize them (OpenAI chat
+# "length", Anthropic "max_tokens" mapped to "length", Responses incomplete "max_output_tokens")
+TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens", "max_output_tokens", "model_context_window_exceeded"})
+# narrative phases (an eval or gate summary): a cut answer is still read, with a warning
+TRUNCATION_TOLERANT_PHASES = frozenset({"eval", "gate"})
+
+
 class HarperRunRequest(BaseModel):
     project_id: Optional[str] = None
     project_name: Optional[str] = None
@@ -2239,10 +2246,13 @@ async def run(req: HarperRunRequest,  request: Request):
         log.info("harper.kit.rag: strtegy:%s", strategy)
 
         if strategy == "deps_only":
+            # Bound before the try: the summary below runs also without plan.json or after an error.
+            appended_exact = 0
+            dep_ids: list[str] = []
+            gate_refs: list[str] = []
             try:
-                appended_exact = 0
                 plan_data = _load_plan_json(core_blobs)
-                dep_candidate_paths = _collect_dependency_candidate_paths(plan_data, targets)
+                dep_candidate_paths = _collect_dependency_candidate_paths(plan_data, targets) if plan_data else []
                 if dep_candidate_paths:
                     messages[1]["content"] += (
                         "\n\n### Dependency code to inspect first\n"
@@ -2568,6 +2578,50 @@ async def run(req: HarperRunRequest,  request: Request):
                 502,
                 f"empty provider result for phase={phase}: no text and no files returned",
             )
+
+    # G1: an answer cut at the output limit is never an artifact. Its last BEGIN_FILE block runs to
+    # the end of the text, and the files after it are missing: nothing of it is written.
+    finish_reason = str(llm_text.get("finish_reason") or "").strip().lower()
+    if finish_reason in TRUNCATED_FINISH_REASONS and (phase or "").lower() in TRUNCATION_TOLERANT_PHASES:
+        warnings.append(f"output_truncated: the model stopped at its output limit ({finish_reason})")
+    elif finish_reason in TRUNCATED_FINISH_REASONS:
+        produced = (llm_usage or {}).get("output_tokens") or (llm_usage or {}).get("completion_tokens")
+        limit = "its context window" if finish_reason == "model_context_window_exceeded" else "its output limit"
+        message = (
+            f"The model stopped at {limit}{f' after {produced} output tokens' if produced else ''} during {phase}: "
+            "the answer is incomplete and nothing was written. Run the phase again with a model that has a "
+            "larger output limit, or split the work into smaller REQs."
+        )
+        log.warning("harper.output_truncated phase=%s finish_reason=%s eff_max=%s", phase, finish_reason, eff_max)
+        _write_telemetry(project_id, {
+            "project_id": project_id,
+            "project_name": project_id,
+            "run_id": req.runId,
+            "phase": phase,
+            "req_id": _telemetry_req_id(targets),
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            "error_code": "output_truncated",
+            "files": [],
+            "files_len": 0,
+            "provider": provider,
+            "model": model_route_label,
+            "usage": llm_usage or {},
+            "timestamp": time.time(),
+        })
+        return {
+            "ok": False,
+            "phase": phase,
+            "error_code": "output_truncated",
+            "echo": f"{model_route_label} :: {phase.upper()} output truncated",
+            "text": message,
+            "diffs": [],
+            "files": [],
+            "tests": {"passed": 0, "failed": 1, "summary": "output_truncated"},
+            "warnings": warnings,
+            "errors": [message],
+            "runId": req.runId or "n/a",
+            "usage": llm_usage,
+        }
 
     # --- soft-fail & normalization i.e. SPEC.md ---
     system_md_txt = (system_md_txt or "").strip()

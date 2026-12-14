@@ -471,8 +471,9 @@ function acceptanceChangedReason(report) {
   const req = String(report?.integrity_req_id || report?.req_id || '').trim() || 'the REQ';
   const anomalies = Array.isArray(report?.integrity?.anomalies) ? report.integrity.anomalies : [];
   const files = anomalies.slice(0, 5).map((a) => `${a.path} ${a.kind}${a.details?.length ? ` (${[].concat(a.details).join('; ')})` : ''}`);
-  const weakening = anomalies.some((a) => a.kind !== 'modified');
-  return `the acceptance surface (test/ or ci/) of ${req} changed after the lock` +
+  // a plain edit or a runner hook the developer added can be accepted (audited); a weakening cannot
+  const weakening = anomalies.some((a) => !['modified', 'hook_added'].includes(a.kind));
+  return `the acceptance surface (tests, ci/ or test-runner hooks) of ${req} changed after the lock` +
     (files.length ? `: ${files.join(', ')}` : '') +
     (weakening
       ? `; restore it or re-run /kit ${req} to re-baseline`
