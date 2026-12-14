@@ -155,6 +155,45 @@ It defines:
 - routing
 - scoring weights
 
+### Open-weight models (OpenAI-compatible servers)
+
+Any server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
+server — is one catalog entry of kind `openai_compatible`:
+
+```yaml
+  - id: host:open-coder            # what the extension and the profiles select
+    name: open-coder
+    provider: openai_compatible
+    base_url: https://llm.example.com/v1
+    api_key_env: MODEL_HOST_API_KEY   # set in the root .env
+    remote_name: open-coder-v4       # the model name the server expects
+    modality: chat
+    enabled: true
+    context_window: 131072
+    max_output_tokens: 32768
+    pricing:
+      input_per_1k: 0.0003
+      output_per_1k: 0.0012
+    license: apache-2.0              # read the model's license before using it for a customer
+```
+
+The gateway reads the endpoint only from this file, never from a request. The rules, checked by the catalog
+validator at start-up and on every call:
+
+- `api_key_env` names a provider key: `*_API_KEY`, never a `CLIKE_*` variable. It is required for a remote
+  server; a local server without a key gets the placeholder `EMPTY`.
+- A remote `base_url` uses `https`. Plain `http` is accepted only for a local server: loopback, a private
+  address, `localhost`, `host.containers.internal`, or a single-label host such as a compose service
+  (`http://vllm:8000/v1`). Link-local addresses are never local.
+- The URL carries no credentials, query or fragment.
+- Only an entry with `enabled: true` can be called; keep templates disabled.
+- For `never_send_source_to_cloud` and `prefer_local_for_codegen`, a model is local only when its entry says
+  `local: true` and its `base_url` is local.
+
+`deepseek` and `vllm` are accepted as names of the same kind. Calls use the chat API with `max_tokens`; the
+file contract travels in the prompt (no `response_format`), as for the other tool-oriented providers.
+`GET /v1/models` reports each entry's availability and, when it is not available, why (`missing <KEY>`).
+
 ### Default model choices
 Current defaults:
 - `chat_model: gpt-5.4-mini`

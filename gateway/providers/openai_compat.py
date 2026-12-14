@@ -94,6 +94,9 @@ def _normalize_and_validate(api_kind: str, payload: dict) -> dict:
     return out
 
 
+COMPATIBLE_TOKEN_PARAM = "max_tokens"
+
+
 def _build_chat_payload(
     model: str,
     messages: List[Dict[str, str]],
@@ -124,6 +127,15 @@ def _build_chat_payload(
         out["max_completion_tokens"] = gen["max_output_tokens"]
     elif "max_tokens" in gen:  # backward compat, in case it does arrive
         out["max_completion_tokens"] = gen["max_tokens"]
+    if gen.get("token_param") == COMPATIBLE_TOKEN_PARAM:
+        # Open-weight servers default to a high temperature: code generation needs the caller's.
+        if gen.get("temperature") is not None:
+            out["temperature"] = gen["temperature"]
+        # OpenAI-compatible servers (vLLM, SGLang, hosted open-weight APIs) all read max_tokens;
+        # max_completion_tokens is OpenAI's own name and is not accepted everywhere.
+        budget = out.pop("max_completion_tokens", None)
+        if budget is not None:
+            out[COMPATIBLE_TOKEN_PARAM] = budget
 
     # Response format (only if provided and valid for Chat)
     if gen.get("response_format"):
@@ -495,8 +507,11 @@ async def chat(
     tool_choice: Optional[Union[str, Dict[str, Any]]] = None,
     timeout: Optional[float] = 240.0,
     top_p: Optional[float] = None,
-    stop: Optional[List[str]] = None
+    stop: Optional[List[str]] = None,
+    compatible: bool = False,
 ) -> Dict[str, Any]:
+    """One chat call. ``compatible`` marks an OpenAI-compatible server from the catalog: it always
+    speaks /chat/completions with ``max_tokens``, whatever the model is called."""
     gen: Dict[str, Any] = {}
     gen["temperature"] = temperature
     gen["max_tokens"] = max_tokens
@@ -510,7 +525,10 @@ async def chat(
     low_model = (model or "").lower()
 
     # All GPT-5 family and Codex family must go through Responses API.
-    if low_model.startswith("gpt-5") or "codex" in low_model or _is_reasoning_model_name(low_model):
+    if compatible:
+        gen["api"] = "chat"
+        gen["token_param"] = COMPATIBLE_TOKEN_PARAM
+    elif low_model.startswith("gpt-5") or "codex" in low_model or _is_reasoning_model_name(low_model):
         gen["api"] = "responses"
     else:
         gen["api"] = "chat"
@@ -553,7 +571,7 @@ async def openai_complete_unified(
         url = f"{base}/chat/completions"
         payload = _build_chat_payload(model, messages, gen)
         normalizer = _normalize_chat_response
-        budget = payload.get("max_completion_tokens")  # chat/completions
+        budget = payload.get("max_completion_tokens", payload.get(COMPATIBLE_TOKEN_PARAM))  # chat/completions
     
     #log.info(".openai_complete_unified resonseAPi %s, payload %s", use_responses, payload)
     # Deterministic call (timeout: a float is fine; for granularity use httpx.Timeout(...))

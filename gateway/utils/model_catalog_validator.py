@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Set
 
+from providers import endpoints
+
 
 _ALLOWED_PROVIDERS = {
     "openai",
@@ -10,6 +12,7 @@ _ALLOWED_PROVIDERS = {
     "vllm",
     "deepseek",
     "azure_openai",
+    endpoints.OPENAI_COMPATIBLE,
 }
 
 _ALLOWED_MODALITIES = {
@@ -97,6 +100,10 @@ def validate_catalog(data: Dict[str, Any], models: List[Dict[str, Any]]) -> Dict
 
         if provider == "anthropic" and modality == "embeddings":
             errors.append(f"anthropic model '{mid or name}' cannot be embeddings")
+
+        if endpoints.is_openai_compatible(provider):
+            for problem in endpoints.endpoint_problems(m):
+                errors.append(f"model '{mid or name}': {problem}")
 
     for pname, pdef in profiles.items():
         if not isinstance(pdef, dict):

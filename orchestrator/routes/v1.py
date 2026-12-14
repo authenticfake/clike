@@ -1152,7 +1152,7 @@ async def generate(req: Request):
     mode_contract = normalize_mode_contract(body.get("mode_contract"), mode_contract)
 
     PROVIDERS_RESPONSE_FORMAT = {"openai", "azure_openai"}
-    PROVIDERS_TOOL_CALL = {"ollama", "anthropic", "deepseek", "vllm"}
+    PROVIDERS_TOOL_CALL = {"ollama", "anthropic", "deepseek", "vllm", "openai_compatible"}
 
     prov = (provider or "").lower().strip()
     _use_respfmt = prov in PROVIDERS_RESPONSE_FORMAT

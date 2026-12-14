@@ -5,7 +5,10 @@ environment, so it owns the decision of whether a provider can be reached:
 
 - cloud providers (openai/anthropic) are available when their API key
   env var is set to a non-empty value;
-- local providers (ollama, OpenAI-compatible) are available when their base URL answers.
+- local providers (ollama) are available when their base URL answers;
+- OpenAI-compatible catalog entries (open-weight models) are judged one by one, from their
+  configuration: a valid endpoint, enabled, with its key set. A remote one counts as cloud, a
+  local one (vLLM on this machine or network) as local; the server itself is not called.
 
 Orchestrator and the VS Code extension consume this via GET /v1/providers and
 the annotated GET /v1/models, so the "cloud yes/no" decision is computed in
@@ -19,6 +22,9 @@ import logging
 from typing import Dict, Tuple
 
 import httpx
+
+from config import load_models_cfg
+from providers import endpoints
 
 log = logging.getLogger("gateway.providers")
 
@@ -79,8 +85,9 @@ async def provider_availability(*, use_cache: bool = True) -> Dict[str, object]:
             if not ok:
                 reasons[prov] = f"{prov} not reachable at {base}"
 
-    any_cloud = any(providers.get(p) for p in _CLOUD_KEY_ENV)
-    any_local = any(providers.get(p) for p in _LOCAL_BASE_ENV)
+    compatible_cloud, compatible_local = _compatible_entries_available()
+    any_cloud = any(providers.get(p) for p in _CLOUD_KEY_ENV) or compatible_cloud
+    any_local = any(providers.get(p) for p in _LOCAL_BASE_ENV) or compatible_local
 
     data: Dict[str, object] = {
         "providers": providers,
@@ -92,6 +99,34 @@ async def provider_availability(*, use_cache: bool = True) -> Dict[str, object]:
     _CACHE["ts"] = now
     _CACHE["data"] = data
     return data
+
+
+def _compatible_entries_available() -> Tuple[bool, bool]:
+    """(any remote, any local) enabled OpenAI-compatible catalog entry that can be called."""
+    try:
+        _, models = load_models_cfg(os.getenv("MODELS_CONFIG", "/workspace/configs/models.yaml"))
+    except Exception:
+        return False, False
+    cloud = local = False
+    for m in models or []:
+        if not endpoints.is_openai_compatible(m.get("provider")):
+            continue
+        if not endpoints.availability(m)["available"]:
+            continue
+        if endpoints.is_local_base_url(m.get("base_url")):
+            local = True
+        else:
+            cloud = True
+    return cloud, local
+
+
+def entry_availability(entry: Dict[str, object], availability: Dict[str, object]) -> Tuple[bool, str]:
+    """Availability of one catalog entry: an OpenAI-compatible entry by its own endpoint and key,
+    any other by its provider."""
+    if endpoints.is_openai_compatible(entry.get("provider")):
+        result = endpoints.availability(entry)
+        return bool(result["available"]), str(result["reason"])
+    return model_availability(str(entry.get("provider") or ""), availability)
 
 
 def model_availability(provider: str, availability: Dict[str, object]) -> Tuple[bool, str]:

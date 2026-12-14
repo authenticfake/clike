@@ -227,8 +227,18 @@ def _select_best(catalog: Dict[str, Any], candidates: List[Dict[str, Any]]) -> D
     return ordered[0]
 
 
-def _is_local_provider(provider: Optional[str]) -> bool:
-    return str(provider or "").lower() in {"ollama", "vllm"}
+# OpenAI-compatible catalog entries (open-weight models); the gateway routes them all the same way.
+OPENAI_COMPATIBLE_KINDS = frozenset({"openai_compatible", "deepseek", "vllm"})
+
+
+def _is_local_entry(m: Dict[str, Any]) -> bool:
+    """A catalog entry that keeps source code local. Ollama is local; an OpenAI-compatible server
+    only when the catalog declares ``local: true`` (the gateway validator checks its base_url is a
+    local address too): a private address can still be a cloud VPC."""
+    provider = str(m.get("provider") or "").lower()
+    if provider in OPENAI_COMPATIBLE_KINDS:
+        return m.get("local") is True
+    return provider == "ollama"
 
 
 def _apply_routing_policies(catalog: Dict[str, Any], mode: str, candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -240,12 +250,12 @@ def _apply_routing_policies(catalog: Dict[str, Any], mode: str, candidates: List
     prefer_frontier_for_reasoning = bool(routing.get("prefer_frontier_for_reasoning", False))
 
     if mode in {"coding", "harper"} and never_send_source_to_cloud:
-        local = [m for m in out if _is_local_provider(m.get("provider"))]
+        local = [m for m in out if _is_local_entry(m)]
         if local:
             return local
 
     if mode in {"coding", "harper"} and prefer_local_for_codegen:
-        local = [m for m in out if _is_local_provider(m.get("provider"))]
+        local = [m for m in out if _is_local_entry(m)]
         if local:
             out = local
 
