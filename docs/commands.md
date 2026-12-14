@@ -438,7 +438,10 @@ commit succeeds, so the work of an earlier run that ended before its commit is s
 **The local check.** The sandbox runs the solution natively on loopback; your default start
 usually runs it in containers. When the verification passes, CLike runs
 `scripts/check_solution_local` on your machine (`clike.finalize.localCheck`: `ask` by default,
-`always`, `off`; it builds, starts, runs the smoke and stops the local stack). Its output is in
+`always`, `off`, a machine setting a workspace cannot change; it builds, starts, runs the smoke and
+stops the local stack). The script runs without the credentials of your environment (provider keys,
+tokens, cloud and registry logins, the SSH agent: the solution reads its own `.env` files), and a
+time-out stops everything it started, not only its shell. Its output is in
 `runs/finalize/LOCAL_CHECK.md`; a failure is sent to the next repair cycle as the check
 `local::check_solution_local`, and when the cycles are over `/finalize` is marked failed.
 

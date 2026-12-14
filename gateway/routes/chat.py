@@ -8,6 +8,7 @@ from providers import openai_compat as oai
 from providers import anthropic as anth
 from providers import endpoints
 from config import load_models_cfg
+from model_resolver import LocalOnlyPolicyError, check_local_only
 
 OPENAI_BASE = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -168,10 +169,24 @@ def match_catalog_entry(models: list[dict], model_name: str) -> dict | None:
 
 def _match_model_entry(model_name: str) -> dict | None:
     return match_catalog_entry(_load_model_catalog(), model_name)
+
+
+def enforce_source_policy(entry: dict | None) -> None:
+    """routing.never_send_source_to_cloud fails closed: a request for a model that is not local is
+    refused (409 source_stays_local) before anything is sent."""
+    try:
+        cfg, _ = load_models_cfg(os.getenv("MODELS_CONFIG", "/workspace/configs/models.yaml"))
+    except Exception:
+        cfg = {}
+    try:
+        check_local_only(cfg or {}, entry)
+    except LocalOnlyPolicyError as e:
+        raise HTTPException(409, {"code": e.code, "message": str(e)})
 # ---------- Endpoint ----------
 @router.post("/v1/chat/completions")
 async def chat_completions(req: ChatRequest,  request: Request):
     resolved_entry = _match_model_entry(req.model)
+    enforce_source_policy(resolved_entry)
 
     provider = endpoints.effective_provider(
         req.provider or request.headers.get("X-CLike-Provider"), resolved_entry

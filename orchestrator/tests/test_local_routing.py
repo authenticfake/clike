@@ -36,5 +36,16 @@ class LocalRoutingTests(unittest.TestCase):
         self.assertEqual([m["id"] for m in kept], ["vllm:coder"])
 
 
+    def test_without_a_local_model_the_policy_fails_closed(self):
+        from services.llm_contracts import ModelSelectionError
+
+        catalog = {"routing": {"never_send_source_to_cloud": True}}
+        with self.assertRaises(ModelSelectionError):
+            _apply_routing_policies(catalog, "harper", [OPENAI, REMOTE, VLLM_UNDECLARED])
+        # free chat is not covered by the policy (no source), and off is unchanged
+        self.assertEqual(len(_apply_routing_policies(catalog, "free", [OPENAI])), 1)
+        self.assertEqual(len(_apply_routing_policies({}, "harper", [OPENAI])), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

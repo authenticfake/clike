@@ -58,18 +58,39 @@ def prune(root: str | Path, *, max_age_days: float, now: float | None = None) ->
     return removed
 
 
+# Full prompts and raw provider answers (debugging): kept for CLIKE_TELEMETRY_DUMP_RETENTION_DAYS (default
+# 30; 0 keeps them), whatever the retention of the cost records.
+DUMP_DIRS = ("prompt_debug", "llm_provider_raw", "clike_raw", "rejected")
+
+
+def dump_retention_days() -> float:
+    raw = os.getenv("CLIKE_TELEMETRY_DUMP_RETENTION_DAYS")
+    try:
+        return max(0.0, float(raw)) if raw not in (None, "") else 30.0
+    except ValueError:
+        log.warning("invalid CLIKE_TELEMETRY_DUMP_RETENTION_DAYS; dumps kept 30 days")
+        return 30.0
+
+
 def maybe_prune(root: str | Path) -> int:
     """Throttled ``prune`` driven by the environment; safe to call on every telemetry write."""
     global _last_run
-    days = retention_days()
-    if days <= 0:
+    days, dump_days = retention_days(), dump_retention_days()
+    if days <= 0 and dump_days <= 0:
         return 0
     interval = float(os.getenv("CLIKE_TELEMETRY_PRUNE_INTERVAL_S") or 3600)
     with _lock:
         if time.time() - _last_run < interval:
             return 0
         _last_run = time.time()
-    removed = prune(root, max_age_days=days)
+    removed = 0
+    if dump_days > 0:
+        for name in DUMP_DIRS:
+            sub = Path(root) / name
+            if not sub.is_symlink():
+                removed += prune(sub, max_age_days=dump_days if days <= 0 else min(days, dump_days))
+    if days > 0:
+        removed += prune(root, max_age_days=days)
     if removed:
-        log.info("telemetry retention: removed %d files older than %s days", removed, days)
+        log.info("telemetry retention: removed %d files (records after %s days, dumps after %s days)", removed, days or "never", dump_days or "never")
     return removed

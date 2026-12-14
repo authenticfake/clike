@@ -250,9 +250,14 @@ def _apply_routing_policies(catalog: Dict[str, Any], mode: str, candidates: List
     prefer_frontier_for_reasoning = bool(routing.get("prefer_frontier_for_reasoning", False))
 
     if mode in {"coding", "harper"} and never_send_source_to_cloud:
+        # fail closed: without a local model nothing is selected (never a quiet fallback to the cloud)
         local = [m for m in out if _is_local_entry(m)]
-        if local:
-            return local
+        if not local:
+            raise ModelSelectionError(
+                "routing.never_send_source_to_cloud is on and no local model is available: nothing was sent. "
+                "Enable a local model (Ollama, or an OpenAI-compatible server with local: true) or turn the policy off."
+            )
+        return local
 
     if mode in {"coding", "harper"} and prefer_local_for_codegen:
         local = [m for m in out if _is_local_entry(m)]

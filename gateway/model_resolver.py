@@ -3,6 +3,34 @@ from typing import List, Dict, Optional, Any
 from providers import endpoints
 
 
+class LocalOnlyPolicyError(RuntimeError):
+    """``routing.never_send_source_to_cloud`` is on and the model is not local: nothing is sent."""
+
+    code = "source_stays_local"
+
+
+def is_local_model(m: Dict[str, Any]) -> bool:
+    """A model that keeps source code on this machine or network: Ollama, or an OpenAI-compatible
+    server the catalog declares ``local: true`` on a local URL."""
+    if endpoints.is_openai_compatible(m.get("provider")):
+        return endpoints.is_local_entry(m)
+    return str(m.get("provider") or "").lower() == "ollama"
+
+
+def source_stays_local(cfg: Dict[str, Any]) -> bool:
+    return bool(((cfg or {}).get("routing") or {}).get("never_send_source_to_cloud", False))
+
+
+def check_local_only(cfg: Dict[str, Any], entry: Optional[Dict[str, Any]]) -> None:
+    """Fail closed: with ``never_send_source_to_cloud`` only a local model may receive the request."""
+    if source_stays_local(cfg) and not (entry and is_local_model(entry)):
+        name = (entry or {}).get("id") or (entry or {}).get("name") or "the requested model"
+        raise LocalOnlyPolicyError(
+            f"routing.never_send_source_to_cloud is on and {name} is not a local model: nothing was sent. "
+            "Choose a local model (Ollama, or an OpenAI-compatible server with local: true) or turn the policy off."
+        )
+
+
 def _score_by_weights(m: Dict[str, Any], weights: Dict[str, float]) -> float:
     cap = (m.get("capability") or "medium").lower()
     cap_rank = {
@@ -147,26 +175,34 @@ def resolve_model(
         p = profiles[profile_key] or {}
         pinned = str(p.get("model") or "").strip()
         if pinned:
-            return _resolve_explicit_model(
+            chosen = _resolve_explicit_model(
                 models,
                 pinned,
                 want_modality=want_modality,
             )
+            check_local_only(cfg, chosen)
+            return chosen
 
         cands = _filter_candidates(
             models,
             want_modality=want_modality,
             select=p.get("select") or {},
         )
+        if source_stays_local(cfg):
+            cands = [m for m in cands if is_local_model(m)]
+            if not cands:
+                check_local_only(cfg, None)
         return _select_best(cfg, cands)
 
     # 2) Explicit model
     if requested and requested.lower() != "auto":
-        return _resolve_explicit_model(
+        chosen = _resolve_explicit_model(
             models,
             requested,
             want_modality=want_modality,
         )
+        check_local_only(cfg, chosen)
+        return chosen
 
     # 3) AUTO
     cands = _filter_candidates(
@@ -179,17 +215,13 @@ def resolve_model(
     prefer_local_for_codegen = bool(routing.get("prefer_local_for_codegen", False))
     never_send_source_to_cloud = bool(routing.get("never_send_source_to_cloud", False))
 
-    def _is_local(m: Dict[str, Any]) -> bool:
-        if endpoints.is_openai_compatible(m.get("provider")):
-            return endpoints.is_local_entry(m)
-        return str(m.get("provider") or "").lower() == "ollama"
-
     if never_send_source_to_cloud:
-        local = [m for m in cands if _is_local(m)]
-        if local:
-            cands = local
+        # fail closed: no local model means no call, never a quiet fallback to a cloud one
+        cands = [m for m in cands if is_local_model(m)]
+        if not cands:
+            check_local_only(cfg, None)
     elif prefer_local_for_codegen:
-        local = [m for m in cands if _is_local(m)]
+        local = [m for m in cands if is_local_model(m)]
         if local:
             cands = local
 

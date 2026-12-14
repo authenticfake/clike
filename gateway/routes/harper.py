@@ -37,6 +37,7 @@ from routes.chat import (
     catalog_endpoint,
     match_catalog_entry,
     provider_not_configured,
+    enforce_source_policy,
 )
 from providers import endpoints
 from providers import openai_compat as oai
@@ -1988,6 +1989,8 @@ async def run(req: HarperRunRequest,  request: Request):
                 resolved_entry.get("id"),
                 resolved_entry.get("provider"),
             )
+    # routing.never_send_source_to_cloud: only a local model receives the phase (409 otherwise)
+    enforce_source_policy(resolved_entry)
 
     # --- Context budgeting ---
     ctx_window, max_out_cap = _resolve_ctx_caps(resolved_entry)

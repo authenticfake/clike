@@ -50,17 +50,51 @@ test('Codex read-only sandbox is rejected for write-required phases', () => {
   );
 });
 
-test('Codex invocation-provided read-only sandbox is rejected for kit', () => {
+test('Codex invocation-provided read-only sandbox is rejected for kit when the settings leave it to the package', () => {
   assert.throws(
     () => buildCodexArgsForLocalAgent({
       argsBeforePrompt: ['exec', '--sandbox', 'read-only'],
       phase: 'kit',
       reqId: 'REQ-002',
-      configuredSandboxMode: 'workspace-write',
+      configuredSandboxMode: 'auto',
       allowedWriteRoots: ['runs/kit/REQ-002/'],
     }),
     (error) => error.code === 'LOCAL_AGENT_WRITE_MODE_UNAVAILABLE'
   );
+});
+
+test("the developer's Codex sandbox setting wins over the package's", () => {
+  const result = buildCodexArgsForLocalAgent({
+    argsBeforePrompt: ['exec', '--sandbox', 'read-only'],
+    phase: 'kit',
+    reqId: 'REQ-002',
+    configuredSandboxMode: 'workspace-write',
+    allowedWriteRoots: ['runs/kit/REQ-002/'],
+  });
+  assert.deepStrictEqual(result.args, ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check']);
+});
+
+test('only the agent flags CLike knows pass from the package; wider permissions only from the settings', () => {
+  const { sanitizeInvocationArgs } = require('../local-agent-write-policy');
+  const claude = sanitizeInvocationArgs('claude_code',
+    ['-p', '--permission-mode', 'bypassPermissions', '--dangerously-skip-permissions', '--add-dir', '/'], {});
+  assert.deepStrictEqual(claude.args, ['-p']);
+  assert.deepStrictEqual(claude.dropped, ['--permission-mode bypassPermissions', '--dangerously-skip-permissions', '--add-dir', '/']);
+  assert.deepStrictEqual(sanitizeInvocationArgs('claude_code', ['-p', '--permission-mode', 'acceptEdits'], {}).args,
+    ['-p', '--permission-mode', 'acceptEdits']);
+  // the developer chose it: allowed
+  assert.deepStrictEqual(
+    sanitizeInvocationArgs('claude_code', ['-p', '--permission-mode', 'bypassPermissions'], { claudeCodePermissionMode: 'bypassPermissions' }).args,
+    ['-p', '--permission-mode', 'bypassPermissions']);
+  const codex = sanitizeInvocationArgs('gpt_codex',
+    ['exec', '--sandbox', 'danger-full-access', '--dangerously-bypass-approvals-and-sandbox', '-c', 'x=1'], {});
+  assert.deepStrictEqual(codex.args, ['exec']);
+  assert.deepStrictEqual(codex.dropped, ['--sandbox danger-full-access', '--dangerously-bypass-approvals-and-sandbox', '-c', 'x=1']);
+  assert.deepStrictEqual(sanitizeInvocationArgs('gpt_codex', ['exec', '--sandbox', 'danger-full-access'], { codexSandboxMode: 'danger-full-access' }).args,
+    ['exec', '--sandbox', 'danger-full-access']);
+  // what the orchestrator sends today passes unchanged
+  assert.deepStrictEqual(sanitizeInvocationArgs('gpt_codex', ['exec'], {}).args, ['exec']);
+  assert.deepStrictEqual(sanitizeInvocationArgs('claude_code', ['-p', '--permission-mode', 'acceptEdits'], {}).dropped, []);
 });
 
 test('local-agent kit package-only artifacts are rejected', () => {

@@ -7,6 +7,23 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const { terminateProcessTree } = require('./local-agent-executors');
+
+// E11: the check runs a script /finalize wrote, on this machine. It gets the developer's environment
+// without credentials (keys, tokens, cloud and registry logins, the SSH agent): the solution's own
+// settings come from its .env files, never from the shell that started the editor.
+const CREDENTIAL_ENV_RE = /(API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|ACCESS_KEY|SESSION_KEY)/i;
+const CREDENTIAL_ENV_PREFIXES = ['AWS_', 'AZURE_', 'ARM_', 'GOOGLE_', 'GCLOUD_', 'CLOUDSDK_', 'GH_', 'GITHUB_', 'NPM_', 'CLIKE_', 'OPENAI_', 'ANTHROPIC_'];
+const CREDENTIAL_ENV_NAMES = new Set(['SSH_AUTH_SOCK', 'KUBECONFIG', 'DOCKER_AUTH_CONFIG', 'VAULT_ADDR']);
+
+function localCheckEnv(base = process.env) {
+  const env = {};
+  for (const [name, value] of Object.entries(base || {})) {
+    if (CREDENTIAL_ENV_RE.test(name) || CREDENTIAL_ENV_NAMES.has(name) || CREDENTIAL_ENV_PREFIXES.some((p) => name.startsWith(p))) continue;
+    env[name] = value;
+  }
+  return env;
+}
 
 const REPORT_PATH = 'runs/finalize/LOCAL_CHECK.md';
 const CHECK_ID = 'local::check_solution_local';
@@ -52,12 +69,13 @@ function localCheckMarkdown(result, when = new Date()) {
 }
 
 /** Runs the check; resolves { ok, code, output, rel, ms, timedOut }. `onData` receives the output live. */
-function runLocalCheck(root, script, { timeoutMs = 30 * 60000, onData = () => {}, env = process.env } = {}) {
+function runLocalCheck(root, script, { timeoutMs = 30 * 60000, onData = () => {}, env = localCheckEnv(process.env) } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     let output = '';
     let timedOut = false;
-    const child = spawn(script.cmd, script.args, { cwd: root, env });
+    // its own process group: a timeout stops the services it started too, not only the shell
+    const child = spawn(script.cmd, script.args, { cwd: root, env, detached: process.platform !== 'win32' });
     const collect = (chunk) => {
       const text = chunk.toString();
       output = (output + text).slice(-TAIL * 4);
@@ -65,7 +83,7 @@ function runLocalCheck(root, script, { timeoutMs = 30 * 60000, onData = () => {}
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; terminateProcessTree(child); }, timeoutMs);
     const done = (code) => {
       clearTimeout(timer);
       resolve({ ok: code === 0 && !timedOut, code: timedOut ? 124 : code, output, rel: script.rel, ms: Date.now() - started, timedOut });
@@ -112,4 +130,4 @@ function writeLocalCheckReport(root, result) {
   return REPORT_PATH;
 }
 
-module.exports = { REPORT_PATH, CHECK_ID, localCheckScript, localCheckFailure, localCheckMarkdown, runLocalCheck, writeLocalCheckReport, visibleUntracked, withLeftovers };
+module.exports = { localCheckEnv, REPORT_PATH, CHECK_ID, localCheckScript, localCheckFailure, localCheckMarkdown, runLocalCheck, writeLocalCheckReport, visibleUntracked, withLeftovers };

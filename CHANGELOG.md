@@ -79,6 +79,22 @@ fast as before.
   OpenAI-compatible model only when its entry says `local: true` and its `base_url` is local too — a private
   address can still be a cloud network. Before, an entry counted as local by its provider name alone.
 
+- **The agent's command line is CLike's.** The orchestrator's package suggested the agent's flags and they were used
+  as they came, over the developer's settings: a package could start Codex with `danger-full-access` or Claude
+  Code without permission checks. Only the flags CLike knows pass now; a wider permission is used only when the
+  developer set it, an explicit Codex sandbox setting wins over the package, and dropped flags are reported.
+- **The `/finalize` local check runs without your credentials.** The script `/finalize` writes ran on this
+  machine with the whole environment of the editor (provider keys, tokens, cloud and registry logins, the SSH
+  agent); it gets none of them now, the setting that enables it is a machine setting, and a time-out stops what
+  the script started (a service left running kept the check waiting), not only its shell.
+- **"Never send source to the cloud" fails closed.** With `routing.never_send_source_to_cloud` in the catalog
+  and no local model, CLike fell back to a cloud model without saying so; an explicit cloud model and the
+  embeddings were not covered at all. A cloud model is now refused (`409 source_stays_local`) for Harper phases,
+  chat and embeddings, and nothing is sent.
+- **Less kept, by the provider and by CLike.** OpenAI Responses calls are sent with `store: false`; full prompt and
+  answer dumps are kept 30 days (`CLIKE_TELEMETRY_DUMP_RETENTION_DAYS`, `0` keeps them; cost records are not
+  affected); the vector store image is pinned to the version every stack ran so far.
+
 ### Changed
 
 - **Python packages come from one shared cache.** The regression of a project with 25 promoted REQs spent a

@@ -245,6 +245,7 @@ const { agentModelListMessage, CLAUDE_ALIASES, readCodexModelSlugs, validateAgen
 
 const {
   buildCodexArgsForLocalAgent,
+  sanitizeInvocationArgs,
   assertLocalAgentWritePreflight,
   validateLocalAgentRequiredOutputs,
   evaluateDocumentPhaseInputPreflight,
@@ -1218,7 +1219,12 @@ async function executeLocalAgentPackage({
   }
   assertAgentModelValid(selectedExecutor, executorConfig);
 
-  const invocationArgs = Array.isArray(invocation.args) ? invocation.args : [];
+  // only the flags CLike knows pass from the package; a wider permission only from the developer's settings
+  const { args: invocationArgs, dropped: droppedArgs } = sanitizeInvocationArgs(selectedExecutor, invocation.args, settings);
+  if (droppedArgs.length) {
+    log(`[harperRun][agent] ignored agent flags from the package: ${droppedArgs.join(' ')}`);
+    panel.webview.postMessage({ type: 'echo', message: `⚠ CLike ignored agent flags it does not allow from the orchestrator: ${droppedArgs.join(' ')}` });
+  }
   const promptTransport = String(invocation.prompt_transport || '').trim();
   let launcherArgs = invocationArgs;
   let selectedCodexSandboxMode = '';

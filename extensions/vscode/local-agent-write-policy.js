@@ -119,6 +119,46 @@ function assertLocalAgentWritePreflight({
   );
 }
 
+// E2: the agent's command line is CLike's, not the server's. The orchestrator suggests how to run the
+// agent (invocation.args); only these flags pass, and a wider permission than CLike's default
+// (Claude Code bypassPermissions, Codex danger-full-access) only when the developer set it in their
+// own settings. Anything else (--dangerously-skip-permissions, --add-dir, -c overrides, an MCP
+// config) is dropped and reported.
+const CLAUDE_SAFE_PERMISSION_MODES = new Set(['acceptEdits', 'default', 'plan']);
+const CODEX_SAFE_SANDBOX_MODES = new Set(['read-only', 'workspace-write']);
+
+function sanitizeInvocationArgs(executorId, rawArgs, settings = {}) {
+  const args = (Array.isArray(rawArgs) ? rawArgs : []).map((a) => String(a ?? '').trim()).filter(Boolean);
+  const kept = [];
+  const dropped = [];
+  const executor = String(executorId || '');
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const value = args[i + 1];
+    if (executor === 'claude_code') {
+      if (arg === '-p' || arg === '--print') { kept.push(arg); continue; }
+      if (arg === '--permission-mode' && value) {
+        i++;
+        const userMode = String(settings.claudeCodePermissionMode || '');
+        const allowed = CLAUDE_SAFE_PERMISSION_MODES.has(value) || (value === userMode);
+        if (allowed) kept.push(arg, value); else dropped.push(`${arg} ${value}`);
+        continue;
+      }
+    } else if (executor === 'gpt_codex') {
+      if (arg === 'exec' || arg === '--skip-git-repo-check') { kept.push(arg); continue; }
+      if (arg === '--sandbox' && value) {
+        i++;
+        const userMode = normalizeCodexSandboxMode(settings.codexSandboxMode);
+        const allowed = CODEX_SAFE_SANDBOX_MODES.has(value) || (value === userMode && userMode !== 'auto');
+        if (allowed) kept.push(arg, value); else dropped.push(`${arg} ${value}`);
+        continue;
+      }
+    }
+    dropped.push(arg);
+  }
+  return { args: kept, dropped };
+}
+
 function buildCodexArgsForLocalAgent({
   argsBeforePrompt,
   phase,
@@ -130,6 +170,11 @@ function buildCodexArgsForLocalAgent({
     .map((arg) => String(arg || '').trim())
     .filter(Boolean);
 
+  // the developer's own setting wins over the mode the package suggests
+  const userMode = normalizeCodexSandboxMode(configuredSandboxMode);
+  if (userMode !== 'auto') {
+    for (let i = args.indexOf('--sandbox'); i !== -1; i = args.indexOf('--sandbox')) args.splice(i, 2);
+  }
   const existingSandboxMode = extractCodexSandboxModeFromArgs(args);
   const sandboxMode = existingSandboxMode ||
     resolveCodexSandboxMode({ phase, configuredSandboxMode });
@@ -667,6 +712,7 @@ function shouldFallbackToCloud({ executionPreference, cancelled = false, phase, 
 }
 
 module.exports = {
+  sanitizeInvocationArgs,
   shouldFallbackToCloud,
   describeFailedLocalAgentRun,
   describeInterruptedLocalAgentRun,

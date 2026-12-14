@@ -183,3 +183,11 @@ class HarperRunSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderPrivacyTests(unittest.TestCase):
+    def test_openai_responses_are_not_stored_by_the_provider(self):
+        from providers import openai_compat as oai
+
+        payload = oai._build_responses_payload("gpt-x", [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}], {})
+        self.assertIs(payload["store"], False)

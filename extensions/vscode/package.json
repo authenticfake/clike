@@ -230,6 +230,7 @@
         },
         "clike.finalize.localCheck": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "ask",
             "always",
