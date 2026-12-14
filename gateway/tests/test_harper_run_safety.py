@@ -167,6 +167,32 @@ class HarperRunSafetyTests(unittest.TestCase):
         out = self.run_phase("spec", "openai:gpt-4o", gen={"max_tokens": 4000, "api": "chat"}).json()
         self.assertIn("after 5 output tokens", out["text"])
 
+    # --- one output format, every provider ----------------------------------------------------
+
+    def test_begin_file_blocks_reach_the_files_identical_on_every_provider(self):
+        readme = "# README REQ-001\n\nRun:\n\n```bash\npytest -q\n```\n"
+        code = 'def f():\n    """Example:\n\n    ```python\n    f()\n    ```\n    """\n    return 1\n'
+        files = {**KIT_FILES, "runs/kit/REQ-001/docs/README_REQ-001.md": readme.rstrip("\n"),
+                 "runs/kit/REQ-001/src/app.py": code.rstrip("\n")}
+        answer = "".join(f"BEGIN_FILE {path}\n{body}\nEND_FILE\n" for path, body in files.items())
+        contract = {"req_id": "REQ-001", "lane": "python", "title": "Greeter"}
+        requirements = {"required_outputs": ["runs/kit/REQ-001/src/app.py"]}
+        blobs = {"TARGET_CONTRACT.json": json.dumps(contract), "FILE_REQUIREMENTS.json": json.dumps(requirements)}
+        cases = [
+            ("openai chat", "openai:gpt-4o", {"max_tokens": 4000, "api": "chat"}, openai_chat(answer, "stop")),
+            ("openai responses", "openai:gpt-4o", {"max_tokens": 4000, "api": "responses"}, openai_responses(answer)),
+            ("anthropic", "anthropic:sonnet", None, anthropic_message(answer, "end_turn")),
+        ]
+        for name, model, gen, body in cases:
+            with self.subTest(name):
+                self.upstream(body)
+                r = self.run_phase("kit", model, gen=gen, targets=["REQ-001"], core_blobs=blobs)
+                self.assertEqual(r.status_code, 200, r.text)
+                got = {f["path"]: f["content"] for f in r.json()["files"]}
+                self.assertEqual(got.get("runs/kit/REQ-001/docs/README_REQ-001.md"), readme)
+                self.assertEqual(got.get("runs/kit/REQ-001/src/app.py"), code)
+                self.assertTrue(set(files) <= set(got), set(files) - set(got))
+
     # --- G3 -------------------------------------------------------------------------------------
 
     def test_kit_with_deps_only_and_no_plan_json_runs(self):

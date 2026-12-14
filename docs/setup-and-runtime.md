@@ -242,7 +242,6 @@ Current extension settings include:
 - `clike.harperTimeout`
 - `clike.optimizeFor`
 - `clike.chat.persistDir`
-- `clike.chat.never_send_source_to_cloud`
 - `clike.chat.autoWriteGeneratedFiles`
 
 ### Execution

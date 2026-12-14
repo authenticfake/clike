@@ -296,8 +296,8 @@ Design profiles apply only to UI/UX artifacts. Use them as constraints and inspi
 - Do not hard-code values or behaviors just to satisfy a narrow subset of checks.
 - Generate a general, reviewable, repository-fit solution for the stated REQ scope.
 - If the REQ requires an E2E-composable slice, do not emit a standalone per-REQ application bootstrap unless repository evidence explicitly requires it.
-- Do not place code, comments, docstrings, markdown, or imports on the same line as a `file:` header.
-- The first line of a file block must be only the file path.
+- Do not place code, comments, docstrings, markdown, or imports on the same line as a `BEGIN_FILE` header.
+- The BEGIN_FILE line holds only the marker and the file path.
 - The file content must start on the next line.
 
 ## 8) Settings, configuration, composition, and entrypoint rules
