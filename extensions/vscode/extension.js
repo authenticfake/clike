@@ -1624,7 +1624,6 @@ function cfgChat() {
     dir: c.get('clike.chat.persistDir', '.clike/sessions'),
     maxMem: c.get('clike.chat.maxInMemoryMessages', 50),
     autoWrite: c.get('clike.chat.autoWriteGeneratedFiles', true),
-    neverSendSourceToCloud: c.get('clike.chat.never_send_source_to_cloud', true)
   };
 }
 
@@ -5387,9 +5386,9 @@ async function cmdOpenChat(context) {
           let core = defaultCoreForPhase(phase);
           // the cascade merges into IDEA too
           if (msg.__cascade || msg.__adopt) core = ['IDEA.md', 'SPEC.md', 'PLAN.md', 'plan.json', 'TECH_CONSTRAINTS.yaml'];
-          // Privacy flags (if already present elsewhere, reuse them)
+          // Privacy flags. Keeping source code local is the catalog's routing.never_send_source_to_cloud
+          // (enforced by the gateway), not a setting of the extension.
           const flags = {
-            neverSendSourceToCloud: !!cfgChat().neverSendSourceToCloud || false,
             redaction: true
           };
           //CHAT HARPEr START
@@ -6474,7 +6473,6 @@ async function cmdOpenChat(context) {
                 },
                 attachments: [],
                 flags: {
-                  neverSendSourceToCloud: false,
                   redaction: true,
                 },
                 runId,

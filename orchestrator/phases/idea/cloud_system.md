@@ -68,14 +68,11 @@ Emit no prose outside file blocks.
 
 When emitting Markdown files that contain nested fenced code blocks, use one of these safe wrappers:
 
-For `docs/harper/IDEA.md`, `BEGIN_FILE` / `END_FILE` is preferred because Technology Constraints contains a YAML fence.
+Emit `docs/harper/IDEA.md` as a BEGIN_FILE / END_FILE block (its Technology Constraints section contains a YAML fence, which stays inside the file):
 
-Preferred:
 BEGIN_FILE docs/harper/IDEA.md
 <markdown content, including triple-backtick yaml blocks if needed>
 END_FILE
-
-Acceptable: wrap the whole file block with four backticks, for example a line starting with four backticks followed by `file:/docs/harper/IDEA.md`, then the Markdown content, then a closing line containing exactly four backticks.
 
 Do not wrap Markdown files containing internal triple-backtick code fences inside an outer triple-backtick file block.
 

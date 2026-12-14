@@ -92,7 +92,7 @@ def test_idea_system_prompt_keeps_canonical_schema_and_bmad_companions_separate(
         "docs/harper/bmad/idea/RESEARCH_QUESTIONS.md",
         "BMAD must not change, replace, reorder, or extend the primary IDEA.md schema",
         "The `docs/harper/IDEA.md` file must be valid even if every BMAD companion file is ignored.",
-        "For `docs/harper/IDEA.md`, `BEGIN_FILE` / `END_FILE` is preferred because Technology Constraints contains a YAML fence.",
+        "Emit `docs/harper/IDEA.md` as a BEGIN_FILE / END_FILE block (its Technology Constraints section contains a YAML fence, which stays inside the file):",
         "Do not wrap Markdown files containing internal triple-backtick code fences inside an outer triple-backtick file block.",
     ]:
         assert text in prompt

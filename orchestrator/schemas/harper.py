@@ -10,7 +10,8 @@ class HarperMessage(BaseModel):
     content: str
     
 class HarperFlags(BaseModel):
-    neverSendSourceToCloud: bool = True
+    # neverSendSourceToCloud was read by nothing: keeping source local is routing.never_send_source_to_cloud in
+    # the model catalog, enforced by the gateway; an old extension that still sends it is ignored.
     redaction: bool = True
     # NEW: rich attachment model (back-compat friendly)
 class Attachment(BaseModel):

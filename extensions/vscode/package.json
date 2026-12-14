@@ -345,11 +345,6 @@
           "default": ".clike/sessions",
           "description": "Directory (relativa alla workspace) dove salvare le chat per modello (formato JSONL)."
         },
-        "clike.chat.never_send_source_to_cloud": {
-          "type": "boolean",
-          "default": true,
-          "description": "Never send code to Cloud"
-        },
         "clike.chat.maxInMemoryMessages": {
           "type": "number",
           "default": 50,

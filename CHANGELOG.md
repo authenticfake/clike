@@ -94,6 +94,9 @@ fast as before.
 - **Less kept, by the provider and by CLike.** OpenAI Responses calls are sent with `store: false`; full prompt and
   answer dumps are kept 30 days (`CLIKE_TELEMETRY_DUMP_RETENTION_DAYS`, `0` keeps them; cost records are not
   affected); the vector store image is pinned to the version every stack ran so far.
+- **The extension setting `clike.chat.never_send_source_to_cloud` is gone.** It was on by default and read by
+  nothing: code reached cloud models whatever it said. Keeping source code local is the catalog's
+  `routing.never_send_source_to_cloud`, which the gateway enforces (see above).
 
 ### Changed
 
@@ -132,8 +135,10 @@ fast as before.
   of MODIFIED/supersedes, where test support and helpers go, free ports for the servers its tests start, or the
   runtimes and tools of the eval sandbox. They are one text now, in the local agent's package and in the cloud
   prompt as its "KIT rules", and a test keeps them equal.
-- **One output format for a cloud KIT.** Its system prompt asked for `file:/runs/kit/…` blocks while the request
-  asked for `BEGIN_FILE … END_FILE`; only the second is asked for now (the old form is still read).
+- **One output format for every cloud phase.** The KIT system prompt asked for `file:/runs/kit/…` blocks while the
+  request asked for `BEGIN_FILE … END_FILE`, and `/idea` and `/idea --extend` still offered `file:` blocks; only
+  `BEGIN_FILE … END_FILE` is asked for now, in every phase (the old forms are still read). A test runs the same
+  answer through the OpenAI chat, OpenAI Responses and Anthropic paths and checks every file arrives identical.
 - **No instruction a cloud model cannot follow.** "Run every test before delivering" now says to run it when you
   can and otherwise check it line by line; "at least one blocking check" became "every criterion marked done has
   a blocking check", as the acceptance coverage requires; `root/` is listed among the KIT's output roots.

@@ -58,26 +58,31 @@ Then:
 
 ## Output Contract
 
-Return complete file artifacts using `file:` blocks.
+Return complete files, each as a BEGIN_FILE / END_FILE block (the BEGIN_FILE line holds only the path).
 
 Required files:
 
 ```text
-file:docs/harper/PLAN.md
+BEGIN_FILE docs/harper/PLAN.md
 <full updated content>
-
-file:docs/harper/plan.json
+END_FILE
+BEGIN_FILE docs/harper/plan.json
 <full updated JSON>
+END_FILE
+BEGIN_FILE docs/harper/EXTEND_<YYYY-MM-DD>_<FIRST_REQ>_<LAST_REQ>.md
+<audit report>
+END_FILE
+```
 
-file:docs/harper/EXTEND_<YYYY-MM-DD>_<FIRST_REQ>_<LAST_REQ>.md
-<audit report>
-<audit report>
 Conditional files:
-file:docs/harper/SPEC.md
-<full updated content>
 
-file:docs/harper/lane-guides/<concern>.md
+```text
+BEGIN_FILE docs/harper/SPEC.md
 <full updated content>
+END_FILE
+BEGIN_FILE docs/harper/lane-guides/<concern>.md
+<full updated content>
+END_FILE
 ```
 
 Audit Report Required Sections
