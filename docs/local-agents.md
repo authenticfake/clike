@@ -152,9 +152,14 @@ it as `opencode run --format json --model <model>` with the prompt on stdin, rea
 from the run's events, and an auto-eval repair resumes the KIT's session (`--session <id> --fork`).
 Only `run` passes from the orchestrator's package; any other flag is dropped and reported.
 
-A local model on Apple silicon without other tools: serve it with an OpenAI-compatible MLX server
-on a free port of `127.0.0.1` (not 8000 or 8080, which the CLike services use) and declare that server as a provider in the agent's own configuration
-(`~/.config/opencode/opencode.json`):
+A local model on any machine: serve it with a local server that speaks the OpenAI chat API, on a free
+port of `127.0.0.1` (not 8000 or 8080, which the CLike services use) — on Apple silicon an MLX server; on
+an Intel Mac, Linux or Windows a server of GGUF models, which runs on the CPU or a GPU (CUDA, Vulkan,
+Metal); on Linux with a large NVIDIA GPU a dedicated inference server. Choose the model size from the
+memory: a quantized model takes about its parameter count in billions × 0.6 GB at 4 bit, plus room for
+the context. Then declare that server as a provider in the agent's own configuration
+(`~/.config/opencode/opencode.json` on macOS and Linux, `%USERPROFILE%\.config\opencode\opencode.json`
+on Windows):
 
 ```json
 {
