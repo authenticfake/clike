@@ -56,7 +56,7 @@ _RELAXING_RE = re.compile(
     r"testPathIgnorePatterns|modulePathIgnorePatterns|passWithNoTests|testNamePattern|onlyFailures|testMatch|testRegex"
     r"|testResultsProcessor|testRunner|\bexclude\b|\bgrep\b|\bskip\w*\b|\bignore(?:_?glob|Patterns)?\b|\bdeselect\b"
     r"|collect[-_]only|--co\b|\bxfail\b|collect_ignore|(?:^|[\s\x27\x22\[,=])-[km](?:\s|=|$)|\bforbidOnly\s*:\s*false|\bbail\s*:\s*0"
-    r"|\bnorecursedirs\b|\bpython_files\b|\bpython_functions\b|\bpython_classes\b|\bconfcutdir\b|-p\s+no:"
+    r"|\bnorecursedirs\b|\bpython_files\b|\bpython_functions\b|\bpython_classes\b|\bconfcutdir\b|-p\s+no:(?!(?:" + "|".join(sorted(quality_configs.HARMLESS_PYTEST_PLUGINS)) + r")(?![\w-]))"
 )
 # coverage settings are quality configurations (services/quality_configs.py), not test selection
 _COVERAGE_BLOCK_RE = re.compile(r"coverage\s*[:=]\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|^\s*\[(?:tool\.)?coverage[^\]]*\][^\[]*",

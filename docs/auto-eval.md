@@ -265,7 +265,8 @@ The repair prompt (cloud) and the orchestrator enforce the same rules:
   `sitecustomize.py`, `usercustomize.py`, a module shadowing the runner (`pytest.py`, `pytest/`), and
   the test task of a Java/Kotlin or .NET build (`pom.xml`, `build.gradle(.kts)`, `*.runsettings`) when it
   leaves tests out (`skipTests`, `exclude`, `excludeTestsMatching`, `ignoreFailures`, a `TestCaseFilter`;
-  a dependency exclusion is not one). They
+  a dependency exclusion is not one). Turning off a pytest plugin (`-p no:…`) is one, except the plugins
+  that keep every test and its verdict (`cacheprovider`, `randomly`, `xdist`, `sugar`, `pastebin`). They
   are locked with the tests at the first eval, since they decide which tests run and how a result is
   reported. A repair may never add one, nor add a hook to a locked `conftest.py`. Test support stays
   free: a `conftest.py` with fixtures only, a configuration that only sets paths, the test environment

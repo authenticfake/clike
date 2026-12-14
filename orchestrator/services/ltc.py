@@ -21,6 +21,8 @@ import re
 import shlex
 from typing import Any, Callable, Dict, List, Optional
 
+from services.quality_configs import HARMLESS_PYTEST_PLUGIN_OFF
+
 # --- reading ---------------------------------------------------------------------------------
 
 
@@ -217,6 +219,7 @@ _LAX_PATTERNS = (
 )
 # pytest's short forms of the same (-c file, -o ini=value, -p plugin): other tools use them otherwise
 _PYTEST_OVERRIDE_RE = re.compile(r"(?:^|\s)-[cop](?:\s|=|$)")
+_HARMLESS_PLUGIN_OFF_RE = re.compile(r"(?:^|(?<=\s))" + HARMLESS_PYTEST_PLUGIN_OFF)
 _LAX_RES = [(re.compile(pattern), reason) for pattern, reason in _LAX_PATTERNS]
 _PYTHON_M_RE = re.compile(r"\bpython(?:3(?:\.\d+)?)?\s+-m\s+")
 _QUOTED_RE = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
@@ -330,7 +333,8 @@ def command_weakening(before: str, after: str, *, exists: Optional[Callable[[str
     if _WRITE_RE.search(scan_after) and not _WRITE_RE.search(scan_before):
         issues.append("the command can rewrite files")
     issues += [f"inline {issue}" for issue in _env_weakening(inline_env(before), inline_env(after))]
-    if "pytest" in programs(after) and _PYTEST_OVERRIDE_RE.search(scan_after) and not _PYTEST_OVERRIDE_RE.search(scan_before):
+    plugins_before, plugins_after = (_HARMLESS_PLUGIN_OFF_RE.sub(" ", t) for t in (scan_before, scan_after))
+    if "pytest" in programs(after) and _PYTEST_OVERRIDE_RE.search(plugins_after) and not _PYTEST_OVERRIDE_RE.search(plugins_before):
         issues.append("the runner's configuration or plugins overridden")
     old_programs, new_programs = programs(before), programs(after)
     missing = [p for p in old_programs if p not in new_programs and p not in _NOOP_PROGRAMS]

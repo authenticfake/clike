@@ -138,6 +138,11 @@ fast as before.
 
 ### Fixed
 
+- **Turning off pytest's cache is not a weakening.** A repair that made a project stricter (linters, strict typing,
+  test paths) and added `-p no:cacheprovider` to pytest's options — as CLike's own KIT examples do — was blocked
+  as `acceptance::integrity` (the runner configuration and the quality settings read it as a plugin turned off).
+  The plugins that keep every test and its verdict (cache, order, workers, output) may be turned off, in the
+  configuration and in a check command; any other plugin turned off (coverage, warnings…) still blocks.
 - **An agent KIT needs the same outputs as a cloud KIT.** A cloud KIT without its eval profile, acceptance coverage
   or docs is refused by the gateway; an agent KIT was accepted by the orchestrator with any one file, and only a
   weaker check in the extension stood in the way (an agent that exited with an error after one file was accepted
