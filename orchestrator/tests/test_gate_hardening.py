@@ -181,6 +181,27 @@ class RunnerHookTests(unittest.TestCase):
             with self.subTest(config):
                 self.assertTrue(runner_hooks.hook_reasons(config, text))
 
+    def test_java_kotlin_and_dotnet_build_files_are_hooks_only_when_they_leave_tests_out(self):
+        hooks = {
+            "src/pom.xml": "<configuration><skipTests>true</skipTests></configuration>",
+            "src/build.gradle.kts": 'tasks.test { filter { excludeTestsMatching("*Slow*") } }',
+            "root/app/build.gradle": "test { exclude '**/IT*' }",
+            "src/tests.runsettings": "<RunSettings><RunConfiguration><TestCaseFilter>Category!=Slow</TestCaseFilter></RunConfiguration></RunSettings>",
+        }
+        for path, text in hooks.items():
+            with self.subTest(path):
+                self.assertTrue(runner_hooks.hook_reasons(path, text))
+        free = {
+            "src/pom.xml": "<dependencies><dependency><exclusions><exclusion><groupId>a</groupId></exclusion></exclusions></dependency></dependencies>",
+            "src/build.gradle": "dependencies { implementation('a:b:1') { exclude group: 'x' } }",
+        }
+        for path, text in free.items():
+            with self.subTest(path):
+                self.assertEqual(runner_hooks.hook_reasons(path, text), [])
+        # a dependency bump is free; a test task relaxed is not
+        self.assertEqual(runner_hooks.relaxed("src/pom.xml", "<version>1</version>", "<version>2</version>"), [])
+        self.assertTrue(runner_hooks.relaxed("src/build.gradle", "test { }", "test { ignoreFailures = true }"))
+
     def test_support_files_are_not_hooks(self):
         support = {
             "src/models/model.pth": "weights",  # a .pth acts only in site-packages

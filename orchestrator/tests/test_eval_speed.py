@@ -326,8 +326,9 @@ def test_static_checks_run_beside_the_tests_after_the_install_in_profile_order(t
 
     sequential, in_sequence = run("0")
     report, beside = run("2")
-    by_name = {c.name: c for c in report.cases}
-    own = [c.name for c in report.cases if c.name in {"install", "lint", "unit", "typecheck", "sast"}]
+    names = {"install", "lint", "unit", "typecheck", "sast"}
+    by_name = {c.name: c for c in report.cases if c.name in names}
+    own = [c.name for c in report.cases if c.name in names]
     assert own == ["install", "lint", "unit", "typecheck", "sast"]  # the profile's order
     assert by_name["lint"].passed and by_name["typecheck"].passed  # they ran after the install
     assert not by_name["sast"].passed and by_name["sast"].blocking
@@ -338,3 +339,50 @@ def test_static_checks_run_beside_the_tests_after_the_install_in_profile_order(t
     # four one-second checks: lint runs beside unit, typecheck after it (it starts once unit, the
     # check before it, is done): about 3 s instead of 4
     assert in_sequence - beside >= 0.7, (beside, in_sequence)
+
+
+def test_static_checks_of_every_ecosystem_run_beside_the_others_writers_stay_in_sequence():
+    from eval_runner import _is_static_regression_check, _runs_beside_others
+
+    beside = {
+        "go-vet": "go vet ./...", "golangci-lint": "golangci-lint run", "clippy": "cargo clippy -- -D warnings",
+        "checkstyle": "mvn -q checkstyle:check", "spotbugs": "./gradlew spotbugsMain", "detekt": "./gradlew detekt",
+        "ktlint": "ktlint 'src/**/*.kt'", "format": "dotnet format --verify-no-changes", "fmt": "cargo fmt --check",
+        "rubocop": "bundle exec rubocop", "phpstan": "vendor/bin/phpstan analyse", "hadolint": "hadolint Dockerfile",
+        "tflint": "tflint", "shellcheck": "shellcheck scripts/*.sh", "semgrep": "semgrep --config auto",
+    }
+    for name, command in beside.items():
+        assert _runs_beside_others({"name": name, "run": command}), name
+        assert _is_static_regression_check(name), name
+    writers = {
+        "ktlint": "ktlint -F 'src/**/*.kt'", "fmt": "cargo fmt", "rubocop": "rubocop -a", "format": "dotnet format",
+        "spotless": "./gradlew spotlessApply", "lint": "golangci-lint run --fix",
+    }
+    for name, command in writers.items():
+        assert not _runs_beside_others({"name": name, "run": command}), command
+    # tests of any ecosystem stay in sequence
+    for name, command in {"unit": "go test ./...", "test": "cargo test", "it": "mvn verify", "lint-test": "dotnet test",
+                          "lint": "./gradlew check", "audit": "mvn -q package", "sast": "mvn surefire:test"}.items():
+        assert not _runs_beside_others({"name": name, "run": command}), command
+
+
+def test_package_caches_of_every_ecosystem_live_on_the_eval_volume(tmp_path: Path, monkeypatch):
+    """HOME is a 1 GB tmpfs in the sandbox: Go, Maven, Gradle, NuGet and Cargo caches went there."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    for name in ("GOMODCACHE", "GRADLE_USER_HOME", "MAVEN_OPTS", "NUGET_PACKAGES", "CARGO_HOME", "GOCACHE"):
+        monkeypatch.delenv(name, raising=False)
+    kit = tmp_path / "runs" / "kit" / "REQ-001"
+    (kit / "ci").mkdir(parents=True)
+    (kit / "src").mkdir()
+    probe = ("python3 -c \"import os; print('|'.join(os.environ.get(k, '') for k in "
+             "('GOMODCACHE', 'GRADLE_USER_HOME', 'MAVEN_OPTS', 'NUGET_PACKAGES', 'CARGO_HOME')))\"")
+    ltc = {"req_id": "REQ-001", "env": {"MAVEN_OPTS": "-Xmx2g"}, "checks": [{"id": "unit", "command": probe, "blocking": True}]}
+    report = EvalRunner(tmp_path).run_profile(profile=str(kit / "ci" / "LTC.json"), ltc=ltc, req_id="REQ-001")
+    out = next(c for c in report.cases if c.name == "unit").stdout.strip().split("|")
+    cache = str(tmp_path / "cache")
+    assert out[0] == f"{cache}/go-mod" and out[1] == f"{cache}/gradle" and out[3] == f"{cache}/nuget" and out[4] == f"{cache}/cargo"
+    assert out[2] == "-Xmx2g", "the KIT's own MAVEN_OPTS wins"
+    ltc2 = {**ltc, "env": {}}
+    out2 = next(c for c in EvalRunner(tmp_path).run_profile(profile=str(kit / "ci" / "LTC.json"), ltc=ltc2, req_id="REQ-001").cases
+                if c.name == "unit").stdout.strip().split("|")
+    assert f"-Dmaven.repo.local={cache}/m2" in out2[2] and "file-lock" in out2[2]

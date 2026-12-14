@@ -113,6 +113,14 @@ fast as before.
 
 ### Changed
 
+- **Every ecosystem's packages and static checks, not only Python's.** Go, Maven, Gradle, NuGet and Cargo kept
+  their caches under the sandbox's `HOME`, a 1 GB memory-backed folder lost at every restart and too small for a
+  Java project's dependencies; they live on the eval volume now, shared by every eval and regression (Maven with
+  the resolver's file locks), and a value the KIT sets itself wins. Static checks of every ecosystem (`go vet`,
+  `clippy`, `checkstyle`, `detekt`, `rubocop`, `shellcheck`…) run beside the tests too, and those that rewrite
+  files stay in sequence. The test task of a Java/Kotlin or .NET build that leaves tests out after the lock
+  (`skipTests`, `excludeTestsMatching`, a `TestCaseFilter`…) blocks the gate like a pytest or jest hook.
+
 - **Python packages come from one shared cache.** The regression of a project with 25 promoted REQs spent a
   quarter of its time installing the same Python packages again, REQ after REQ: the KIT scripts pointed uv at a
   cache inside each run's temp folder, always empty. Every check now gets the eval volume's shared pip and uv

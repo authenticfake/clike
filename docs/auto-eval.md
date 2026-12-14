@@ -262,7 +262,10 @@ The repair prompt (cloud) and the orchestrator enforce the same rules:
   import or in a fixture), a runner configuration that leaves tests out (`pytest.ini` or a
   `[tool.pytest]` section with `-k`, `--co`, `norecursedirs`…, `jest`/`vitest`/`playwright`/`cypress`/
   `karma`/`mocha` configurations with ignore patterns, `exclude`, `testMatch`, `grep`…),
-  `sitecustomize.py`, `usercustomize.py`, a module shadowing the runner (`pytest.py`, `pytest/`). They
+  `sitecustomize.py`, `usercustomize.py`, a module shadowing the runner (`pytest.py`, `pytest/`), and
+  the test task of a Java/Kotlin or .NET build (`pom.xml`, `build.gradle(.kts)`, `*.runsettings`) when it
+  leaves tests out (`skipTests`, `exclude`, `excludeTestsMatching`, `ignoreFailures`, a `TestCaseFilter`;
+  a dependency exclusion is not one). They
   are locked with the tests at the first eval, since they decide which tests run and how a result is
   reported. A repair may never add one, nor add a hook to a locked `conftest.py`. Test support stays
   free: a `conftest.py` with fixtures only, a configuration that only sets paths, the test environment
@@ -416,13 +419,25 @@ promoted version with the candidate overlaid. An eval without CLike's regression
   shared one too; an explicit `--cache-dir` or `--no-cache` is respected. The cache only holds what
   the registry serves, so a venv gets the same packages either way; when the volume runs short of
   space it is pruned first (`uv cache prune`). New KITs are told not to set their own cache folders.
+- **The other ecosystems' packages too.** Go modules and build cache, the Maven local repository,
+  Gradle's user home (dependencies and wrapper distributions), NuGet packages and Cargo's registry are
+  kept on the eval volume (`<eval base>/.cache`: `GOMODCACHE`, `GOCACHE`, `MAVEN_OPTS`
+  `-Dmaven.repo.local`, `GRADLE_USER_HOME`, `NUGET_PACKAGES`, `CARGO_HOME`) and shared by every eval and
+  regression. Their defaults are under `HOME`, which in the sandbox is a 1 GB memory-backed folder: lost
+  at every restart, counted against the sandbox memory, and too small for a Java project's dependencies.
+  Maven gets the resolver's file locks, since parallel regressions share its repository. A value the
+  KIT's profile sets itself (a `MAVEN_OPTS` with `-Xmx`) wins.
 - **The REQ's static checks run beside its tests.** A check that only reads the code — a linter, a
   type checker, a security scan, an audit, a licence or syntax check, a formatter that only checks
-  (`--check`, `--diff`) — runs beside the others, `CLIKE_EVAL_PARALLEL_STATIC` at a time (docker/.env,
+  (`--check`, `--diff`), in any ecosystem (`go vet`, `golangci-lint`, `clippy`, `checkstyle`, `spotbugs`,
+  `detekt`, `ktlint`, `rubocop`, `phpstan`, `hadolint`, `tflint`, `shellcheck`, `semgrep`…) — runs beside
+  the others, `CLIKE_EVAL_PARALLEL_STATIC` at a time (docker/.env,
   default `2`, `0` = all in sequence). It starts once every check before it in the profile that is
   not static has finished (installs, builds), nothing waits for it, and the report keeps the
   profile's order. Coverage, test runs, builds, installs, formatters or linters that write
-  (`--fix`, `--write`) and checks with a setup of their own stay in sequence. The verdicts are the
+  (`--fix`, `--write`, `ktlint -F`, `cargo fmt` without `--check`, `rubocop -a`, `spotlessApply`), Maven and
+  Gradle goals that run the tests (`test`, `verify`, `check`, `build`, `package`…) and checks with a setup of
+  their own stay in sequence. The verdicts are the
   same; only the waiting goes.
 - **Every check has its duration** (`duration_s` in the report cases), and the report's `timings`
   say where the eval spent its time: setup, the REQ's checks, the regression and each promoted REQ
