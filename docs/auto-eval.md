@@ -409,6 +409,21 @@ promoted version with the candidate overlaid. An eval without CLike's regression
 - **Installed `node_modules` are shared** by package.json + lockfile digest
   (`<eval base>/.npm-store/`): a fresh work copy of the REQ or of a regression REQ links them
   (hard links, no extra disk) instead of running npm again. Python venvs were already kept per REQ.
+- **Python packages come from one shared cache.** Every check gets the eval volume's pip and uv
+  caches (`<eval base>/.cache`): a fresh venv installs from wheels already downloaded and verified by
+  hash, instead of downloading every package again for every REQ of every regression. KIT scripts
+  that point uv at their per-run temp folder (written before CLike provided the cache) get the
+  shared one too; an explicit `--cache-dir` or `--no-cache` is respected. The cache only holds what
+  the registry serves, so a venv gets the same packages either way; when the volume runs short of
+  space it is pruned first (`uv cache prune`). New KITs are told not to set their own cache folders.
+- **The REQ's static checks run beside its tests.** A check that only reads the code — a linter, a
+  type checker, a security scan, an audit, a licence or syntax check, a formatter that only checks
+  (`--check`, `--diff`) — runs beside the others, `CLIKE_EVAL_PARALLEL_STATIC` at a time (docker/.env,
+  default `2`, `0` = all in sequence). It starts once every check before it in the profile that is
+  not static has finished (installs, builds), nothing waits for it, and the report keeps the
+  profile's order. Coverage, test runs, builds, installs, formatters or linters that write
+  (`--fix`, `--write`) and checks with a setup of their own stay in sequence. The verdicts are the
+  same; only the waiting goes.
 - **Every check has its duration** (`duration_s` in the report cases), and the report's `timings`
   say where the eval spent its time: setup, the REQ's checks, the regression and each promoted REQ
   in it, with the workers used.

@@ -42,6 +42,10 @@ The regression of promoted REQs runs `CLIKE_EVAL_REGRESSION_WORKERS` of them at 
 default `auto`: about 2 GB and 2 CPUs of the sandbox each, at most 4; or a number, `1` = one after the other,
 at most 8): each has its own work dir, venv, test databases and
 service ports, and the report keeps the plan order. More workers need more sandbox memory.
+The REQ's own static checks run beside its tests (`CLIKE_EVAL_PARALLEL_STATIC`, default `2`), and the
+checks share the eval volume's pip and uv caches: the image's `uv` is a small wrapper
+(`orchestrator/docker/uv-shared-cache.sh`) that replaces a per-run uv cache inside the eval volume
+with the shared one.
 
 The eval sandbox runs generated tests and is capped by `CLIKE_EVAL_SANDBOX_MEM_LIMIT` (docker/.env,
 default `4g`). Keep it below the memory of the container VM (`podman machine inspect`; the

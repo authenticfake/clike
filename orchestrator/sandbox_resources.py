@@ -299,6 +299,10 @@ def prune_eval_dirs(
                 removed.append(str(project))
     min_free = int(min_free_gb * 1024 ** 3)
     if 0 <= _free_bytes(root) < min_free:
+        # the shared uv cache first: what no lock or venv still needs (uv cache prune), before any
+        # workspace of another project is removed
+        if _prune_uv_cache():
+            removed.append("uv cache (pruned)")
         others = []
         for project in other_projects():
             others += req_dirs(project)
@@ -315,6 +319,21 @@ def prune_eval_dirs(
                 remove(project)
                 removed.append(str(project))
     return removed
+
+
+def _prune_uv_cache() -> bool:
+    """``uv cache prune`` on the checks' shared uv cache (CLIKE_EVAL_UV_CACHE_DIR), when there is one."""
+    import shutil
+    import subprocess
+
+    cache = os.getenv("CLIKE_EVAL_UV_CACHE_DIR", "").strip()
+    uv = shutil.which("uv-bin") or shutil.which("uv")
+    if not cache or not uv or not Path(cache).is_dir():
+        return False
+    try:
+        return subprocess.run([uv, "cache", "prune", "--cache-dir", cache], capture_output=True, timeout=300).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def disk_preflight(path: Path, min_free_gb: float = 2.0) -> Optional[str]:

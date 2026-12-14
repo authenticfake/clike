@@ -267,3 +267,74 @@ def test_a_kit_adding_a_test_layout_file_next_to_promoted_tests_is_blocked(tmp_p
     write("test/java/pom.xml")
     write("test/go/go.mod")
     assert runner._test_layout_cases("REQ-025") == []
+
+
+# --- own static checks beside the others ----------------------------------------------------------
+
+def test_which_own_checks_run_beside_the_others():
+    from eval_runner import _runs_beside_others
+
+    beside = {
+        "lint": "ruff check src", "typecheck": "mypy --strict src", "sast": "bandit -q -r src",
+        "dependency-audit": "pip-audit -r requirements.txt", "web-lint": "node ci/web.mjs lint",
+        "format": "ruff format --check src", "license": "python ci/licenses.py",
+    }
+    for name, command in beside.items():
+        assert _runs_beside_others({"name": name, "run": command}), name
+    in_sequence = {
+        "format": "ruff format src",                 # writes the files the tests read
+        "lint": "ruff check --fix src",              # writes too
+        "coverage": "pytest --cov=src",              # runs the tests
+        "lint-and-test": "ruff check src && pytest", # runs the tests
+        "unit": "pytest -q", "build": "npm run build", "install": "pip install -r r.txt",
+        "web-build": "node ci/web.mjs build", "e2e": "npx playwright test",
+        "lint-go": "go vet ./... && go test ./...", "lint-npm": "npm run lint && npm test",
+    }
+    for name, command in in_sequence.items():
+        assert not _runs_beside_others({"name": name, "run": command}), name
+    # a word in a path is not a test run (pytest's own temp folders are named pytest-of-…)
+    assert _runs_beside_others({"name": "lint", "run": "ruff check /tmp/pytest-of-dev/x/src /w/jest-config/src"})
+    assert not _runs_beside_others({"name": "lint", "run": "ruff check src", "setup": "pip install ruff"})
+    assert not _runs_beside_others({"name": "lint", "run": "ruff check src"}, setup_failed=True)
+
+
+def _timed_kit(tmp_path: Path):
+    kit = tmp_path / "runs" / "kit" / "REQ-001"
+    (kit / "ci").mkdir(parents=True)
+    (kit / "src").mkdir()
+    marker = tmp_path / "installed.marker"
+    sleep = "python3 -c 'import time; time.sleep(1.0)'"
+    checks = [
+        # the install every later check needs: a static check must wait for it
+        {"id": "install", "command": f"{sleep} && touch {marker}"},
+        {"id": "lint", "command": f"test -f {marker} && {sleep}"},
+        {"id": "unit", "command": f"{sleep}"},
+        {"id": "typecheck", "command": f"test -f {marker} && {sleep}"},
+        {"id": "sast", "command": "false"},  # a failing static check is still reported, in its place
+    ]
+    return kit, {"req_id": "REQ-001", "checks": [{**c, "blocking": True} for c in checks]}
+
+
+def test_static_checks_run_beside_the_tests_after_the_install_in_profile_order(tmp_path: Path, monkeypatch):
+    kit, ltc = _timed_kit(tmp_path)
+
+    def run(workers: str):
+        monkeypatch.setenv("CLIKE_EVAL_PARALLEL_STATIC", workers)
+        (tmp_path / "installed.marker").unlink(missing_ok=True)
+        report = EvalRunner(tmp_path).run_profile(profile=str(kit / "ci" / "LTC.json"), ltc=ltc, req_id="REQ-001")
+        return report, report.timings["checks_s"]
+
+    sequential, in_sequence = run("0")
+    report, beside = run("2")
+    by_name = {c.name: c for c in report.cases}
+    own = [c.name for c in report.cases if c.name in {"install", "lint", "unit", "typecheck", "sast"}]
+    assert own == ["install", "lint", "unit", "typecheck", "sast"]  # the profile's order
+    assert by_name["lint"].passed and by_name["typecheck"].passed  # they ran after the install
+    assert not by_name["sast"].passed and by_name["sast"].blocking
+    assert all(by_name[n].duration_s >= 0.9 for n in ("install", "lint", "unit", "typecheck"))
+    # the same verdicts as in sequence
+    assert [c.name for c in sequential.cases if c.name in by_name] == own
+    assert {c.name: c.passed for c in sequential.cases if c.name in by_name} == {n: by_name[n].passed for n in own}
+    # four one-second checks: lint runs beside unit, typecheck after it (it starts once unit, the
+    # check before it, is done): about 3 s instead of 4
+    assert in_sequence - beside >= 0.7, (beside, in_sequence)
