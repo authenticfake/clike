@@ -54,6 +54,17 @@ class Recorder:
         return json.loads(self.requests[-1].content)
 
 
+class ReasoningStripTests(unittest.TestCase):
+    def test_leading_reasoning_is_removed_and_an_unclosed_one_leaves_nothing(self):
+        from providers.openai_compat import strip_reasoning
+
+        self.assertEqual(strip_reasoning("<think>a</think>\n<thinking>b</thinking>answer"), "answer")
+        self.assertEqual(strip_reasoning("  <THINK>a\nb</THINK>  answer"), "answer")
+        self.assertEqual(strip_reasoning("<think>still thinking when cut"), "")
+        # only a leading block: text that mentions the tag later is the answer itself
+        self.assertEqual(strip_reasoning("answer with <think>x</think> inside"), "answer with <think>x</think> inside")
+
+
 class EndpointRulesTests(unittest.TestCase):
     """What a catalog entry may declare, and what reaches the server."""
 
@@ -293,6 +304,23 @@ class HarperRouteTests(RouteTestBase):
         self.assertNotIn("response_format", body)
         self.assertGreater(body["max_tokens"], 9, "the phase budget, not a stray token key from gen")
         self.assertLessEqual(body["max_tokens"], REMOTE["max_output_tokens"])
+
+    def test_the_reasoning_block_never_reaches_the_files(self):
+        draft = "BEGIN_FILE docs/harper/DRAFT.md\nnot the answer\nEND_FILE\n"
+        body = {**CHAT_OK, "choices": [{"message": {"role": "assistant", "content": f"<think>\nlet me draft\n{draft}</think>\n{FILE_BLOCK}"},
+                                        "finish_reason": "stop"}]}
+        self.use(Recorder(body=body))
+        r = self.run_spec("acme:open-coder")
+        self.assertEqual(r.status_code, 200, r.text)
+        paths = [f["path"] for f in r.json()["files"]] + [f["path"] for f in r.json().get("partial_files") or []]
+        self.assertNotIn("docs/harper/DRAFT.md", paths)
+        self.assertNotIn("let me draft", json.dumps(r.json()))
+
+    def test_an_answer_cut_on_an_open_weight_server_is_never_written(self):
+        body = {**CHAT_OK, "choices": [{"message": {"role": "assistant", "content": FILE_BLOCK[:30]}, "finish_reason": "length"}]}
+        self.use(Recorder(body=body))
+        out = self.run_spec("acme:open-coder").json()
+        self.assertEqual((out["ok"], out["error_code"], out["files"]), (False, "output_truncated", []))
 
     def test_missing_key_is_503(self):
         with patch.dict(os.environ, {"ACME_API_KEY": ""}):

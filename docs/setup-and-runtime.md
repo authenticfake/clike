@@ -184,15 +184,24 @@ validator at start-up and on every call:
   server; a local server without a key gets the placeholder `EMPTY`.
 - A remote `base_url` uses `https`. Plain `http` is accepted only for a local server: loopback, a private
   address, `localhost`, `host.containers.internal`, or a single-label host such as a compose service
-  (`http://vllm:8000/v1`). Link-local addresses are never local.
+  (`http://inference:8000/v1`). Link-local addresses are never local.
 - The URL carries no credentials, query or fragment.
 - Only an entry with `enabled: true` can be called; keep templates disabled.
 - For `never_send_source_to_cloud` and `prefer_local_for_codegen`, a model is local only when its entry says
   `local: true` and its `base_url` is local.
 
-`deepseek` and `vllm` are accepted as names of the same kind. Calls use the chat API with `max_tokens`; the
-file contract travels in the prompt (no `response_format`), as for the other tool-oriented providers.
-`GET /v1/models` reports each entry's availability and, when it is not available, why (`missing <KEY>`).
+Two older provider names the catalog validator already accepted are aliases of the same kind. Calls use the
+chat API with `max_tokens`; the file contract travels in the prompt (no `response_format`), as for the other
+tool-oriented providers. `GET /v1/models` reports each entry's availability and, when it is not available, why
+(`missing <KEY>`).
+
+- `configs/models.yaml` ships two disabled templates, a remote server and a local one: copy one, fill in the
+  server's values and its price list, then enable it.
+- Reasoning models that write their reasoning inline, in a leading `<think>` block, are read without it: only
+  the answer reaches the file parser, so a draft inside the reasoning never becomes a file.
+- An answer cut at the output limit or the context window is never written (`output_truncated`, as for every
+  provider): raise `max_output_tokens` within what the server allows, or choose a model with a larger limit.
+- To compare models on the same projects, run the Harper benchmark with `--models` (`benchmark/README.md`).
 
 ### Default model choices
 Current defaults:

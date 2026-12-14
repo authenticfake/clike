@@ -15,9 +15,14 @@ fast as before.
   every server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
   server — so adding a model is a catalog entry, not code: `base_url`, `api_key_env`, `remote_name`, prices and
   context. It runs the cloud phases (`/spec`, `/plan`, `/kit`, repairs) and the chat, with the same eval and
-  gate as every other executor. The names `deepseek` and `vllm`, accepted by the catalog validator before but
-  never routed (a request answered 400), are now names of this kind. Calls use the chat API with `max_tokens`
-  and the caller's temperature; the file contract travels in the prompt, never as `response_format`.
+  gate as every other executor. Two provider names the catalog validator accepted before but never routed (a
+  request answered 400) are now names of this kind. Calls use the chat API with `max_tokens` and the caller's
+  temperature; the file contract travels in the prompt, never as `response_format`. A leading `<think>` block
+  of a reasoning model is left out before the files are read, so a draft inside the reasoning never becomes a
+  file. The catalog ships two disabled templates, a remote server and a local one.
+- **Models side by side in the Harper benchmark.** `--models a,b,c` runs the same projects for each catalog
+  model and writes `COMPARISON.md`: REQs promoted, eval and KIT results, repair cycles, input and output
+  tokens, tokens per promoted REQ, cost and minutes.
 - **Each model is available on its own.** `GET /v1/models` reports an OpenAI-compatible entry available when it
   is enabled, its endpoint is valid and its key is set, with the reason otherwise (`missing <KEY>`); a remote one
   counts as a cloud provider, a local one as local.
@@ -72,7 +77,7 @@ fast as before.
   template) cannot be called; a missing key answers 503 (`provider_not_configured`).
 - **Local is declared, never guessed.** `never_send_source_to_cloud` and `prefer_local_for_codegen` keep an
   OpenAI-compatible model only when its entry says `local: true` and its `base_url` is local too — a private
-  address can still be a cloud network. Before, any entry named `vllm` counted as local.
+  address can still be a cloud network. Before, an entry counted as local by its provider name alone.
 
 ### Changed
 
@@ -101,6 +106,9 @@ fast as before.
 - **/eval and /gate always release their run.** A cancel or an error left the run marked as in progress, and the
   MCP tools and /autopilot refused to start until the window was reloaded.
 - **A KIT without `plan.json` in its context no longer fails with an internal error** (the dependency lookup).
+- **The benchmark counts every provider's tokens.** It summed only `total_tokens`, which some providers do not
+  report: their runs showed zero tokens and no cost. Input and output tokens are read under either name now, and
+  the cost uses the input and output prices instead of bounding everything with the output price.
 - **A model is found by its id first.** The gateway matched a requested model against id, name and remote name
   in catalog order; the id, unique, now wins over a name another entry may share.
 

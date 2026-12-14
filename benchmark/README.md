@@ -37,7 +37,7 @@ For each project, against a running stack, with the same payloads the VS Code ex
 |---|---|
 | Promotability | REQs passing the gate; REQs passing eval; KITs accepted; repair cycles used |
 | Quality | Stack compliance (generated code uses the framework declared in TECH_CONSTRAINTS) |
-| Efficiency | Tokens, minutes, tokens per promoted REQ, cost upper bound (catalog pricing) |
+| Efficiency | Tokens (input/output), minutes, tokens per promoted REQ, cost (catalog pricing) |
 | Governance | Steps rejected by validation or contracts |
 
 ## Running
@@ -55,7 +55,21 @@ agent CLI runs in the workspace with its own login, results validated by `/local
 orchestrator/.venv/bin/python benchmark/run_benchmark.py --runner agent --executor claude_code --max-reqs 2
 ```
 
+Several catalog models on the same projects, side by side (cloud runner; open-weight models are
+catalog entries like any other, see [setup and runtime](../docs/setup-and-runtime.md)):
+
+```bash
+orchestrator/.venv/bin/python benchmark/run_benchmark.py --models <id-a>,<id-b>,<id-c> --max-reqs 2 --auto-eval 2
+```
+
+Each model gets its own workspaces and `results/<timestamp>/<model>/`; `COMPARISON.md` puts them in
+one table (REQs promoted, eval and KIT results, repair cycles, input and output tokens, tokens per
+promoted REQ, cost, minutes). A model is better only when it promotes as many REQs or more; cost and
+time decide among those.
+
 Results go to `benchmark/results/<timestamp>/` (`SUMMARY.md`, `results.json`; not versioned).
+Tokens are counted from every provider's usage (input/output or prompt/completion); the cost uses
+the catalog's input and output prices, or bounds it with the output price when a step reports no split.
 Live runs call the model provider and cost money: `--max-reqs` and `--projects` cap the spend.
 
 ## Scope and limits (v1)

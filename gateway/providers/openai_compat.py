@@ -351,6 +351,25 @@ def _build_responses_payload(
 # --- end: payload builders ---
 # --- begin: response normalizers ---
 
+# Open-weight reasoning models served through the chat API write their reasoning inline, before
+# the answer, in a <think> block (some servers move it to message.reasoning_content instead). It is
+# never part of the answer: drafts of BEGIN_FILE blocks inside it must not reach the file parser.
+_LEADING_REASONING_RE = re.compile(r"^\s*<(think|thinking)>.*?</\1>\s*", re.DOTALL | re.IGNORECASE)
+_OPEN_REASONING_RE = re.compile(r"^\s*<(?:think|thinking)>", re.IGNORECASE)
+
+
+def strip_reasoning(text: str) -> str:
+    """The answer without the leading reasoning block(s); "" when the reasoning never closed (the
+    answer was cut while the model was still thinking)."""
+    out = text or ""
+    while True:
+        stripped = _LEADING_REASONING_RE.sub("", out, count=1)
+        if stripped == out:
+            break
+        out = stripped
+    return "" if _OPEN_REASONING_RE.match(out) else out
+
+
 def _normalize_chat_response(resp_json: Dict[str, Any]) -> Dict[str, Any]:
     text = ""
     finish_reason = ""
@@ -361,7 +380,7 @@ def _normalize_chat_response(resp_json: Dict[str, Any]) -> Dict[str, Any]:
         choices = resp_json.get("choices") or []
         if choices:
             msg = choices[0].get("message") or {}
-            text = (msg.get("content") or "").strip()
+            text = strip_reasoning(msg.get("content") or "").strip()
             finish_reason = choices[0].get("finish_reason") or ""
     except Exception as e:
         return _mk_unified_result(False, "", files, usage, finish_reason, resp_json, [f"normalize_chat: {e}"])
