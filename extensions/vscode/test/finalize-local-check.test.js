@@ -93,3 +93,26 @@ test('finalize: the Harper documents left uncommitted go with the release, nothi
   assert.deepEqual(uncommittedHarperDocs(root).sort(), ['docs/harper/lane-guides/python.md', 'docs/inputs/v3/IDEA_EXTEND_R3.md']);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('the local check never gets the developer credentials', () => {
+  const { localCheckEnv } = require('../finalize-local-check');
+  const env = localCheckEnv({
+    PATH: '/usr/bin', HOME: '/home/dev', DOCKER_HOST: 'unix:///run/podman.sock', LANG: 'C',
+    OPENAI_API_KEY: 'k', ANTHROPIC_API_KEY: 'k', CLIKE_API_TOKEN: 't', GITHUB_TOKEN: 't', AWS_SECRET_ACCESS_KEY: 's',
+    AWS_PROFILE: 'p', NPM_TOKEN: 't', SSH_AUTH_SOCK: '/tmp/agent', DB_PASSWORD: 'x', KUBECONFIG: '/k',
+  });
+  assert.deepEqual(Object.keys(env).sort(), ['DOCKER_HOST', 'HOME', 'LANG', 'PATH']);
+});
+
+test('a timed-out local check stops what it started, not only its shell', { skip: process.platform === 'win32' }, async () => {
+  const { runLocalCheck } = require('../finalize-local-check');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clike-localcheck-'));
+  fs.mkdirSync(path.join(root, 'scripts'));
+  // the script starts a "service" in the background and waits forever
+  fs.writeFileSync(path.join(root, 'scripts', 'check_solution_local.sh'), 'sleep 300 &\necho $! > child.pid\nwait\n');
+  const result = await runLocalCheck(root, { rel: 'scripts/check_solution_local.sh', cmd: 'sh', args: ['scripts/check_solution_local.sh'] }, { timeoutMs: 800 });
+  assert.equal(result.timedOut, true);
+  const pid = Number(fs.readFileSync(path.join(root, 'child.pid'), 'utf8'));
+  await new Promise((r) => setTimeout(r, 6000)); // SIGTERM, then SIGKILL after the grace period
+  assert.throws(() => process.kill(pid, 0), /ESRCH/, 'the background service is gone');
+});
