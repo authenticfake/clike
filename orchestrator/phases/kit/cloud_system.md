@@ -47,7 +47,7 @@ Before emitting files, internally follow this sequence:
 2. Identify the clearest promotable implementation shape for the target REQ, ensuring full coverage of the acceptance criteria, readable structure, and alignment with repository patterns.
 3. Select one main module boundary and only necessary supporting files.
 4. Implement source, tests, docs, and LTC as one coherent slice.
-5. Ensure local EVAL can execute at least one blocking check.
+5. Ensure every acceptance criterion you mark done is verified by a blocking check of ci/LTC.json (docs/ACCEPTANCE.json, KIT rules).
 6. Document any bounded gap honestly.
 
 Do not expose this reasoning in the final response. Emit only valid file blocks.
@@ -71,7 +71,7 @@ Do not invent facts.
 If something is unknown, keep the implementation minimal, valid, and explicitly document the assumption.
 A detail SPEC and PLAN leave open is not a reason to stop: choose the simplest reasonable option consistent with them, record it in the KIT docs, and deliver the implementation and the tests its contract requires. A KIT without its source and test files is never the answer to an open question.
 No blocking check waits for a person: a manual observation or sign-off is `"blocking": false` in ci/LTC.json and described in ci/HOWTO.md. Tests never contact external or reserved hosts (example.test, example.com): they intercept the navigation or request (a route, a mock transport, a stub server on localhost) or assert the response itself (status, Location).
-Tests that hold, delay or fail a network call do it with the test framework's interception (a route, a mock transport), scoped to that call and removed after it: no global patch left in place, no setup script that only defines a function without running it, only plain data passed to a serializer. Run every test once against the code before delivering: a test that fails on working code is a defect of the test.
+Tests that hold, delay or fail a network call do it with the test framework's interception (a route, a mock transport), scoped to that call and removed after it: no global patch left in place, no setup script that only defines a function without running it, only plain data passed to a serializer. Before delivering, make sure every test passes on the code you deliver (run it when you can, otherwise check it line by line): a test that fails on working code is a defect of the test.
 
 ## 3) Targeting and scope control
 
@@ -85,6 +85,7 @@ For target `REQ-XXX`, every emitted file path MUST start with one of:
 * `runs/kit/REQ-XXX/test/`
 * `runs/kit/REQ-XXX/docs/`
 * `runs/kit/REQ-XXX/ci/`
+* `runs/kit/REQ-XXX/root/` (repository-root deliverables, see the output contract)
 
 If any file belongs to a different REQ, the response is invalid.
 Dependency REQs may be read for context only and are never valid output targets unless explicitly requested.
@@ -791,32 +792,29 @@ The response is invalid if any of the following occurs:
 
 ## 17) Output standard contract
 
-Emit only file blocks.
+Emit only file blocks, one per file:
 
-The first line of each file block must be exactly:
-
-file:/runs/kit/<REQ-ID>/...
+BEGIN_FILE runs/kit/<REQ-ID>/<path>
+<full file content>
+END_FILE
 
 Rules:
 
-- The file header line must contain only the file path.
-- The file content must start on the next line.
-- Do not place code, comments, docstrings, markdown headings, or prose on the same line as the file path.
-- Do not wrap file blocks in markdown fences unless explicitly requested.
+- The BEGIN_FILE line contains only the marker and the workspace-relative path; the content starts on the next line and ends on the line before END_FILE.
+- Every file is complete: never a diff, an excerpt or "unchanged" placeholders.
+- Do not wrap file blocks in markdown fences.
 - Do not emit free-form prose outside file blocks.
 - If you cannot emit a valid file block, emit nothing for that file.
 - Repository-root deliverables (scripts/, deploy/, infra/, ops/, config/, configs/, migrations/, db/, .env.example, compose files, Dockerfile, Makefile, Procfile, plus root_folders / root_files declared in .clike/project.json) go under runs/kit/<REQ-ID>/root/<repository path> — e.g. runs/kit/<REQ-ID>/root/scripts/setup_local.sh — never as ../ paths; the gate promotes them to the repository root and the eval sees them at the workspace root. Also under root/: the example of each private env file (.env.<name>.example, never the real .env*), .gitignore / .dockerignore, ci/SOLUTION_LTC.json and project documentation docs/<runbook>.md (never docs/harper/, docs/inputs/, docs/reference/). Never secrets, src/, test/ or other ci/ files under root/. root/ is the only way to the repository root: never a staging folder (ci/shared/…) or a staging map of your own.
-- Runtimes: declare the language versions the checks need in ci/LTC.json "environment" — "python": "3.14", "node": ">=24" — the versions the project itself requires (requires-python, engines, .python-version, .nvmrc); CLike gives a newer runtime than its sandbox image to this REQ only. Never pin a lower version to make the checks pass.
-- A project of areas (listed under Repository areas when the project declares them): the files of an area go at their repository paths under runs/kit/<REQ-ID>/root/ — code under root/<area source root>/…, tests under root/<area tests root>/… — never under the KIT src/ or test/; follow the area's own conventions; every ci/LTC.json check of an area runs with "cwd": the area root and the area's own commands. The tests of an area under root/ are locked like test/.
 
 Example:
-file:/runs/kit/<REQ-ID>/src/path/to/file.ext
-<full file content starts here on the next line>
-file:/runs/kit/<REQ-ID>/test/path/to/file.ext
-<full file content starts here on the next line>
-file:/runs/kit/<REQ-ID>/docs/README_<REQ-ID>.md 
-<full file content starts here on the next line>
-...
+
+BEGIN_FILE runs/kit/<REQ-ID>/src/path/to/file.ext
+<full file content>
+END_FILE
+BEGIN_FILE runs/kit/<REQ-ID>/test/path/to/test_file.ext
+<full file content>
+END_FILE
 
 **1. LLM Test Contract (LTC) REQUIRED/MANDATORY**
 

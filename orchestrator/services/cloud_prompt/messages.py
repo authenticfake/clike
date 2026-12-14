@@ -21,6 +21,7 @@ from services.kit_repair import (
     acceptance_first_code_section,
     acceptance_stage_section,
     kit_self_check_section,
+    kit_shared_rules_section,
     repair_failures,
     repair_file_priority,
     repair_rules,
@@ -526,7 +527,6 @@ def _build_kit_user_message(
         "## OUTPUT CONTRACT",
         "- Emit each output as a BEGIN_FILE / END_FILE block using workspace-relative paths.",
         "- Use exactly: BEGIN_FILE runs/kit/<REQ-ID>/... then full file content then END_FILE.",
-        "- Existing fenced file:/path blocks may be parsed for compatibility, but BEGIN_FILE / END_FILE is preferred.",
         "- No prose outside file blocks.",
     ])
 
@@ -569,7 +569,6 @@ def _output_checklist_for_phase(phase: str) -> str:
             "- Emit each output as a BEGIN_FILE / END_FILE block using workspace-relative paths.\n"
             "- Respect the module/package and namespace structure defined in PLAN.md and plan.json during KIT.\n"
             "- Do not emit prose outside BEGIN_FILE / END_FILE blocks, except a short append-only iteration log if explicitly specified.\n"
-            "- Existing fenced file:/path blocks may still be parsed for compatibility, but BEGIN_FILE / END_FILE is preferred.\n"
         )
 
     return (
@@ -578,7 +577,6 @@ def _output_checklist_for_phase(phase: str) -> str:
         "- Markdown file contents may contain fenced code blocks such as YAML; preserve those internal fences as file content.\n"
         "- Do not wrap Markdown files in triple-backtick file blocks when the file itself contains fenced code blocks.\n"
         "- Do not emit prose outside BEGIN_FILE / END_FILE blocks.\n"
-        "- Existing fenced file:/path blocks may still be parsed for compatibility, but BEGIN_FILE / END_FILE is preferred.\n"
     )
 
 
@@ -1026,8 +1024,6 @@ def compose_phase_messages(payload: dict) -> list[dict]:
                          f"tests {', '.join(f'`{s}`' for s in a.get('tests') or []) or '—'}" + (f"; commands {cmds}" if cmds else ""))
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + "\n".join(lines)}
     repair = (kit or {}).get("repair") if isinstance(kit, dict) else None
-    if phase.lower() == "kit" and isinstance(repair, dict) and repair and targets:
-        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + _kit_repair_section(repair, str(targets[0]))}
     stage_options = payload.get(phase.lower()) if phase.lower() in {"integrity_eval", "promotion_hardener", "promotion_eval"} else None
     if isinstance(stage_options, dict) and stage_options:
         lines = ["### Stage options", *[f"- {k}: {v}" for k, v in stage_options.items() if v not in (None, "")]]
@@ -1050,10 +1046,15 @@ def compose_phase_messages(payload: dict) -> list[dict]:
         if section:
             messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + section}
     if targets and phase.lower() in {"kit", "acceptance"}:
-        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + kit_self_check_section(str(targets[0]))}
+        # the KIT rules local agents get in their package (parity: one text, kit/text.yaml kit.shared_rules)
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + kit_shared_rules_section(str(targets[0]))
+                        + "\n\n" + kit_self_check_section(str(targets[0]))}
     if targets and phase.lower() == "acceptance":
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + acceptance_stage_section(str(targets[0]))}
     elif targets and phase.lower() == "kit" and isinstance(kit, dict) and kit.get("acceptance_first"):
         locked = list(kit.get("locked_acceptance_files") or [])
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + acceptance_first_code_section(str(targets[0]), locked)}
+    if phase.lower() == "kit" and isinstance(repair, dict) and repair and targets:
+        # last: the failed checks and the files to fix are what the model reads right before answering
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + _kit_repair_section(repair, str(targets[0]))}
     return messages

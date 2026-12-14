@@ -139,6 +139,22 @@ def kit_self_check_rules(req_id: str) -> List[str]:
     ]
 
 
+def kit_shared_rules(req_id: str) -> List[str]:
+    """The rules that decide what a KIT must contain and how its checks behave (acceptance coverage,
+    MODIFIED/supersedes, test support and helpers, free ports, runtimes and the eval sandbox):
+    ``phases/kit/text.yaml`` ``kit.shared_rules``, the same text local agents get in their package."""
+    from services.phase_definitions import phase_text
+
+    req = str(req_id or "").strip() or "<REQ-ID>"
+    return [str(rule).replace("<REQ-ID>", req) for rule in phase_text("kit")["kit.shared_rules"]]
+
+
+def kit_shared_rules_section(req_id: str) -> str:
+    lines = ["## KIT rules (the same for every executor)", ""]
+    lines += [f"- {rule}" for rule in kit_shared_rules(req_id)]
+    return "\n".join(lines)
+
+
 def kit_self_check_section(req_id: str) -> str:
     lines = ["## Before you answer — eval-readiness self-check", ""]
     lines += [f"- {rule}" for rule in kit_self_check_rules(req_id)]

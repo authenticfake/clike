@@ -28,7 +28,7 @@
     "errors": [],
     "files": [
       {
-        "content": "Golden canned response for phase finalize.",
+        "content": "Golden canned response for phase finalize.\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/RELEASE_NOTES.md",
@@ -42,7 +42,7 @@
       "docRoot": "docs/harper",
       "files": [
         {
-          "bytes": 42,
+          "bytes": 43,
           "path": "docs/harper/RELEASE_NOTES.md"
         }
       ],

@@ -649,7 +649,8 @@ def build_kit_local_agent_package(
             ],
             **({"bmad": bmad_expected_outputs} if bmad_expected_outputs else {}),
         },
-        "hard_rules": _text("package.hard_rules"),
+        # the KIT rules every executor gets (the cloud prompt too: kit_repair.kit_shared_rules_section)
+        "hard_rules": [*_text("package.hard_rules"), *_text("kit.shared_rules")],
         **({"kit_stage": {"stage": kit_stage, "rules": stage_rules}} if stage_rules else {}),
     }
 
