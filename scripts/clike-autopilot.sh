@@ -2,7 +2,7 @@
 # /autopilot of CLike from a terminal, Claude Code or Codex, through the extension MCP server
 # (VS Code open on the project, clike.mcp.extensionServerEnabled = true).
 #
-#   scripts/clike-autopilot.sh [--via direct|claude|codex] start [N] [--executor cloud|codex|claude] [--methodology bmad]
+#   scripts/clike-autopilot.sh [--via direct|claude|codex] start [N] [--executor cloud|codex|claude|opencode] [--methodology bmad]
 #   scripts/clike-autopilot.sh status | stop | wait     # read, stop after the step, wait for the end
 #
 # N = stop after N promoted REQs. --executor: who writes KITs and repairs in this run (default: as
@@ -37,7 +37,7 @@ usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 case "$ACTION" in start|status|stop|wait) ;; *) usage ;; esac
 case "$VIA" in direct|claude|codex) ;; *) usage ;; esac
 case "$MAX" in ''|*[!0-9]*) echo "N must be a number" >&2; exit 2 ;; esac
-case "$EXECUTOR" in ''|cloud|codex|claude) ;; *) echo "--executor must be cloud, codex or claude" >&2; exit 2 ;; esac
+case "$EXECUTOR" in ''|cloud|codex|claude|opencode) ;; *) echo "--executor must be cloud, codex, claude or opencode" >&2; exit 2 ;; esac
 case "$METHODOLOGY" in ''|bmad) ;; *) echo "--methodology must be bmad" >&2; exit 2 ;; esac
 
 # One tools/call of harper_autopilot; prints the tool's JSON result.

@@ -11,6 +11,11 @@ fast as before.
 
 ### Added
 
+- **A local open-weight model on any platform, outside the stack.** `scripts/local-model.sh` (macOS, Linux) and
+  `scripts/local-model.ps1` (Windows) download a model into the user's model cache, serve it on `127.0.0.1:8100`
+  with the OpenAI chat API (an MLX server on Apple silicon, `llama-server` with a GGUF model elsewhere), check it,
+  and print the catalog entry (cloud execution through the gateway) and the agent's provider block (agent
+  execution). The model is never in the repository nor in the compose stack: [local model](docs/local-model.md).
 - **A third local agent for the Harper phases (`opencode`).** An open-source terminal agent that runs any model
   its configuration lists, a local open-weight one included: the Harper phases on a model that never leaves the
   machine, with no cloud account. It runs idea, spec, plan, the KIT and its repairs, the eval pre-pass, finalize and
