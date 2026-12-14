@@ -260,7 +260,14 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
     except (ValueError, AttributeError):
         pass
     after = _snapshot(root)
-    changed = [p for p, m in after.items() if p not in package_paths and (p not in before or before[p] != m)]
+    # as the extension: only what the phase writes (the KIT folder for a KIT, docs/ for a document phase),
+    # never tool caches an agent's checks leave behind (.ruff_cache at the project root, __pycache__…)
+    req = (body.get("kit") or {}).get("targets", [None])[0] if isinstance(body.get("kit"), dict) else None
+    scope = f"runs/kit/{req}/" if phase in {"kit", "eval"} and req else "docs/" if phase in {"idea", "spec", "plan", "extend"} else ""
+    caches = {".ruff_cache", "__pycache__", ".pytest_cache", ".mypy_cache", "node_modules", ".venv"}
+    changed = [p for p, m in after.items()
+               if p not in package_paths and (p not in before or before[p] != m)
+               and p.startswith(scope) and not caches & set(p.split("/"))]
     files = [{"path": p, "content": (root / p).read_text(encoding="utf-8", errors="replace")} for p in sorted(changed)]
     done = {"phase": phase, "req_id": (body.get("kit") or {}).get("targets", [None])[0] if isinstance(body.get("kit"), dict) else None,
             "runId": body.get("runId"), "executionPreference": "local_agent_only", "localAgentExecutor": executor,
