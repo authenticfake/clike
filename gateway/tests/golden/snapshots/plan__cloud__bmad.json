@@ -29,7 +29,7 @@
     "diagnostic_files": [
       {
         "block_format": "begin_file",
-        "content": "# Architecture — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Architecture — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/ARCHITECTURE.md",
@@ -37,7 +37,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Decisions — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Decisions — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/DECISIONS.md",
@@ -45,7 +45,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Integration Boundaries — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Integration Boundaries — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/INTEGRATION_BOUNDARIES.md",
@@ -53,7 +53,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Risks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Risks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/RISKS.md",
@@ -94,7 +94,7 @@
     "partial_files": [
       {
         "block_format": "begin_file",
-        "content": "# Architecture — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Architecture — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/ARCHITECTURE.md",
@@ -102,7 +102,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Decisions — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Decisions — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/DECISIONS.md",
@@ -110,7 +110,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Integration Boundaries — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Integration Boundaries — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/INTEGRATION_BOUNDARIES.md",
@@ -118,7 +118,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Risks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Risks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/architecture/RISKS.md",
@@ -162,19 +162,19 @@
       "files_len": 0,
       "partial_files": [
         {
-          "bytes": 83,
+          "bytes": 84,
           "path": "docs/harper/bmad/architecture/ARCHITECTURE.md"
         },
         {
-          "bytes": 80,
+          "bytes": 81,
           "path": "docs/harper/bmad/architecture/DECISIONS.md"
         },
         {
-          "bytes": 93,
+          "bytes": 94,
           "path": "docs/harper/bmad/architecture/INTEGRATION_BOUNDARIES.md"
         },
         {
-          "bytes": 76,
+          "bytes": 77,
           "path": "docs/harper/bmad/architecture/RISKS.md"
         }
       ],

@@ -111,6 +111,26 @@ fast as before.
   the cost uses the input and output prices instead of bounding everything with the output price.
 - **A model is found by its id first.** The gateway matched a requested model against id, name and remote name
   in catalog order; the id, unique, now wins over a name another entry may share.
+- **A cloud KIT gets the same rules as a local agent.** The rules that decide a KIT's verdict reached only the
+  local agents: a cloud KIT had to deliver `docs/ACCEPTANCE.json` without being told its format, and knew nothing
+  of MODIFIED/supersedes, where test support and helpers go, free ports for the servers its tests start, or the
+  runtimes and tools of the eval sandbox. They are one text now, in the local agent's package and in the cloud
+  prompt as its "KIT rules", and a test keeps them equal.
+- **One output format for a cloud KIT.** Its system prompt asked for `file:/runs/kit/…` blocks while the request
+  asked for `BEGIN_FILE … END_FILE`; only the second is asked for now (the old form is still read).
+- **No instruction a cloud model cannot follow.** "Run every test before delivering" now says to run it when you
+  can and otherwise check it line by line; "at least one blocking check" became "every criterion marked done has
+  a blocking check", as the acceptance coverage requires; `root/` is listed among the KIT's output roots.
+- **One rule for promoted tests.** One rule told the KIT to copy and reconcile promoted tests in its own test
+  folder, another never to copy them (a repair once copied a test and loosened `==` into `<=`). The rule now says
+  what the regression enforces: promoted tests are not copied; a test file the REQ extends on purpose may add
+  cases, never loosen an assertion; a behaviour change is declared with MODIFIED and supersedes.
+- **A cloud repair reads the failures last.** The failed checks and the files to fix came before the KIT rules
+  and the self-check; they are now the end of the request, right before the answer.
+- **Generated files are no longer altered on the way in.** Every fence line inside a code file was removed (a
+  docstring or a template string with a fenced example lost lines), a Markdown file that ended with a code block
+  lost its closing fence, and every file lost its final newline (formatters and linters then failed). Only one
+  fence wrapping a whole file is removed now, and every file ends with one newline.
 
 ## [1.11.0] — 2026-11-19 — Tests that verify the change
 

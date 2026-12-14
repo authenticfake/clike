@@ -1,88 +1,49 @@
 # utils/sanitize.py
+"""The content of a generated file as the model meant it.
+
+A model sometimes wraps a whole file in a markdown fence (```python … ```). That one outer wrapper is
+removed; nothing else is: fences inside a file are content (a Markdown README that ends with a code
+block, a docstring or a template string with a fenced example), and removing them corrupted files.
+The file keeps its own text, without a byte-order mark or blank lines around it, and ends with
+exactly one newline (linters and formatters require it).
+"""
+
 import re
 from pathlib import Path
 
-# lines that are fences: ``` , ```lang , ~~~ , ~~~lang (backtick/tilde only + optional language)
-_FENCE_LINE_RE = re.compile(r"^\s*(```|~~~)([a-zA-Z0-9._+-]*)\s*$")
+# a fence line: ``` or ~~~ with an optional language
+_FENCE_LINE_RE = re.compile(r"^\s*(```+|~~~+)\s*([A-Za-z0-9._+-]*)\s*$")
+# a Markdown file is unwrapped only from a fence that says it is Markdown (or names nothing)
+_MARKDOWN_EXTS = {".md", ".markdown", ".mdx"}
+_MARKDOWN_TAGS = {"", "md", "markdown", "mdx"}
 
-# some extensions for which it is safe to remove "loose" fences
-_STRIP_EXTS = {
-    ".json",".jsonc",".yml",".yaml",
-    ".js",".mjs",".cjs",".ts",".tsx",
-    ".java",".mjs",".cjs",".ts",".tsx",
-    ".py",".sql",".sh",".bash",".env",".ini",".toml",
-    ".cfg",".conf",".csv",".html",".css"
-    ".pyw",  ".jsx", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",  
-    ".jsp", ".jspx", ".cs", ".cshtml", 
-    ".php", ".phtml", ".sh", ".bash", ".ps1", ".bat", ".cmd", ".swift", ".m", 
-    ".mm", ".go", ".rb", ".rs", ".kt", ".kts", ".sql", ".html", ".css", ".scss", 
-    ".less", ".xml", ".json", ".yaml", ".yml", ".ini", ".cfg", ".lua", ".pl", 
-    ".pm", ".tcl", ".clj", ".cljs", ".erl", ".ex", ".exs", ".fs", ".fsi", ".r", 
-    ".asm", ".s", ".v", ".sv", ".vhd", ".scala", ".groovy", ".pas", ".d", ".dart", 
-    ".elm", ".hx", ".nim", ".rkt", ".ml", ".mli", ".tex", ".dll"    
-}
 
-def _strip_leading_trailing_fence_lines(txt: str) -> str:
-    """Elimina TUTTE le righe fence in testa/coda, ripetutamente."""
-    lines = txt.splitlines()
-    # leading
-    changed = True
-    while changed and lines:
-        changed = False
-        if lines and _FENCE_LINE_RE.match(lines[0]):
-            lines.pop(0)
-            changed = True
-        if lines and _FENCE_LINE_RE.match(lines[0]):
-            lines.pop(0)
-            changed = True
-    # trailing
-    changed = True
-    while changed and lines:
-        changed = False
-        if lines and _FENCE_LINE_RE.match(lines[-1]):
-            lines.pop()
-            changed = True
-        if lines and _FENCE_LINE_RE.match(lines[-1]):
-            lines.pop()
-            changed = True
-    return "\n".join(lines).strip("\n\r\t ")
+def _outer_fence(lines: list) -> bool:
+    """Whether the first and last lines are one fence pair wrapping the whole file."""
+    if len(lines) < 2:
+        return False
+    first, last = _FENCE_LINE_RE.match(lines[0]), _FENCE_LINE_RE.match(lines[-1])
+    return bool(first and last and not last.group(2) and last.group(1)[0] == first.group(1)[0]
+                and len(last.group(1)) >= len(first.group(1)))
 
-def _strip_orphan_fences_everywhere(txt: str) -> str:
-    """
-    Rimuove righe che sono SOLO fence in qualunque punto.
-    Non tocca il contenuto tra i fence: elimina solo la riga '```xxx' e '```'.
-    Utile per output che alterna più blocchi consecutivi.
-    """
-    out = []
-    for ln in txt.splitlines():
-        if _FENCE_LINE_RE.match(ln):
-            continue
-        out.append(ln)
-    return "\n".join(out)
 
 def sanitize_for_path(path: str, content: str) -> str:
-    """
-    Strategia 'loose':
-    1) taglia fence in testa/coda (anche ripetuti),
-    2) se l'estensione è tra quelle note, elimina anche le righe fence sparse,
-    3) normalizza spazi finali.
-    """
-    ext = Path(path).suffix.lower()
-    cur = content.strip("\ufeff \t\r\n")  # also BOM/whitespace
-    before = None
-
-    # strip all fences at head/tail, repeat as needed
-    while cur != before:
-        before = cur
-        cur = _strip_leading_trailing_fence_lines(cur)
-
-    # for known files, remove "loose" fence lines anywhere
-    if ext in _STRIP_EXTS:
-        cur = _strip_orphan_fences_everywhere(cur)
-        # again, clean up any trailing leftovers
-        before = None
-        while cur != before:
-            before = cur
-            cur = _strip_leading_trailing_fence_lines(cur)
-
-    return cur.strip("\n\r\t ")
+    text = str(content or "").lstrip("﻿")
+    lines = text.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if _outer_fence(lines):
+        tag = _FENCE_LINE_RE.match(lines[0]).group(2).lower()
+        inner_fences = sum(1 for line in lines[1:-1] if _FENCE_LINE_RE.match(line))
+        markdown = Path(path).suffix.lower() in _MARKDOWN_EXTS
+        # a Markdown file that starts and ends with its own code blocks is not wrapped: only a fence that
+        # says markdown, or a bare one with nothing fenced inside, is a wrapper
+        if not markdown or (tag in _MARKDOWN_TAGS - {""} and inner_fences % 2 == 0) or (tag == "" and inner_fences == 0):
+            lines = lines[1:-1]
+            while lines and not lines[0].strip():
+                lines.pop(0)
+            while lines and not lines[-1].strip():
+                lines.pop()
+    return ("\n".join(lines) + "\n") if lines else ""

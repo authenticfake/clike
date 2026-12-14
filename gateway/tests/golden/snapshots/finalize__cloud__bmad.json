@@ -29,7 +29,7 @@
     "files": [
       {
         "block_format": "begin_file",
-        "content": "# Readme — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Readme — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "README.md",
@@ -37,7 +37,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Howto Run — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Howto Run — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/HOWTO_RUN.md",
@@ -45,7 +45,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Release Notes — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Release Notes — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/RELEASE_NOTES.md",
@@ -53,7 +53,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Sanity Checks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Sanity Checks — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/SANITY_CHECKS.md",
@@ -61,7 +61,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Todo Next — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Todo Next — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/TODO_NEXT.md",
@@ -69,7 +69,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Pr Body — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Pr Body — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/PR_BODY.md",
@@ -77,7 +77,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Finalize Notes — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Finalize Notes — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/FINALIZE_NOTES.md",
@@ -85,7 +85,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Doc Review — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Doc Review — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/finalize/DOC_REVIEW.md",
@@ -93,7 +93,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Release Narrative — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Release Narrative — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/finalize/RELEASE_NARRATIVE.md",
@@ -101,7 +101,7 @@
       },
       {
         "block_format": "begin_file",
-        "content": "# Stakeholder Summary — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).",
+        "content": "# Stakeholder Summary — CoffeeBuddy\n\nOrders are stored in PostgreSQL 16 (schema `orders`).\n",
         "encoding": "utf-8",
         "mime": "text/markdown",
         "path": "docs/harper/bmad/finalize/STAKEHOLDER_SUMMARY.md",
@@ -115,43 +115,43 @@
       "docRoot": "docs/harper",
       "files": [
         {
-          "bytes": 77,
+          "bytes": 78,
           "path": "README.md"
         },
         {
-          "bytes": 80,
+          "bytes": 81,
           "path": "docs/harper/HOWTO_RUN.md"
         },
         {
-          "bytes": 84,
+          "bytes": 85,
           "path": "docs/harper/RELEASE_NOTES.md"
         },
         {
-          "bytes": 84,
+          "bytes": 85,
           "path": "docs/harper/SANITY_CHECKS.md"
         },
         {
-          "bytes": 80,
+          "bytes": 81,
           "path": "docs/harper/TODO_NEXT.md"
         },
         {
-          "bytes": 78,
+          "bytes": 79,
           "path": "docs/harper/PR_BODY.md"
         },
         {
-          "bytes": 85,
+          "bytes": 86,
           "path": "docs/harper/FINALIZE_NOTES.md"
         },
         {
-          "bytes": 81,
+          "bytes": 82,
           "path": "docs/harper/bmad/finalize/DOC_REVIEW.md"
         },
         {
-          "bytes": 88,
+          "bytes": 89,
           "path": "docs/harper/bmad/finalize/RELEASE_NARRATIVE.md"
         },
         {
-          "bytes": 90,
+          "bytes": 91,
           "path": "docs/harper/bmad/finalize/STAKEHOLDER_SUMMARY.md"
         }
       ],
