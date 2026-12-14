@@ -4,6 +4,62 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
+A review of the whole chain looked for every way a red eval could turn green without the code passing the
+locked tests. A model that takes the shortest path to green finds them sooner than a person: they are closed
+before cheaper models go behind the gate. Every rule runs on text CLike already reads, so eval and gate are as
+fast as before.
+
+### Security
+
+- **A repair can fix a check's command, never weaken it.** A repair could replace the command of a check with
+  one that proves nothing (`true`, `pytest -k nothing`, `… || true`) and the lock accepted it as a path fix. A
+  changed command is now accepted only when it still runs the same runners and every test path of the old one
+  that exists, and adds no filter, fallback, pipe, file rewrite, configuration override or new script; its
+  expected exit code, its environment (search paths excepted, variables set in the command included), its
+  working directory and its environment requirements may not change. Fixing a path or a folder that does not
+  exist in the sandbox, an option the runner lacks, or the way a runner is invoked (`npm --prefix`, a build
+  wrapper) still works.
+- **CI scripts follow the same rule as the commands.** A repair could rewrite any file under `ci/`, including
+  the scripts the checks run. A script may now be fixed only like a check command (it must prove as much), never
+  added; dependency lists (requirements, lock files, the dependencies of a `package.json`, build files without a
+  new test exclusion) still change freely, e.g. to upgrade a vulnerable package.
+- **Test-runner hooks added after the lock block the gate.** A `conftest.py` with a pytest hook (a failure
+  reported as a pass, tests deselected, a skip), a runner configuration that leaves tests out (`pytest.ini`,
+  `jest`/`vitest`/`playwright`/`mocha`), a `sitecustomize.py` or a module shadowing the runner, added anywhere in
+  the KIT after the first eval, change the verdict while every test stays byte-identical. They are now locked
+  with the tests: one added blocks the gate (`hook_added`, which the developer may accept with
+  `/eval REQ --accept "<why>"`, audited), one changed to relax the run blocks it, and a repair may never add one.
+  Test support stays free: a `conftest.py` with fixtures only, a configuration that only sets paths, the test
+  environment or coverage.
+- **One reading of the test profile.** The runner, the lock and test strength read `ci/LTC.json` three ways: a
+  `steps` profile, or the `expect`, `env` and `setup` of a check, could change without the lock seeing it. They
+  share the runner's reading now, every field.
+- **The judge's memory cannot be planted.** The results of a promoted REQ's checks on the promoted tree ("already
+  failing": a failure there is a warning) and the regressions kept for reuse live on the eval volume, which the
+  checks can write. Each file is now sealed with a key that exists only in the sandbox process's memory (the
+  process is not readable by its children); a file it did not write is ignored and the checks run again. A
+  restart of the sandbox forgets them: the first eval after it runs those checks again.
+- **What a local agent writes is seen wherever it writes it.** CLike read back only the files of the phase. The
+  worktree is now compared before and after every agent run of a Harper phase. A write to a path that runs code
+  later with nobody in front of it (git hooks, git configuration that runs commands, hook managers, editor tasks,
+  agent settings and hooks, MCP server lists, CI workflows, package registries), or a test-runner hook outside
+  the phase, fails the run, with git's own files restored at once. Files that steer agents or the environment
+  (skills, `CLAUDE.md`/`AGENTS.md`, editor settings, `.env*`) and other files outside the phase are listed in
+  the chat and never committed by CLike.
+- **A skills manifest cannot delete outside the skills folder.** A skill listed in `.clike-skills.json` was
+  removed by name without checking the name; only valid skill names are removed now.
+
+### Fixed
+
+- **An answer cut at the output limit is never written.** The gateway did not read why the model stopped: the
+  last file of an answer cut at its token limit ran to the end of the text and was written as complete, and the
+  files after it were missing. Such an answer (output limit or context window reached) is now rejected
+  (`output_truncated`) on every provider, with the tokens produced and what to do; nothing is written. An eval or
+  gate summary cut the same way is still read, with a warning.
+- **/eval and /gate always release their run.** A cancel or an error left the run marked as in progress, and the
+  MCP tools and /autopilot refused to start until the window was reloaded.
+- **A KIT without `plan.json` in its context no longer fails with an internal error** (the dependency lookup).
+
 ## [1.11.0] — 2026-11-19 — Tests that verify the change
 
 A REQ passed every eval with tests that only proved their own fixtures (lead-generation v3: the delivery passed,

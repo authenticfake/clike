@@ -185,7 +185,7 @@ full eval. To keep it short and stable:
 | Cycles exhausted | `still failing after N repair cycle(s)` and the failing checks | read the eval report, re-run with a hint, or fix manually |
 | No progress | `no progress: the same checks still fail` (same checks **and** same errors; different errors in the same check are progress; numbers, ids and random values such as session tokens printed by the test do not make an error different) | a hint usually helps; or the failure is environmental |
 | Repair request failed | `the KIT repair request failed` | see the error in the chat (provider, validation) |
-| Acceptance surface changed | `the acceptance surface (test/ or ci/) of REQ-002 changed after the lock: ci/LTC.json modified` | tests/LTC of that REQ (the candidate, or a promoted REQ its regression runs) were edited outside the governed path: edited on purpose and nothing weakened → `/eval REQ-002 --accept "<why>"` (audited); otherwise restore them or re-run `/kit` |
+| Acceptance surface changed | `the acceptance surface (tests, ci/ or test-runner hooks) of REQ-002 changed after the lock: ci/LTC.json modified` | tests/LTC of that REQ (the candidate, or a promoted REQ its regression runs) were edited outside the governed path, or a test-runner hook was added (`src/conftest.py hook_added (pytest hooks: …)`): edited or added on purpose and nothing weakened → `/eval REQ-002 --accept "<why>"` (audited); otherwise restore them or re-run `/kit` |
 | REQ not KIT-ready | `stopped before a repair: not KIT-ready, the plan waits for your answers: …` (the plan marks it `kit_ready: false`; no hint given) | answer in the SPEC Note section and run `/spec`, `/plan`, `/kit`; or `/eval REQ-002 --fix "<your decisions>"` to give the answers to the repair |
 | Repair changed a locked test without proof | `stopped: the repair says a locked test is wrong … Its change is saved: runs/eval/<REQ>/proposed_test_fix_<ts>.patch` (the lock restored the test; the eval showed no error raised in the test itself) | review the patch: if the test is wrong, `/eval REQ-002 --accept "<why>"` applies it and records your reason (audited); if the code is wrong, `/eval REQ-002 --fix "<hint for the code>"` |
 | Eval interrupted | `↻ the eval was interrupted before a verdict (…); running it again` (timeout, disconnection, the machine asleep, the stack restarting: no check ran) | nothing: the same eval runs once more in the same cycle; if it breaks again the loop stops with `eval failed without failing checks` |
@@ -229,17 +229,47 @@ The repair prompt (cloud) and the orchestrator enforce the same rules:
     the test, CLike saves the change as `runs/eval/<REQ>/proposed_test_fix_<ts>.patch` and stops
     the loop; `/eval <REQ> --accept "<why>"` applies it and records the reason.
 - **`ci/LTC.json`**: only the *command* of a check that cannot run may be fixed (wrong path,
-  module or flag). Removing a check, making it non-blocking or weakening it is rejected, with one
+  module or flag), and only with a command that proves as much: the same runners (`python -m pytest`
+  and `pytest` are the same), every test path of the old command that exists, and no filter
+  (`-k`, `--deselect`, `--ignore`, `--collect-only`, `--lf`, `-t`, `--grep`, `--passWithNoTests`…),
+  fallback (`|| true`, `; exit 0`), pipe (it hides the exit status), file rewrite (`sed -i`, `rm`,
+  `> file`, `python -c`), configuration override (`-c`, `-o`, `-p` of pytest, `--rootdir`), narrowing
+  (a test file named where the runner found every test, `./...` dropped) or new script. The expected
+  exit code, the environment (search paths such as `PYTHONPATH` excepted; variables set in the command
+  itself count), the working directory (unless it does not exist) and the environment requirements of a
+  check do not change. Quoted words are not read as options (`pip install 'x>=1'` redirects nothing);
+  `npm --prefix web test` is `cd web && npm test`, `./mvnw` is `mvn`.
+  Removing a check, making it non-blocking or weakening it is rejected, with one
   exception: a check the eval shows needs a **container runtime** (docker, podman, compose — the
   sandbox has none) or **waits for a person** (an observation, a sign-off, a manual verification:
   the eval output says so) may become `"blocking": false`; it stays runnable on the developer's
   machine, described in `ci/HOWTO.md`.
-  The checks are read in every shape the runner accepts (`checks`, `cases`, `commands`). Accepted
+  The checks are read exactly as the runner reads them, in every shape it accepts (`checks`, `cases`,
+  `steps`, `commands`, `run`), every field. Accepted
   changes are recorded as audited amendments of the acceptance lock
   (`audit/acceptance_amendments.jsonl` in the CLike state directory) and reported as
   `repair_amendment_accepted:...`.
-- **Other `ci/**`** (e.g. `ci/requirements.txt`): accepted and audited, so the repair can upgrade
-  vulnerable dependencies. Vulnerable dependencies keep blocking the gate until upgraded.
+- **Other `ci/**`**: only **dependency lists** (requirements and constraints files, lock files, the
+  dependencies of a `package.json`, `go.mod`, `Cargo.toml`, `pom.xml` and Gradle files without a new
+  test exclusion) are accepted and audited, so the repair can upgrade vulnerable dependencies.
+  Vulnerable dependencies keep blocking the gate until upgraded. A shell script under `ci/` is run by
+  a check: it may be fixed only under the same rule as a check command (`… the script proves less`),
+  and a new one may not be added; any other file there is locked like the tests (`… CI scripts and
+  configurations are locked like the tests`). A new `package.json` or quality configuration may be
+  added when it leaves no test out.
+- **Test-runner hooks**, wherever the KIT keeps them: a `conftest.py` that defines pytest hooks
+  (`pytest_*` functions, `collect_ignore`, `pytest_plugins`, a `skip`/`xfail`/`importorskip` call at
+  import or in a fixture), a runner configuration that leaves tests out (`pytest.ini` or a
+  `[tool.pytest]` section with `-k`, `--co`, `norecursedirs`…, `jest`/`vitest`/`playwright`/`cypress`/
+  `karma`/`mocha` configurations with ignore patterns, `exclude`, `testMatch`, `grep`…),
+  `sitecustomize.py`, `usercustomize.py`, a module shadowing the runner (`pytest.py`, `pytest/`). They
+  are locked with the tests at the first eval, since they decide which tests run and how a result is
+  reported. A repair may never add one, nor add a hook to a locked `conftest.py`. Test support stays
+  free: a `conftest.py` with fixtures only, a configuration that only sets paths, the test environment
+  or coverage (e.g. `testEnvironment: 'jsdom'`, `pythonpath = src`). Made outside
+  the governed path, an added hook blocks the gate (anomaly `hook_added`: the developer may accept it
+  with `/eval <REQ> --accept "<why>"`, audited) and a hook file changed to relax the run blocks it too
+  (`weakened`).
 - **Quality configurations**, wherever the KIT keeps them (`src/`, `root/`, `ci/`): `pyproject.toml`,
   `setup.cfg`, `tox.ini`, `ruff.toml`, `mypy.ini`, `pytest.ini`, `.flake8`, `.pylintrc`, `.coveragerc`,
   `tsconfig*.json`, `jsconfig.json`, `biome.json`, `.eslintrc*`, `eslint.config.*`,
@@ -256,7 +286,12 @@ The repair prompt (cloud) and the orchestrator enforce the same rules:
 - **Environment failures** (network, missing system tool) are not "fixed" in code: the model
   documents them in `docs/KIT_<REQ>.md`.
 - **Local agents**: the changes it made to locked files are governed (the rejected ones restored)
-  *before* the phase commit, so git never holds a change CLike then reverts.
+  *before* the phase commit, so git never holds a change CLike then reverts. The worktree is also
+  compared before and after every agent run: a write to a path that runs code later unattended, or a
+  test-runner hook outside `runs/kit/<REQ>/`, fails the run (`LOCAL_AGENT_SENSITIVE_WRITE`; git's own
+  files are restored at once), and the files that steer agents and the other files outside the phase are
+  listed in the chat (`⚠ … also changed files outside what /kit writes`) and never committed by CLike
+  ([details](local-agents.md#what-the-agent-wrote-wherever-it-wrote-it)).
 
 The eval sandbox has Python 3.12, Node 22, Java 21, Chromium's system libraries and the PostgreSQL
 client tools (`psql`, `pg_dump`, `pg_restore`, major 18: they also work with older servers; build
@@ -501,6 +536,10 @@ a non-blocking warning (`[CLike EvalRunner] Nondeterministic: … an unstable ch
 result proves nothing about the candidate. The results are kept only when the eval
 base dir is outside the project (the eval sandbox volume): a project directory is writable by local
 agents, which must not be able to turn a regression into a warning; there every eval runs it again.
+On the sandbox volume, which the checks themselves can write, every such file is sealed with a key
+held only in the sandbox process's memory: a file the sandbox did not write (planted by a check,
+altered, or written before a restart) is ignored and the checks run again; the first eval after a
+restart of the sandbox therefore runs those checks again.
 
 When a check of a promoted REQ fails and the candidate KIT replaces files that REQ also delivered
 (its `src/` or `test/` files, compared with the canonical copy), CLike names them on the failing
