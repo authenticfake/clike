@@ -158,10 +158,20 @@ class CatalogTests(unittest.TestCase):
         weak_local = {**LOCAL, "capability": "small"}
         picked = resolve_model(cfg, [strong_remote, weak_local], "auto", want_modality="chat")
         self.assertEqual(picked["id"], "vllm:local-coder")
-        # a private address alone is not "local": without the declaration the rule does not apply
+        # a private address alone is not "local"; with no local model the policy fails closed: no call at all
+        from model_resolver import LocalOnlyPolicyError
+
         undeclared = {**weak_local, "local": False}
-        picked = resolve_model(cfg, [strong_remote, undeclared], "auto", want_modality="chat")
-        self.assertEqual(picked["id"], "acme:open-coder")
+        with self.assertRaises(LocalOnlyPolicyError):
+            resolve_model(cfg, [strong_remote, undeclared], "auto", want_modality="chat")
+        # an explicit cloud model is refused too, and so are cloud embeddings (RAG indexes the source)
+        with self.assertRaises(LocalOnlyPolicyError):
+            resolve_model(cfg, [strong_remote, weak_local], "acme:open-coder", want_modality="chat")
+        embed = {**OPENAI, "id": "openai:emb", "modality": "embeddings"}
+        with self.assertRaises(LocalOnlyPolicyError):
+            resolve_model(cfg, [embed], "openai:emb", want_modality="embeddings")
+        # off (the default): unchanged
+        self.assertEqual(resolve_model({}, [strong_remote, weak_local], "acme:open-coder", want_modality="chat")["id"], "acme:open-coder")
 
     def test_availability_per_entry(self):
         from providers_availability import entry_availability
@@ -270,6 +280,40 @@ class ChatRouteTests(RouteTestBase):
         self.assertEqual((models["acme:open-coder"]["available"], models["acme:open-coder"]["unavailable_reason"]),
                          (False, "missing ACME_API_KEY"))
         self.assertTrue(models["vllm:local-coder"]["available"])
+
+
+class SourceStaysLocalRouteTests(unittest.TestCase):
+    """G5: with routing.never_send_source_to_cloud a cloud model is refused before any call."""
+
+    def test_chat_and_harper_refuse_a_cloud_model_and_send_nothing(self):
+        import yaml
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        catalog = Path(tmp.name) / "models.yaml"
+        catalog.write_text(yaml.safe_dump({"routing": {"never_send_source_to_cloud": True}, "models": [REMOTE, LOCAL]}))
+        env = patch.dict(os.environ, {"CLIKE_API_TOKEN": TOKEN, "MODELS_CONFIG": str(catalog), "ACME_API_KEY": "k-acme"})
+        env.start()
+        self.addCleanup(env.stop)
+        from app import app
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False)
+        rec = Recorder()
+        for target, value in [(phttp, "TRANSPORT"), (phttp, "BACKOFF_BASE_S")]:
+            p = patch.object(target, value, httpx.MockTransport(rec) if value == "TRANSPORT" else 0)
+            p.start()
+            self.addCleanup(p.stop)
+        r = client.post("/v1/chat/completions", headers=AUTH, json={"model": "acme:open-coder", "messages": [{"role": "user", "content": "x"}]})
+        self.assertEqual((r.status_code, r.json()["detail"]["code"]), (409, "source_stays_local"), r.text)
+        r = client.post("/v1/harper/run", headers=AUTH, json={
+            "cmd": "spec", "phase": "spec", "model": "acme:open-coder", "docRoot": "docs/harper", "project_id": "p1",
+            "idea_md": "# IDEA", "core_blobs": {"IDEA.md": "# IDEA"}, "gen": {"max_tokens": 4000},
+            "composed_messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertEqual(rec.requests, [], "nothing reached any server")
+        # the declared local server is allowed
+        r = client.post("/v1/chat/completions", headers=AUTH, json={"model": "vllm:local-coder", "messages": [{"role": "user", "content": "x"}]})
+        self.assertEqual(r.status_code, 200, r.text)
 
 
 class HarperRouteTests(RouteTestBase):

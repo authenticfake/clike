@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, Request, HTTPException
 
 from config import load_models_cfg
-from model_resolver import resolve_model
+from model_resolver import LocalOnlyPolicyError, resolve_model
 from providers import openai_compat as oai
 from utils.openai_like import format_embeddings_list_response, format_embeddings_response
 
@@ -63,6 +63,8 @@ async def embeddings(req: Request):
             model_name,
             want_modality="embeddings",
         )
+    except LocalOnlyPolicyError as e:
+        raise HTTPException(409, {"code": e.code, "message": str(e)})
     except Exception as e:
         raise HTTPException(400, f"model resolution failed for '{model_name}': {e}")
 
