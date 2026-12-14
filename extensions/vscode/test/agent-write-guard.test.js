@@ -154,3 +154,12 @@ test('the scope of each Harper phase', () => {
   assert.deepEqual(guard.agentWriteScope('spec', ''), ['docs/']);
   assert.deepEqual(guard.agentWriteScope('finalize', ''), []);
 });
+
+test('the agent gets the workspace as PWD (opencode reads its project folder from it)', async () => {
+  const root = repo();
+  const result = await runLocalAgentSync({
+    workspaceRootUri: { fsPath: root }, prompt: '', executorId: 'fake', command: process.execPath,
+    argsBeforePrompt: ['-e', 'process.stdout.write(process.env.PWD || "")'], promptTransport: 'stdin', timeoutMinutes: 1,
+  });
+  assert.equal(result.stdout, root);
+});

@@ -2576,7 +2576,9 @@ async function runLocalAgentSync({
       // Local agents authenticate via their own CLI login/session. Inherit the
       // standard shell env (PATH/HOME/etc.) but strip cloud provider keys by
       // default so local-agent execution never depends on gateway cloud keys.
-      env: buildLocalAgentEnv(process.env, extraEnv && typeof extraEnv === 'object' ? extraEnv : {}),
+      // PWD as well: some agents (opencode) take their project folder from it, not from the process cwd,
+      // and the extension host's own PWD would make the workspace look like an outside folder
+      env: buildLocalAgentEnv(process.env, { PWD: workspaceRootUri.fsPath, ...(extraEnv && typeof extraEnv === 'object' ? extraEnv : {}) }),
     });
 
     let stdout = '';
