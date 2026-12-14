@@ -262,6 +262,9 @@ def _build_responses_payload(
         "model": model,
         "instructions": instructions or None,
         "input": input_items,
+        # the request and its answer (project sources, documents) are not kept by the provider for
+        # later retrieval: CLike never reuses a stored response (no previous_response_id)
+        "store": False,
     }
 
     # Sampling / behavior

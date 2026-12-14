@@ -192,7 +192,8 @@ services:
       retries: 12
 
   qdrant:
-    image: qdrant/qdrant:latest
+    # pinned (the version every stack ran so far): a new :latest never changes the vector store under a running project
+    image: docker.io/qdrant/qdrant:v1.20.1
     ports: ["127.0.0.1:6333:6333"]
     volumes:
       - qdrant_data:/qdrant/storage

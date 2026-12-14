@@ -1,4 +1,5 @@
-"""Telemetry retention (WP7): opt-in, age based, confined, throttled."""
+"""Telemetry retention: cost records kept unless asked, prompt and answer dumps 30 days by default;
+age based, confined, throttled."""
 
 import os
 import tempfile
@@ -34,8 +35,15 @@ class TelemetryRetentionTests(unittest.TestCase):
         os.utime(path, (t, t))
         return path
 
-    def test_disabled_by_default(self):
+    def test_by_default_only_old_dumps_go_the_records_stay(self):
+        record = self._file("project_old.json", age_days=400)  # cost records: kept unless asked
         with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(tr.maybe_prune(self.root), 1)
+        self.assertFalse(self.old.exists())  # a 40-day-old prompt dump: past the 30-day default
+        self.assertTrue(record.exists() and self.new.exists())
+
+    def test_dumps_kept_forever_when_asked(self):
+        with patch.dict(os.environ, {"CLIKE_TELEMETRY_DUMP_RETENTION_DAYS": "0"}, clear=True):
             self.assertEqual(tr.maybe_prune(self.root), 0)
         self.assertTrue(self.old.exists())
 
@@ -58,7 +66,7 @@ class TelemetryRetentionTests(unittest.TestCase):
             self.assertEqual(tr.maybe_prune(self.root), 0)
 
     def test_invalid_value_disables(self):
-        with patch.dict(os.environ, {"CLIKE_TELEMETRY_RETENTION_DAYS": "a month"}):
+        with patch.dict(os.environ, {"CLIKE_TELEMETRY_RETENTION_DAYS": "a month", "CLIKE_TELEMETRY_DUMP_RETENTION_DAYS": "0"}):
             self.assertEqual(tr.maybe_prune(self.root), 0)
         self.assertTrue(self.old.exists())
 
