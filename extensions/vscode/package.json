@@ -398,7 +398,8 @@
           "enum": [
             "auto",
             "claude_code",
-            "gpt_codex"
+            "gpt_codex",
+            "opencode"
           ],
           "description": "Preferred local agent executor when execution preference selects the local path."
         },
@@ -483,6 +484,32 @@
           "default": "acceptEdits",
           "description": "Claude Code permission mode used for local non-interactive execution.",
           "scope": "machine"
+        },
+        "clike.opencode.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable OpenCode as a local executor of the Harper phases when it is installed (opencode on the PATH)."
+        },
+        "clike.opencode.command": {
+          "type": "string",
+          "default": "opencode",
+          "description": "Executable used to invoke OpenCode locally.",
+          "scope": "machine"
+        },
+        "clike.opencode.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model of OpenCode runs, in the provider/model form `opencode models` lists (e.g. a local OpenAI-compatible server configured in opencode.json). Empty = the OpenCode default."
+        },
+        "clike.opencode.variant": {
+          "type": "string",
+          "default": "",
+          "description": "Reasoning variant of the model on Harper phases (--variant: provider-specific, e.g. high, max, minimal). Empty = the provider default."
+        },
+        "clike.opencode.timeoutMinutes": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Time limit of an OpenCode run; unset = clike.localAgent.timeoutMinutes."
         },
         "clike.localAgent.codex.enabled": {
           "type": "boolean",

@@ -127,6 +127,35 @@ function createAgentStreamParser(executorId) {
     return out;
   }
 
+  // `opencode run --format json`: step_start / tool_use / text / step_finish / error events
+  function feedOpencode(event) {
+    const out = [];
+    const part = event.part || {};
+    if (event.sessionID && !state.session) {
+      state.session = event.sessionID;
+      out.push({ kind: 'session', id: event.sessionID });
+    }
+    if (event.type === 'tool_use') {
+      const input = (part.state && part.state.input) || {};
+      out.push({ kind: 'tool', label: toolLabel(part.tool || 'tool', { ...input, file_path: input.filePath || input.file_path }) });
+    } else if (event.type === 'text' && part.text) {
+      state.text += (state.text ? '\n' : '') + part.text;
+      out.push({ kind: 'delta', text: part.text });
+    } else if (event.type === 'step_finish' && part.tokens) {
+      const t = part.tokens;
+      for (const [k, v] of [['input_tokens', t.input], ['output_tokens', (Number(t.output) || 0) + (Number(t.reasoning) || 0)],
+        ['cache_read_input_tokens', t.cache && t.cache.read]]) {
+        state.usage[k] = (state.usage[k] || 0) + (Number(v) || 0);
+      }
+      if (part.reason === 'stop') {
+        out.push({ kind: 'result', text: state.text, model: '', usage: { ...state.usage }, cost: Number(part.cost) || null, durationMs: null });
+      }
+    } else if (event.type === 'error') {
+      out.push({ kind: 'error', text: String((event.error && ((event.error.data && event.error.data.message) || event.error.message)) || 'agent error') });
+    }
+    return out;
+  }
+
   return {
     feed(line) {
       const raw = String(line || '').trim();
@@ -134,6 +163,7 @@ function createAgentStreamParser(executorId) {
       let event;
       try { event = JSON.parse(raw); } catch { return []; }
       if (!event || typeof event !== 'object') return [];
+      if (executorId === 'opencode') return feedOpencode(event);
       return executorId === 'claude_code' ? feedClaude(event) : feedCodex(event);
     },
     text() { return state.text; },

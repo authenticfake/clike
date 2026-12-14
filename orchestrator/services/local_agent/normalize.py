@@ -91,6 +91,21 @@ def _delegation_chain_text(entry_text: str, known: Dict[str, str], *, exclude: s
     return text
 
 
+# Required outputs of an agent KIT: those of a cloud KIT (gateway utils/active_output_contract.py).
+_KIT_REQUIRED = (
+    "runs/kit/<REQ-ID>/docs/README_<REQ-ID>.md",
+    "runs/kit/<REQ-ID>/docs/KIT_<REQ-ID>.md",
+    "runs/kit/<REQ-ID>/ci/LTC.json",
+    "runs/kit/<REQ-ID>/ci/HOWTO.md",
+    "runs/kit/<REQ-ID>/docs/ACCEPTANCE.json",
+)
+# stages that write part of a KIT: acceptance-first stage 1 (tests and profile only); follow-up stages
+# and repairs change a KIT that already has its outputs (sent as present_paths)
+_KIT_STAGE_REQUIRED = {
+    "acceptance": ("runs/kit/<REQ-ID>/ci/LTC.json", "runs/kit/<REQ-ID>/ci/HOWTO.md"),
+}
+
+
 def normalize_local_agent_result(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
     Normalize the extension actuator result back into a Harper-compatible envelope.
@@ -680,6 +695,20 @@ def normalize_local_agent_result(payload: Dict[str, Any]) -> Dict[str, Any]:
             if ext_errors:
                 ok = False
                 errors.append("extend_output_incomplete")
+
+    if phase == "kit" and normalized_files and ok:
+        # The same required outputs as a cloud KIT (gateway NATIVE_CLOUD_REQUIRED_OUTPUTS): an agent KIT
+        # without its eval profile, acceptance coverage or docs is not a KIT, whatever client sent it.
+        stage = _safe_text(payload.get("kit_stage")).strip().lower()
+        required = _KIT_STAGE_REQUIRED.get(stage, _KIT_REQUIRED) if stage else _KIT_REQUIRED
+        present = {_normalize_relative_path(item.get("path")) for item in normalized_files}
+        present |= {_normalize_relative_path(p) for p in (payload.get("present_paths") or []) if isinstance(p, str)}
+        missing_outputs = [path.replace("<REQ-ID>", req_id) for path in required
+                           if path.replace("<REQ-ID>", req_id) not in present]
+        if missing_outputs:
+            ok = False
+            errors.append("kit_required_outputs_missing")
+            warnings.append("missing_required_outputs:" + ",".join(missing_outputs))
 
     if not normalized_files:
         ok = False

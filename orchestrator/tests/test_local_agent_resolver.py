@@ -102,3 +102,20 @@ def test_gate_cloud_only_never_selects_local_agent():
         "localAgentCapabilities": _capabilities(claude_available=True, codex_available=True),
     }
     assert _gate_decision(phase="kit", preference="cloud_only", payload=payload) == "cloud"
+
+
+def test_resolves_opencode_the_third_local_executor():
+    payload = {"localAgentExecutor": "opencode", "localAgentCapabilities": {"opencode": {"available": True}}}
+    assert resolve_local_executor(payload) == "opencode"
+    # preferred when available, and part of the fallback order after Claude Code and Codex
+    only = {"localAgentCapabilities": {"opencode": {"available": True}, "gpt_codex": {"available": False}}}
+    assert resolve_local_executor(only) == "opencode"
+
+
+def test_opencode_is_started_with_run_and_the_prompt_on_stdin():
+    from services.local_agent.common import _local_agent_invocation
+
+    inv = _local_agent_invocation("opencode", {})
+    assert (inv["args"], inv["prompt_transport"]) == (["run"], "stdin")
+    assert _local_agent_invocation("gpt_codex", {})["args"] == ["exec"]
+    assert _local_agent_invocation("claude_code", {})["args"] == ["-p", "--permission-mode", "acceptEdits"]

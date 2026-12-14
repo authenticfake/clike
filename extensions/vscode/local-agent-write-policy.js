@@ -144,6 +144,8 @@ function sanitizeInvocationArgs(executorId, rawArgs, settings = {}) {
         if (allowed) kept.push(arg, value); else dropped.push(`${arg} ${value}`);
         continue;
       }
+    } else if (executor === 'opencode') {
+      if (arg === 'run') { kept.push(arg); continue; }
     } else if (executor === 'gpt_codex') {
       if (arg === 'exec' || arg === '--skip-git-repo-check') { kept.push(arg); continue; }
       if (arg === '--sandbox' && value) {

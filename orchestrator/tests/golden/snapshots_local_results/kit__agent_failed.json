@@ -2,7 +2,9 @@
   "output": {
     "diffs": [],
     "echo": "Local agent result normalized for REQ-001",
-    "errors": [],
+    "errors": [
+      "kit_required_outputs_missing"
+    ],
     "execution": {
       "phase_supported": true,
       "reason": "extension_actuator_completed_and_orchestrator_normalized_result",
@@ -17,13 +19,13 @@
         "path": "runs/kit/REQ-001/src/coffee/orders.py"
       }
     ],
-    "ok": true,
+    "ok": false,
     "phase": "kit",
     "runId": "golden-kit",
     "tests": {
-      "failed": 0,
+      "failed": 1,
       "passed": 0,
-      "summary": "local-agent-normalized"
+      "summary": "local-agent-normalization-failed"
     },
     "text": "Local agent execution completed.\n\nSTDOUT:\n\n\nSTDERR:\nError: tool call failed",
     "warnings": [
@@ -31,7 +33,7 @@
       "local_agent_result:normalized_by_orchestrator",
       "local_agent_exit_code:1",
       "local_agent_non_zero_exit_will_be_accepted_if_candidate_artifacts_are_valid",
-      "local_agent_exit_code_accepted_because_candidate_files_were_returned"
+      "missing_required_outputs:runs/kit/REQ-001/docs/README_REQ-001.md,runs/kit/REQ-001/docs/KIT_REQ-001.md,runs/kit/REQ-001/ci/LTC.json,runs/kit/REQ-001/ci/HOWTO.md,runs/kit/REQ-001/docs/ACCEPTANCE.json"
     ]
   },
   "request": {

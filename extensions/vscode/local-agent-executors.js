@@ -31,6 +31,7 @@ function normalizeLocalAgentExecutor(value) {
     'auto',
     'claude_code',
     'gpt_codex',
+    'opencode',
   ]);
 
   return allowed.has(raw) ? raw : 'auto';
@@ -58,44 +59,51 @@ function executionPreferenceRequestsLocalAgent(pref) {
   ]).has(normalizeExecutionPreference(pref));
 }
 
+// The local agents CLike runs for the Harper phases. Each one is an entry of the same contract:
+// a package in, files written in the workspace, a machine-readable run out (getExecutorConfig,
+// withMachineReadableOutput, parseLocalAgentRun).
+const HARPER_EXECUTORS = ['claude_code', 'gpt_codex', 'opencode'];
+// The free and coding chat use each agent's own interactive protocol (agent-chat.js).
+const CHAT_EXECUTORS = ['claude_code', 'gpt_codex'];
+
 function localAgentSupportsPhase(executorId, phase, settings) {
   const normalized = normalizeLocalAgentExecutor(executorId);
   const p = String(phase || '').trim().toLowerCase();
 
   if (p === 'free' || p === 'chat' || p === 'coding') {
     // Standalone chat (Q&A) and coding generation are not part of the Harper
-    // REQ pipeline: any installed local agent can serve them.
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    // REQ pipeline: any installed local agent with a chat protocol can serve them.
+    return CHAT_EXECUTORS.includes(normalized);
   }
 
   if (p === 'idea' || p === 'spec' || p === 'plan') {
     // Early Harper document phases use the local agent as a bounded document
     // actuator. CLike owns canonical validation; the agent only writes the
     // phase-owned Harper artifacts.
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    return HARPER_EXECUTORS.includes(normalized);
   }
 
   if (p === 'kit') {
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    return HARPER_EXECUTORS.includes(normalized);
   }
 
   if (p === 'eval') {
     // /eval uses the local agent only as a pre-pass hardener/diagnostic runner.
     // The canonical CLike EvalRunner remains the final evidence-based judge.
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    return HARPER_EXECUTORS.includes(normalized);
   }
 
   if (p === 'finalize') {
     // /finalize uses the local agent as the solution integration actuator.
     // The orchestrator owns the contract; the agent may patch the real workspace
     // only inside explicit solution write roots.
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    return HARPER_EXECUTORS.includes(normalized);
   }
 
   if (p === 'extend') {
     // /extend uses the local agent as a Harper documentation actuator.
     // It may patch only docs/harper planning artifacts, preserving existing REQs.
-    return normalized === 'claude_code' || normalized === 'gpt_codex';
+    return HARPER_EXECUTORS.includes(normalized);
   }
 
   return false;
@@ -109,7 +117,8 @@ function resolveLocalAgentTimeoutMinutes(executorId, settings = {}) {
   if (normalized === 'auto') normalized = normalizeLocalAgentExecutor(settings.localAgentPreferredExecutor);
   const own = normalized === 'claude_code'
     ? settings.claudeCodeTimeoutMinutes
-    : normalized === 'gpt_codex' ? settings.codexTimeoutMinutes : null;
+    : normalized === 'gpt_codex' ? settings.codexTimeoutMinutes
+      : normalized === 'opencode' ? settings.opencodeTimeoutMinutes : null;
   const minutes = Number(own || settings.localAgentTimeoutMinutes || 30);
   return Number.isFinite(minutes) && minutes > 0 ? minutes : 30;
 }
@@ -119,6 +128,7 @@ function timeoutSettingKey(executorId) {
   const normalized = normalizeLocalAgentExecutor(executorId);
   if (normalized === 'claude_code') return 'clike.claudeCode.timeoutMinutes';
   if (normalized === 'gpt_codex') return 'clike.localAgent.codex.timeoutMinutes';
+  if (normalized === 'opencode') return 'clike.opencode.timeoutMinutes';
   return 'clike.localAgent.timeoutMinutes';
 }
 
@@ -166,6 +176,36 @@ function getExecutorConfig(executorId, settings) {
       printModeFlag: '',
       permissionMode: '',
       timeoutMinutes: resolveLocalAgentTimeoutMinutes('gpt_codex', settings),
+      supports: {
+        idea: true,
+        spec: true,
+        plan: true,
+        kit: true,
+        eval: true,
+        finalize: true,
+        extend: true,
+        followUpKitPhases: false,
+        nonInteractive: true,
+        permissionMode: false,
+        structuredSummary: false,
+      },
+    };
+  }
+
+  if (normalized === 'opencode') {
+    return {
+      executorId: 'opencode',
+      enabled: !!settings.localAgentEnabled && !!settings.opencodeEnabled,
+      label: 'OpenCode',
+      command: settings.opencodeCommand || 'opencode',
+      // provider/model as `opencode models` lists them (e.g. a local OpenAI-compatible server)
+      model: String(settings.opencodeModel || '').trim(),
+      effort: String(settings.opencodeVariant || '').trim(),
+      // non-interactive run; the prompt goes on stdin
+      argsBeforePrompt: ['run'],
+      printModeFlag: '',
+      permissionMode: '',
+      timeoutMinutes: resolveLocalAgentTimeoutMinutes('opencode', settings),
       supports: {
         idea: true,
         spec: true,
@@ -389,8 +429,6 @@ function commandExists(command, options = {}) {
 }
 
 function detectLocalAgentAvailability(settings, log) {
-  const claude = getExecutorConfig('claude_code', settings);
-  const codex = getExecutorConfig('gpt_codex', settings);
   const platform = process.platform;
   const logFn = typeof log === 'function' ? log : _defaultLocalAgentLog;
 
@@ -403,31 +441,22 @@ function detectLocalAgentAvailability(settings, log) {
     return { resolved: cfg.command, ok: commandExists(cfg.command, { platform }) };
   }
 
-  const claudeProbe = probe(claude);
-  const codexProbe = probe(codex);
-
-  logFn(
-    `availability platform=${platform} ` +
-    `claude(enabled=${claude.enabled} cmd="${claude.command}" resolved="${claudeProbe.resolved}" available=${claudeProbe.ok}) ` +
-    `codex(enabled=${codex.enabled} cmd="${codex.command}" resolved="${codexProbe.resolved}" available=${codexProbe.ok})`
-  );
-
-  return {
-    claude_code: {
-      enabled: claude.enabled,
-      configured_command: claude.command,
-      resolved_command: claudeProbe.resolved,
-      command_found: claudeProbe.ok,
-      available: claudeProbe.ok,
-    },
-    gpt_codex: {
-      enabled: codex.enabled,
-      configured_command: codex.command,
-      resolved_command: codexProbe.resolved,
-      command_found: codexProbe.ok,
-      available: codexProbe.ok,
-    },
-  };
+  const out = {};
+  const parts = [];
+  for (const id of HARPER_EXECUTORS) {
+    const cfg = getExecutorConfig(id, settings);
+    const found = probe(cfg);
+    out[id] = {
+      enabled: cfg.enabled,
+      configured_command: cfg.command,
+      resolved_command: found.resolved,
+      command_found: found.ok,
+      available: found.ok,
+    };
+    parts.push(`${id}(enabled=${cfg.enabled} cmd="${cfg.command}" resolved="${found.resolved}" available=${found.ok})`);
+  }
+  logFn(`availability platform=${platform} ${parts.join(' ')}`);
+  return out;
 }
 
 function resolveSelectedLocalAgentExecutor(settings, requestedExecutor, phase) {
@@ -443,6 +472,7 @@ function resolveSelectedLocalAgentExecutor(settings, requestedExecutor, phase) {
   // Preserve old Claude path as the first auto fallback.
   if (!order.includes('claude_code')) order.push('claude_code');
   if (!order.includes('gpt_codex')) order.push('gpt_codex');
+  if (!order.includes('opencode')) order.push('opencode');
 
   for (const candidate of order) {
     const cfg = getExecutorConfig(candidate, settings);
@@ -510,6 +540,7 @@ function buildLocalAgentModelArgs(executorId, executorConfig) {
   if (normalized === 'claude_code' || normalized === 'gpt_codex') {
     return ['--model', model];
   }
+  if (normalized === 'opencode') return ['--model', model];
   return [];
 }
 
@@ -528,6 +559,11 @@ function buildLocalAgentEffortArgs(executorId, executorConfig, existingArgs = []
   if (normalized === 'claude_code') {
     if (args.includes('--effort')) return [];
     return ['--effort', effort];
+  }
+  if (normalized === 'opencode') {
+    // the provider's reasoning variant (high, max, minimal…)
+    if (args.includes('--variant')) return [];
+    return ['--variant', effort];
   }
   return [];
 }
@@ -557,6 +593,9 @@ function withMachineReadableOutput(executorId, args) {
   } else if (normalized === 'gpt_codex' && !list.includes('--json')) {
     const at = list.indexOf('exec');
     list.splice(at >= 0 ? at + 1 : list.length, 0, '--json');
+  } else if (normalized === 'opencode' && !list.includes('--format')) {
+    const at = list.indexOf('run');
+    list.splice(at >= 0 ? at + 1 : list.length, 0, '--format', 'json');
   }
   return list;
 }
@@ -660,6 +699,37 @@ function parseLocalAgentRun(executorId, stdout, { durationMs = null, fallbackMod
     telemetry.usage = usage;
     return { text: texts.filter(Boolean).join('\n'), telemetry };
   }
+  if (normalized === 'opencode') {
+    // `opencode run --format json`: one event per line; text parts are the answer, step_finish carries
+    // the tokens and the cost of each step
+    const lines = raw.split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+    if (!lines.length) return { text: raw, telemetry };
+    const texts = [];
+    const usage = {};
+    let cost = 0;
+    let isError = false;
+    for (const line of lines) {
+      let event = null;
+      try { event = JSON.parse(line); } catch { continue; }
+      if (!event || typeof event !== 'object') continue;
+      const part = event.part || {};
+      if (event.type === 'text' && typeof part.text === 'string') {
+        texts.push(part.text);
+      } else if (event.type === 'error') {
+        isError = true;
+        texts.push(String(event.error?.data?.message || event.error?.message || event.message || 'OpenCode error'));
+      } else if (event.type === 'step_finish' && part.tokens) {
+        addTokens(usage, 'input_tokens', part.tokens.input);
+        addTokens(usage, 'output_tokens', (Number(part.tokens.output) || 0) + (Number(part.tokens.reasoning) || 0));
+        addTokens(usage, 'cache_read_input_tokens', part.tokens.cache?.read);
+        addTokens(usage, 'cache_creation_input_tokens', part.tokens.cache?.write);
+        if (Number.isFinite(Number(part.cost))) cost += Number(part.cost);
+      }
+    }
+    telemetry.usage = usage;
+    if (cost > 0) telemetry.pricing = { total_cost: cost, unit: 'usd' };
+    return { text: texts.filter(Boolean).join('\n'), telemetry, ...(isError ? { isError } : {}) };
+  }
   return { text: raw, telemetry };
 }
 
@@ -667,6 +737,7 @@ function buildLocalAgentDisplayLabel(executorId) {
   const normalized = normalizeLocalAgentExecutor(executorId);
   if (normalized === 'claude_code') return 'Claude Code';
   if (normalized === 'gpt_codex') return 'GPT Codex';
+  if (normalized === 'opencode') return 'OpenCode';
   return 'Local Agent';
 }
 
@@ -701,7 +772,7 @@ function terminateProcessTree(child, { platform = process.platform, graceMs = 50
 // shell (metacharacters in LLM/user text): there the prompt always goes on stdin.
 // Elsewhere the spawn has no shell, so the requested transport is kept.
 function resolvePromptTransport(executorId, requested, platform = process.platform) {
-  const base = String(requested || '').trim() || (String(executorId || '').trim() === 'gpt_codex' ? 'stdin' : 'argv_last');
+  const base = String(requested || '').trim() || (['gpt_codex', 'opencode'].includes(String(executorId || '').trim()) ? 'stdin' : 'argv_last');
   if (base === 'argv_last' && isWindowsPlatform(platform)) return 'stdin';
   return base;
 }
@@ -712,6 +783,8 @@ function resetLocalAgentProbeCache() {
 }
 
 module.exports = {
+  HARPER_EXECUTORS,
+  CHAT_EXECUTORS,
   resetLocalAgentProbeCache,
   terminateProcessTree,
   resolvePromptTransport,

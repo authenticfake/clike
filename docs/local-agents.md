@@ -5,7 +5,8 @@
 The current extension supports a local-agent execution path for compatible
 Harper flows **and** for the standalone CLike chat modes (Free Q&A and Coding).
 Across all CLike modes, a request can run via the local agent (Claude Code /
-Codex CLI) instead of the cloud, governed by the Execution preference.
+Codex CLI; the Harper phases also with `opencode`) instead of the cloud, governed by the Execution
+preference.
 
 This path is implemented in:
 - `extensions/vscode/local-agent-executors.js`
@@ -19,10 +20,12 @@ This path is implemented in:
 Current supported executor IDs:
 - `claude_code`
 - `gpt_codex`
+- `opencode` — the Harper phases only (the Free and Coding chat use the other two)
 
 Display labels used by the extension:
 - `Claude Code`
 - `GPT Codex`
+- `OpenCode`
 
 ## Execution preference model
 
@@ -81,7 +84,7 @@ The extension checks:
 - From the chat, in any mode: `/agent-model` shows the execution preference, the default agent and the models in use;
   `/agent-model claude sonnet` (or `opus`, `haiku`, an exact id) and
   `/agent-model codex <model-id>` change them (workspace settings).
-- `/agent-default claude|codex|auto` chooses which agent runs.
+- `/agent-default claude|codex|opencode|auto` chooses which agent runs (`opencode`: Harper phases).
 
 ### Claude Code settings
 - `clike.claudeCode.enabled`
@@ -127,6 +130,51 @@ a rate limit.
 Whoever writes it (cloud model, Codex, Claude Code), a KIT without `runs/kit/<REQ>/ci/LTC.json`
 is incomplete (`KIT_INCOMPLETE`, or `LOCAL_AGENT_REQUIRED_OUTPUTS_MISSING` for an agent): `ci/`
 also holds files CLike writes itself, so the directory alone does not prove the eval profile is there.
+
+### The third local agent (`opencode`)
+
+An open-source terminal agent that runs any model its configuration lists, a local one included
+(an OpenAI-compatible server on this machine): the way to run the Harper phases on an open-weight
+model with no cloud account. It runs every Harper phase (idea, spec, plan, KIT and its repairs, the
+eval pre-pass, finalize, extend) with the same package, write guard, locked tests, eval checks,
+eval and gate as the other two agents; the Free and Coding chat do not use it yet.
+
+- `clike.opencode.enabled` (`true`) — used when `opencode` is on the PATH.
+- `clike.opencode.command` (`opencode`) — the executable.
+- `clike.opencode.model` — `provider/model`, as `opencode models` lists them; empty = its default.
+  An invalid form stops the run with `LOCAL_AGENT_MODEL_INVALID` before it starts.
+- `clike.opencode.variant` — the model's reasoning variant (`--variant`: `high`, `max`, …).
+- `clike.opencode.timeoutMinutes` — unset = `clike.localAgent.timeoutMinutes`.
+
+Choose it with `/agent-default opencode`, the Agent selector of the chat, or for one autopilot run
+`/autopilot --executor opencode`; `/agent-model opencode <provider/model>` sets its model. CLike starts
+it as `opencode run --format json --model <model>` with the prompt on stdin, reads its tokens and cost
+from the run's events, and an auto-eval repair resumes the KIT's session (`--session <id> --fork`).
+Only `run` passes from the orchestrator's package; any other flag is dropped and reported.
+
+A local model on any machine: serve it with a local server that speaks the OpenAI chat API, on a free
+port of `127.0.0.1` (not 8000 or 8080, which the CLike services use) — on Apple silicon an MLX server; on
+an Intel Mac, Linux or Windows a server of GGUF models, which runs on the CPU or a GPU (CUDA, Vulkan,
+Metal); on Linux with a large NVIDIA GPU a dedicated inference server. Choose the model size from the
+memory: a quantized model takes about its parameter count in billions × 0.6 GB at 4 bit, plus room for
+the context. Then declare that server as a provider in the agent's own configuration
+(`~/.config/opencode/opencode.json` on macOS and Linux, `%USERPROFILE%\.config\opencode\opencode.json`
+on Windows):
+
+```json
+{
+  "provider": {
+    "local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": { "baseURL": "http://127.0.0.1:8100/v1" },
+      "models": { "coder": { "name": "local coder" } }
+    }
+  }
+}
+```
+
+then `clike.opencode.model` = `local/coder`. The model sees the project's sources and nothing leaves
+the machine.
 
 ## Codex write mode
 

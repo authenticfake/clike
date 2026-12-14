@@ -97,7 +97,7 @@ claude            # log in once (subscription), then exit
 codex login       # or an API key login
 ```
 
-In the CLike chat: `/agent-default claude|codex|auto` picks the agent, `/agent-model list` shows the
+In the CLike chat: `/agent-default claude|codex|opencode|auto` picks the agent, `/agent-model list` shows the
 models, `/agent-model claude opus` (or `sonnet`, an exact id) sets one, and the Execution selector
 chooses cloud or agent. `/agent-model` without arguments shows the current setup.
 

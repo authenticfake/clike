@@ -815,7 +815,7 @@ var HELP_COMMANDS = [
   {cmd:'/kit [REQ-ID] [--integrity|--hardener|--promotion-eval|--phases=...]', desc:'Runs base KIT by default, or explicit follow-up KIT phases on an existing/generated candidate. Candidate in runs/kit/<REQ>/ (src/, test/, ci/, docs/, root/ for repository-root files like scripts/ or deploy/); --repair uses the latest eval failures'},
   {cmd:'/kit <REQ-ID> (clike.kit.acceptanceFirst)', desc:'Acceptance-first: tests and eval profile from SPEC/PLAN written and locked first, then the code against them'},
   {cmd:'/kit REQ-001 --repair --methodology bmad --agent developer', desc:'Runs a governed BMAD developer repair pass inside KIT candidate roots'},
-  {cmd:'/autopilot [N] [--executor cloud|codex|claude] [--methodology bmad] | stop | status', desc:'Runs the REQs of the plan unattended, in dependency order: /kit → /eval --fix → /gate for each, with the configured executor (cloud model, Codex or Claude Code; --executor chooses it for this run, then the previous one is restored; --methodology bmad runs the KIT as BMAD developer and the eval with the QA advisory) and the same locks, gate and audit as by hand. It knows where it is: a REQ resumes at /kit, /gate (its last eval passed on the current files) or /eval --fix; a parked REQ stays parked until you change its files. An interrupted run (VS Code closed, crash) resumes by itself when VS Code opens again (clike.autopilot.resumeOnStartup). A REQ the plan marks not KIT-ready is parked before /kit with its questions; a REQ that needs you (eval or gate not passing, --accept, a missing tool or value) is parked with its reason and the REQs that do not depend on it go on; a provider quota/rate limit or CLike services down wait and retry (clike.autopilot.quotaWaitMinutes, quotaRetries). N = stop after N promoted REQs; stop = after the current step (Cancel = now). Ends at /finalize, which stays yours. Report: runs/autopilot/report.md (REQs promoted, parked and why, repair cycles, test fixes to review). Needs clike.gate.autoPromote merge or off. From Claude Code / Codex / a terminal: MCP tool harper_autopilot and scripts/clike-autopilot.sh (.ps1)'},
+  {cmd:'/autopilot [N] [--executor cloud|codex|claude|opencode] [--methodology bmad] | stop | status', desc:'Runs the REQs of the plan unattended, in dependency order: /kit → /eval --fix → /gate for each, with the configured executor (cloud model, Codex, Claude Code or OpenCode; --executor chooses it for this run, then the previous one is restored; --methodology bmad runs the KIT as BMAD developer and the eval with the QA advisory) and the same locks, gate and audit as by hand. It knows where it is: a REQ resumes at /kit, /gate (its last eval passed on the current files) or /eval --fix; a parked REQ stays parked until you change its files. An interrupted run (VS Code closed, crash) resumes by itself when VS Code opens again (clike.autopilot.resumeOnStartup). A REQ the plan marks not KIT-ready is parked before /kit with its questions; a REQ that needs you (eval or gate not passing, --accept, a missing tool or value) is parked with its reason and the REQs that do not depend on it go on; a provider quota/rate limit or CLike services down wait and retry (clike.autopilot.quotaWaitMinutes, quotaRetries). N = stop after N promoted REQs; stop = after the current step (Cancel = now). Ends at /finalize, which stays yours. Report: runs/autopilot/report.md (REQs promoted, parked and why, repair cycles, test fixes to review). Needs clike.gate.autoPromote merge or off. From Claude Code / Codex / a terminal: MCP tool harper_autopilot and scripts/clike-autopilot.sh (.ps1)'},
   {cmd:'/tools [search <text> | add <tool[@version]>… | update [tool…] | remove <tool>…]', desc:'Native tools of the eval sandbox (kcat, mysqldump, aws, az, kubectl, terraform, jdk@17…). CLike installs what an eval needs on its own (it asks first, clike.evalTools.install); /tools lists the catalog and what is installed with versions (and reminds you after 30 days), add installs and approves for this project (.clike/eval-tools.yaml), update rebuilds them at the latest versions and shows what changed (the previous version stays if one fails), remove withdraws the approval. Versions are locked: a new tools volume is rebuilt identical; ./rebuild.sh --update-tools updates them with the stack'},
   {cmd:'/eval <REQ-ID>', desc:'Runs the REQ acceptance checks (LTC) in the eval sandbox; with clike.eval.regression also the checks of the promoted REQs. A promoted REQ test that fails once and passes on a re-run is a nondeterministic warning, not a regression; a regression caused by files the candidate replaced names them, with a short diff, for the repair'},
   {cmd:'/eval <REQ-ID> --fix ["hint"]', desc:'Auto-eval: eval, then on failure a KIT repair from the real failures, then eval again (max clike.autoEval.maxCycles, default 2, plus up to clike.autoEval.extraCyclesOnProgress while the failures decrease). Tests stay locked. Re-run it to continue; the optional hint guides the fix. It stops instead of repairing when the failure is not the code: sandbox out of resources (restart it), a native tool missing (/tools), a workspace CLike could not prepare'},
@@ -828,8 +828,8 @@ var HELP_COMMANDS = [
   {cmd:'/spec --methodology bmad --agent ux', desc:'Builds SPEC guidance with UX journeys, states, and accessibility focus'},
   {cmd:'/agent-session [new|new all]', desc:'Agent chat sessions: shows them; new starts a new conversation with the agent in the current mode (new all: every mode)'},
   {cmd:'/agent-model list', desc:'Lists the models you can set: Codex from your Codex login, Claude Code its aliases (opus, sonnet, haiku) and the Claude ids of the catalog; (cloud too) marks a model the cloud selector has as well. The cloud model is chosen in the chat model selector, separately'},
-  {cmd:'/agent-model [claude|codex] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id). Applies to chat and Harper phases; saved in the workspace settings'},
-  {cmd:'/agent-default codex|claude|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode)'},
+  {cmd:'/agent-model [claude|codex|opencode] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id; opencode: provider/model as "opencode models" lists them). Applies to chat and Harper phases (OpenCode: Harper phases); saved in the workspace settings'},
+  {cmd:'/agent-default codex|claude|opencode|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode; OpenCode runs the Harper phases)'},
   {cmd:'Agent chat (execution = agent)', desc:'Free: questions only, nothing is written. Coding and Harper free text: the agent can also create files, only under generated/<id>/ (Harper artifacts change only through /spec, /plan, /kit, ...)'},
   {cmd:'Settings (agent chat)', desc:'clike.agentChat.approvals: ask (default) — in Coding and Harper every edit/command of Claude Code or Codex waits for Allow / Allow all this turn / Deny, writes outside generated/ are denied; auto — no questions'},
   {cmd:'Settings (eval tools)', desc:'clike.evalTools.install: ask (default) — before an eval or gate CLike finds the native tools the REQ needs (environment.tools in ci/LTC.json, programs the code runs, a check that stopped on a missing program) and asks Install / Always for this project / No; always installs from the catalog without asking; never does not install. .clike/eval-tools.yaml: tools approved for the project (installed without asking) and custom conda-forge entries — see docs/auto-eval.md'},
@@ -3102,11 +3102,11 @@ function ckBuild() {
   ckRow(form, 'Cloud model', [model, btnRefresh]);
   var agentSel = ckEl('select', 'ck-ctl');
   agentSel.id = 'ckAgent';
-  [['gpt_codex', 'Codex'], ['claude_code', 'Claude Code'], ['auto', 'auto']].forEach(function (o) {
+  [['gpt_codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['auto', 'auto']].forEach(function (o) {
     var opt = ckEl('option', '', o[1]); opt.value = o[0]; agentSel.appendChild(opt);
   });
   agentSel.addEventListener('change', function () {
-    var v = { gpt_codex: 'codex', claude_code: 'claude', auto: 'auto' }[agentSel.value];
+    var v = { gpt_codex: 'codex', claude_code: 'claude', opencode: 'opencode', auto: 'auto' }[agentSel.value];
     post('harperRun', { cmd: 'agent-default', value: v, attachments: [] });
   });
   ckRow(form, 'Agent', [agentSel]);
@@ -3244,8 +3244,9 @@ function ckRenderHead() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? ('☁ ' + (model.value || 'auto'))
-    : ('🤖 ' + ({ gpt_codex: 'Codex', claude_code: 'Claude Code' }[a.executor] || 'agent') +
-       (a.executor === 'gpt_codex' && a.codex_model ? ' · ' + a.codex_model : a.executor === 'claude_code' && a.claude_model ? ' · ' + a.claude_model : ''));
+    : ('🤖 ' + ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode' }[a.executor] || 'agent') +
+       (a.executor === 'gpt_codex' && a.codex_model ? ' · ' + a.codex_model : a.executor === 'claude_code' && a.claude_model ? ' · ' + a.claude_model
+         : a.executor === 'opencode' && a.opencode_model ? ' · ' + a.opencode_model : ''));
   var c1 = ckEl('button', 'ck-chip', who); c1.title = 'Execution and agent';
   c1.addEventListener('click', function () { ckFocusSection('ckSecCfg'); });
   chips.appendChild(c1);
@@ -3270,11 +3271,11 @@ function ckRenderConfig() {
   var am = el('ckAgentModel');
   var amText = el('ckAgentModelText');
   if (am && document.activeElement !== am && document.activeElement !== amText) {
-    var who = a.executor === 'claude_code' ? 'claude' : 'codex';
-    var current = who === 'claude' ? (a.claude_model || '') : (a.codex_model || '');
+    var who = a.executor === 'claude_code' ? 'claude' : a.executor === 'opencode' ? 'opencode' : 'codex';
+    var current = who === 'claude' ? (a.claude_model || '') : who === 'opencode' ? (a.opencode_model || '') : (a.codex_model || '');
     var list = ((a.models || {})[who]) || [];
     am.dataset.agent = who;
-    am.title = 'Model of ' + (who === 'claude' ? 'Claude Code' : 'Codex') + ' (/agent-model ' + who + ' <model>)';
+    am.title = 'Model of ' + ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode (provider/model)' }[who]) + ' (/agent-model ' + who + ' <model>)';
     am.innerHTML = '';
     if (list.length) {
       if (current && list.indexOf(current) < 0) {
@@ -3487,8 +3488,8 @@ function ckRenderAgent() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? 'cloud · ' + (model.value || 'auto')
-    : ({ gpt_codex: 'Codex', claude_code: 'Claude Code', auto: 'auto' }[a.executor] || 'agent') +
-      ' · ' + (a.executor === 'claude_code' ? a.claude_model : a.codex_model || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
+    : ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', auto: 'auto' }[a.executor] || 'agent') +
+      ' · ' + (a.executor === 'claude_code' ? a.claude_model : a.executor === 'opencode' ? (a.opencode_model || '') : a.codex_model || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
   var w = ckEl('div', 'ck-kv');
   w.appendChild(document.createTextNode('Writes: '));
   w.appendChild(ckEl('b', '', who));

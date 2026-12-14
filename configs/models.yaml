@@ -45,7 +45,7 @@ models:
   - id: open-weight:local-template
     name: open-weight-local-template
     provider: openai_compatible
-    base_url: http://host.containers.internal:8000/v1
+    base_url: http://host.containers.internal:8100/v1
     remote_name: local-template-model
     local: true
     modality: chat

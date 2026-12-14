@@ -11,6 +11,14 @@ fast as before.
 
 ### Added
 
+- **A third local agent for the Harper phases (`opencode`).** An open-source terminal agent that runs any model
+  its configuration lists, a local open-weight one included: the Harper phases on a model that never leaves the
+  machine, with no cloud account. It runs idea, spec, plan, the KIT and its repairs, the eval pre-pass, finalize and
+  extend with the same package, write guard, locked tests, eval checks, eval and gate as the other two agents;
+  `/agent-default opencode`, the Agent selector, `/autopilot --executor opencode` and `/agent-model opencode
+  <provider/model>` choose it, its tokens and cost are read from its run, and a repair resumes the KIT's session.
+  The local agents now share one list of executors in the extension and the orchestrator. The Free and Coding chat
+  keep the other two agents for now.
 - **Open-weight models on any OpenAI-compatible server.** A new provider kind, `openai_compatible`, reaches
   every server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
   server — so adding a model is a catalog entry, not code: `base_url`, `api_key_env`, `remote_name`, prices and
@@ -116,6 +124,16 @@ fast as before.
   15 s → 13 s), with the same verdicts in the same order.
 
 ### Fixed
+
+- **An agent KIT needs the same outputs as a cloud KIT.** A cloud KIT without its eval profile, acceptance coverage
+  or docs is refused by the gateway; an agent KIT was accepted by the orchestrator with any one file, and only a
+  weaker check in the extension stood in the way (an agent that exited with an error after one file was accepted
+  too). `/local-agent/complete` now requires the same outputs (`ci/LTC.json`, `ci/HOWTO.md`, `docs/ACCEPTANCE.json`,
+  the README and KIT docs; the profile and HOWTO for an acceptance-first stage), checked against every path of the
+  candidate, so a repair that returns only what it changed is not refused.
+- **A local agent works in the project it is started in.** An agent that takes its project folder from `PWD`
+  (the environment variable) instead of the folder it is started in saw the workspace as an outside folder and
+  could not write its files; every local agent now gets the workspace as `PWD`.
 
 - **An answer cut at the output limit is never written.** The gateway did not read why the model stopped: the
   last file of an answer cut at its token limit ran to the end of the text and was written as complete, and the

@@ -39,6 +39,24 @@
         "encoding": "utf-8",
         "mime": null,
         "path": "runs/kit/REQ-001/ci/requirements.txt"
+      },
+      {
+        "content": "# README REQ-001\n",
+        "encoding": "utf-8",
+        "mime": null,
+        "path": "runs/kit/REQ-001/docs/README_REQ-001.md"
+      },
+      {
+        "content": "# KIT REQ-001\n",
+        "encoding": "utf-8",
+        "mime": null,
+        "path": "runs/kit/REQ-001/docs/KIT_REQ-001.md"
+      },
+      {
+        "content": "{\"criteria\": [{\"id\": \"A01\", \"status\": \"done\", \"checks\": [\"unit\"]}]}",
+        "encoding": "utf-8",
+        "mime": null,
+        "path": "runs/kit/REQ-001/docs/ACCEPTANCE.json"
       }
     ],
     "ok": true,
@@ -88,6 +106,18 @@
       {
         "content": "pytest\n",
         "path": "runs/kit/REQ-001/ci/requirements.txt"
+      },
+      {
+        "content": "# README REQ-001\n",
+        "path": "runs/kit/REQ-001/docs/README_REQ-001.md"
+      },
+      {
+        "content": "# KIT REQ-001\n",
+        "path": "runs/kit/REQ-001/docs/KIT_REQ-001.md"
+      },
+      {
+        "content": "{\"criteria\": [{\"id\": \"A01\", \"status\": \"done\", \"checks\": [\"unit\"]}]}",
+        "path": "runs/kit/REQ-001/docs/ACCEPTANCE.json"
       }
     ],
     "forbidden_paths": [

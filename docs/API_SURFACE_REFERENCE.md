@@ -177,8 +177,8 @@ Prefix `/v1/metrics`.
 | `/tools [search|add|update|remove]` | Eval tools catalog of the sandbox. |
 | `/ragIndex <glob-or-path>` | Index workspace content into RAG. |
 | `/ragSearch <query>` | Search indexed RAG context. |
-| `/agent-default codex|claude|auto` | Set preferred local-agent executor. |
-| `/agent-model [claude|codex] [model|list]` | Show or set the local agent model. |
+| `/agent-default codex|claude|opencode|auto` | Set preferred local-agent executor. |
+| `/agent-model [claude|codex|opencode] [model|list]` | Show or set the local agent model. |
 | `/agent-session [new|new all]` | Show or restart the agent chat sessions. |
 
 ---
@@ -243,7 +243,7 @@ Supported JSON-RPC methods:
 | `gate_check` | Run `/gate` for a REQ. |
 | `harper_kit_next` | Dispatch `/kit <next-REQ>`. |
 | `harper_continue_loop` | Dispatch next `kit`, `eval`, or `gate`, or `/finalize` when all REQs are done. |
-| `harper_autopilot` | `/autopilot`: `{action: start, max_reqs?, executor?: cloud|codex|claude, methodology?: bmad}` delivers every REQ unattended (kit → eval with fix → gate; returns at once), `status` (running, current step, promoted, parked with reasons, next), `stop` (after the current step). |
+| `harper_autopilot` | `/autopilot`: `{action: start, max_reqs?, executor?: cloud|codex|claude|opencode, methodology?: bmad}` delivers every REQ unattended (kit → eval with fix → gate; returns at once), `status` (running, current step, promoted, parked with reasons, next), `stop` (after the current step). |
 | `rag_reindex` | Reindex workspace files through extension collector. |
 | `rag_docs_status` | Check docs RAG status. |
 | `rag_docs_reindex_if_empty` | Reindex docs when missing. |

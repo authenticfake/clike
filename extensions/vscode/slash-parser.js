@@ -225,7 +225,7 @@ function parseSlash(input) {
 
   if (cmd === '/autopilot') {
     // /autopilot [N] | stop | status: the REQs of the plan unattended (kit → eval --fix → gate)
-    // start options: --executor cloud|codex|claude, --methodology bmad (this run only)
+    // start options: --executor cloud|codex|claude|opencode, --methodology bmad (this run only)
     const first = String(rest[0] || '').toLowerCase();
     if (first === 'stop' || first === 'status') return finish({ action: first });
     const opts = { action: 'start', max: 0, executor: '', methodology: '' };
