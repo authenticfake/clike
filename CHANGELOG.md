@@ -49,6 +49,23 @@ fast as before.
 - **A skills manifest cannot delete outside the skills folder.** A skill listed in `.clike-skills.json` was
   removed by name without checking the name; only valid skill names are removed now.
 
+### Changed
+
+- **Python packages come from one shared cache.** The regression of a project with 25 promoted REQs spent a
+  quarter of its time installing the same Python packages again, REQ after REQ: the KIT scripts pointed uv at a
+  cache inside each run's temp folder, always empty. Every check now gets the eval volume's shared pip and uv
+  caches, and a per-run uv cache a KIT script asks for is replaced by the shared one (an explicit `--cache-dir`
+  or `--no-cache` is respected). Measured on six real KIT install scripts, three at a time as in a regression:
+  357 s of installs become 22 s, with the same installed packages, and an install that hit its own script's
+  timeout under load no longer does. The cache is pruned first when the eval volume runs short of space; new
+  KITs are told not to set cache folders of their own.
+- **The REQ's static checks run beside its tests.** Linters, type checkers, security scans, audits and
+  formatters that only check run beside the other checks (`CLIKE_EVAL_PARALLEL_STATIC`, default 2, `0` = in
+  sequence), each once the checks before it that are not static have finished; coverage, test runs, builds,
+  installs and anything that writes files stay in sequence, and the report keeps the profile's order. Measured
+  three times each way on two real projects: the REQ's own checks take 8% and 15% less (150 s → 138 s,
+  15 s → 13 s), with the same verdicts in the same order.
+
 ### Fixed
 
 - **An answer cut at the output limit is never written.** The gateway did not read why the model stopped: the

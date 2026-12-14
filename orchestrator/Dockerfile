@@ -132,6 +132,11 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --group 
 # ===== App source =====
 COPY . /app
 
+# uv for the eval checks: the shared cache of the eval volume (docker/uv-shared-cache.sh). Installed
+# after the image's own sync, which uses the real binary.
+RUN mv /usr/local/bin/uv /usr/local/bin/uv-bin \
+ && install -m 0755 /app/docker/uv-shared-cache.sh /usr/local/bin/uv
+
 # ===== Env toggle per tool esterni (di default ON, spegnili se non installi i binari) =====
 ENV CLIKE_TOOLS_PY_BLACK=true \
     CLIKE_TOOLS_PY_ISORT=true \

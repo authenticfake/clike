@@ -766,6 +766,54 @@ _TEST_CHECK_TOKENS = frozenset({
 })
 
 
+# Own checks that only read the code (linters, type checkers, security scans, audits, licences,
+# syntax) run beside the others: lead-generation REQ-026 spent 264 s on its own checks one after the
+# other. CLIKE_EVAL_PARALLEL_STATIC: how many at a time (default 2; 0 = all in sequence, as before).
+_PARALLEL_STATIC_TOKENS = frozenset({
+    "lint", "linter", "ruff", "flake8", "pylint", "eslint", "typecheck", "types", "type", "typing", "mypy",
+    "pyright", "tsc", "security", "sast", "secret", "secrets", "audit", "bandit", "vuln", "vulns", "sbom",
+    "license", "licenses", "syntax", "format", "fmt", "style", "prettier",
+})
+# coverage runs the tests; a formatter or a linter that writes changes the files the tests read
+_SEQUENTIAL_TOKENS = frozenset({"coverage", "cov", "fix", "build", "compile", "install", "setup"})
+_FORMAT_TOKENS = frozenset({"format", "fmt", "style", "prettier"})
+_WRITES_FILES_RE = re.compile(r"--fix\b|--write\b|(?:^|\s)-w(?:\s|$)|--in-place\b|--unsafe-fixes\b")
+_CHECK_ONLY_RE = re.compile(r"--check\b|--diff\b|--list-different\b|--verify-no-changes\b|(?:^|\s)-l(?:\s|$)")
+# programs that run tests (by the program a command runs, never by a word in a path)
+_TEST_PROGRAMS = frozenset({
+    "pytest", "py.test", "unittest", "nose", "nose2", "tox", "nox", "jest", "vitest", "mocha", "ava", "playwright",
+    "cypress", "karma", "rspec", "phpunit", "mvn", "gradle", "npm:test", "pnpm:test", "yarn:test", "bun:test",
+})
+_TEST_SUBCOMMAND_RE = re.compile(r"(?:^|[\s;&|(])(?:go|cargo|dotnet|deno|bun)\s+test\b")
+
+
+def _runs_tests(command: str) -> bool:
+    return bool(set(ltc_profile.programs(command)) & _TEST_PROGRAMS) or bool(_TEST_SUBCOMMAND_RE.search(command))
+
+
+def parallel_static_checks() -> int:
+    raw = os.getenv("CLIKE_EVAL_PARALLEL_STATIC", "").strip()
+    try:
+        return max(0, min(int(raw), 4)) if raw else 2
+    except ValueError:
+        return 2
+
+
+def _runs_beside_others(case: Dict[str, Any], *, setup_failed: bool = False) -> bool:
+    """Whether an own check may run beside the others: a static check that only reads (by its name and
+    its command), with no setup of its own, while the environment is up."""
+    if setup_failed or case.get("setup") or case.get("invalid_reason"):
+        return False
+    tokens = {t for t in re.split(r"[^a-z0-9]+", str(case.get("name") or "").lower()) if t}
+    if not tokens & _PARALLEL_STATIC_TOKENS or tokens & (_TEST_CHECK_TOKENS | _SEQUENTIAL_TOKENS):
+        return False
+    command = str(case.get("run") or "")
+    if not command or _runs_tests(command) or _WRITES_FILES_RE.search(command):
+        return False
+    # a formatter runs beside the others only when it visibly only checks
+    return not (tokens & _FORMAT_TOKENS) or bool(_CHECK_ONLY_RE.search(command))
+
+
 def _is_static_regression_check(name: str) -> bool:
     tokens = {t for t in re.split(r"[^a-z0-9]+", str(name or "").lower()) if t}
     return bool(tokens & _STATIC_CHECK_TOKENS) and not tokens & _TEST_CHECK_TOKENS
@@ -4385,26 +4433,24 @@ class EvalRunner:
                     stderr="", cmd=None, cwd=str(default_cwd), blocking=False,
                 ))
 
-        # each check's duration (seconds), in the report: where an eval spends its time
-        stamp_from, stamp_at = len(out_cases), time.monotonic()
-
-        def _stamp() -> None:
-            now = time.monotonic()
-            for done in out_cases[stamp_from:]:
-                if done.duration_s is None:
-                    done.duration_s = round(now - stamp_at, 2)
-
+        # each check's duration (seconds), in the report: where an eval spends its time (run_case)
         loop_from = len(out_cases)
         self._checks_started_at = time.monotonic()
         self._progress(phase="checks", checks_total=len(norm_cases), checks_done=0)
-        for case_index, case in enumerate(norm_cases):
-            _stamp()
-            stamp_from, stamp_at = len(out_cases), time.monotonic()
-            if self.cancel_event is not None and self.cancel_event.is_set():
-                break
-            own = out_cases[loop_from:]
-            self._progress(checks_done=case_index, current=str(case.get("name") or "case"),
-                           passed=sum(1 for c in own if c.passed), failed=sum(1 for c in own if not c.passed and c.blocking))
+
+        def run_case(case: Dict[str, Any]) -> List[EvalCase]:
+            """One check of the profile (its setup, the command, the recoveries): the cases it produced,
+            each with its own duration."""
+            produced: List[EvalCase] = []
+            case_started = time.monotonic()
+            try:
+                return _run_case_body(case, produced)
+            finally:
+                for done in produced:
+                    if done.duration_s is None:
+                        done.duration_s = round(time.monotonic() - case_started, 2)
+
+        def _run_case_body(case: Dict[str, Any], produced: List[EvalCase]) -> List[EvalCase]:
             raw_cmd = case.get("run")
             workdir = self._resolve_workdir(case.get("cwd"), path_map) if case.get("cwd") else default_cwd
             # a check inside an area of the project (a service of a monorepo) uses that area's own paths:
@@ -4419,15 +4465,14 @@ class EvalRunner:
             case_name = case.get("name") or "case"
             reused = self._reused_case(case_name)
             if reused is not None:
-                out_cases.append(reused)
-                continue
+                return [reused]
 
 
 
             try:
                 workdir.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                out_cases.append(
+                produced.append(
                     EvalCase(
                         name=f"{case_name}::cwd",
                         passed=False,
@@ -4441,10 +4486,10 @@ class EvalRunner:
                         blocking=False,
                     )
                 )
-                continue
+                return produced
 
             if setup_failed and self._case_depends_on_failed_setup(str(cmd or "")):
-                out_cases.append(
+                produced.append(
                     self._blocked_due_to_setup(
                         case_name=case_name,
                         cmd=str(cmd or ""),
@@ -4456,7 +4501,7 @@ class EvalRunner:
                         ),
                     )
                 )
-                continue
+                return produced
 
 
             if setup:
@@ -4473,7 +4518,7 @@ class EvalRunner:
                     try:
                         prefix_path.mkdir(parents=True, exist_ok=True)
                     except OSError as exc:
-                        out_cases.append(
+                        produced.append(
                             EvalCase(
                                 name=f"{case_name}::setup",
                                 passed=False,
@@ -4487,7 +4532,7 @@ class EvalRunner:
                                 blocking=False,
                             )
                         )
-                        continue
+                        return produced
 
                 setup_case = self._run(
                     name=f"{case_name}::setup",
@@ -4499,13 +4544,13 @@ class EvalRunner:
                     blocking=blocking,
                     environment_requirements=environment_requirements,
                 )
-                out_cases.append(setup_case)
+                produced.append(setup_case)
 
                 if not setup_case.passed:
-                    continue
+                    return produced
 
             if not cmd:
-                out_cases.append(
+                produced.append(
                     EvalCase(
                         name=case_name,
                         passed=False,
@@ -4518,7 +4563,7 @@ class EvalRunner:
                         blocking=blocking,
                     )
                 )
-                continue
+                return produced
 
             result = self._run(
                 name=case_name,
@@ -4554,8 +4599,33 @@ class EvalRunner:
 
             result = self._normalize_raw_secret_scan_result(result)
 
-            out_cases.append(result)
-        _stamp()
+            produced.append(result)
+            return produced
+
+        # Static checks that only read (lint, types, security scans, audits) run beside the rest, at
+        # most PARALLEL_STATIC_CHECKS at a time: each starts once every check before it that is not
+        # static has finished (installs, builds), nothing after it waits for it, and the report keeps
+        # the profile's order. Formatters that write, coverage and test runs stay in sequence.
+        workers = parallel_static_checks()
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="eval-static") if workers else None
+        slots: List[Any] = []  # per check, in profile order: its cases, or the future of a static check
+        try:
+            for case_index, case in enumerate(norm_cases):
+                if self.cancel_event is not None and self.cancel_event.is_set():
+                    break
+                done = [c for slot in slots if isinstance(slot, list) for c in slot]
+                self._progress(checks_done=case_index, current=str(case.get("name") or "case"),
+                               passed=sum(1 for c in done if c.passed),
+                               failed=sum(1 for c in done if not c.passed and c.blocking))
+                if pool is not None and _runs_beside_others(case, setup_failed=setup_failed):
+                    slots.append(pool.submit(run_case, case))
+                else:
+                    slots.append(run_case(case))
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True)
+        for slot in slots:
+            out_cases.extend(slot if isinstance(slot, list) else slot.result())
 
         cancelled = self.cancel_event is not None and self.cancel_event.is_set()
         if cancelled:
