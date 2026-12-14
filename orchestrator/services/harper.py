@@ -2602,7 +2602,7 @@ async def run_phase(phase: str, req_payload: Dict[str, Any]) -> Dict[str, Any]:
                     errors=[
                         "No local agent executor is available for phase="
                         f"{phase}. Install or enable a supported local agent "
-                        "(claude_code or gpt_codex), or switch Execution away "
+                        "(claude_code, gpt_codex or opencode), or switch Execution away "
                         "from 'agent only'. "
                         f"availability={json.dumps(local_capabilities)}"
                     ],

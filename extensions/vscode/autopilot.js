@@ -124,7 +124,7 @@ function stepOutcome(step, msg) {
 }
 
 /**
- * The chat execution state for an executor chosen for the run (cloud | codex | claude), or null to
+ * The chat execution state for an executor chosen for the run (cloud | codex | claude | opencode), or null to
  * keep the configured one. Kit, repairs and eval pre-passes read it, as when set in the chat.
  */
 function executorState(executor) {
@@ -133,7 +133,8 @@ function executorState(executor) {
   if (raw === 'cloud') return { executionPreference: 'cloud_only' };
   if (raw === 'codex') return { executionPreference: 'local_agent_only', localAgentExecutor: 'gpt_codex' };
   if (raw === 'claude') return { executionPreference: 'local_agent_only', localAgentExecutor: 'claude_code' };
-  throw new Error(`executor must be cloud, codex or claude (got ${executor})`);
+  if (raw === 'opencode') return { executionPreference: 'local_agent_only', localAgentExecutor: 'opencode' };
+  throw new Error(`executor must be cloud, codex, claude or opencode (got ${executor})`);
 }
 
 /** Methodology fields of a step's message: BMAD developer for the KIT, QA (advisory) for the eval; the gate is CLike's. */

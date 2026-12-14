@@ -82,6 +82,20 @@ function validateAgentModel({ executorId, model, codexModels = null } = {}) {
     };
   }
 
+  if (executor === 'opencode') {
+    // provider/model, as `opencode models` lists them (opencode/…, a provider of opencode.json…)
+    if (/^[A-Za-z0-9][\w.-]*\/[\w.:@/+-]+$/.test(value)) return { ok: true };
+    return {
+      ok: false,
+      code: 'LOCAL_AGENT_MODEL_INVALID',
+      setting: 'clike.opencode.model',
+      suggestion: '',
+      message:
+        `OpenCode model "${value}" is not in the provider/model form (e.g. local/qwen3-coder-30b, opencode/<model>): ` +
+        'run `opencode models` for the list. Fix clike.opencode.model, or leave it empty for the OpenCode default.',
+    };
+  }
+
   if (executor === 'claude_code') {
     const base = value.toLowerCase().replace(/\[1m\]$/, '');
     if (CLAUDE_ALIASES.includes(base) || CLAUDE_MODEL_RE.test(base)) return { ok: true };

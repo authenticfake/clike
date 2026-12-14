@@ -3,7 +3,7 @@
 // auto-eval repair of the same REQ resumes it (forked, so the KIT session stays as it was) instead of
 // starting cold and re-reading the workspace — a warm context and prompt cache, the code it wrote
 // already known. Claude Code: --resume <id> --fork-session; Codex: exec resume <id> (the forms the
-// agent chat uses). A session older than the TTL, of another executor or of another REQ is not used.
+// agent chat uses); OpenCode: run --session <id> --fork. A session older than the TTL, of another executor or of another REQ is not used.
 const SESSION_TTL_MS = 24 * 3600 * 1000;
 
 /** The session id an agent run printed: Claude's result/system events, Codex's thread.started. */
@@ -19,6 +19,7 @@ function extractSessionId(executorId, stdout) {
     if (executorId === 'gpt_codex' && event.type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
       return event.thread_id;
     }
+    if (executorId === 'opencode' && typeof event.sessionID === 'string' && event.sessionID) return event.sessionID;
   }
   return found;
 }
@@ -66,6 +67,11 @@ function resumeArgs(executorId, args, sessionId) {
       }
     }
     return ['exec', 'resume', sessionId, ...(out.includes('--json') ? [] : ['--json']), ...out];
+  }
+  if (executorId === 'opencode') {
+    // OpenCode: --session <id> --fork (the KIT session stays as it was)
+    if (list.includes('--session') || list.includes('-s')) return list;
+    return [...list, '--session', sessionId, '--fork'];
   }
   return list;
 }

@@ -195,6 +195,11 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
     args = list(inv["args"]) + (["--model", agent_model] if agent_model else [])
     if executor == "claude_code":
         args += ["--output-format", "json"]
+    elif executor == "opencode":
+        # as the extension: JSON events, the prompt on stdin
+        at = args.index("run") + 1 if "run" in args else len(args)
+        if "--format" not in args:
+            args[at:at] = ["--format", "json"]
     else:
         # as the extension: JSONL events, writable workspace sandbox; benchmark workspaces are not git repos
         at = args.index("exec") + 1 if "exec" in args else len(args)
@@ -202,8 +207,8 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
         if "--sandbox" not in args:
             extra += ["--sandbox", "workspace-write"]
         args[at:at] = [*extra, "--skip-git-repo-check"]
-    env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV}
-    cmd = ["claude" if executor == "claude_code" else "codex", *args]
+    env = {**{k: v for k, v in os.environ.items() if k not in _SECRET_ENV}, "PWD": str(root)}  # as the extension
+    cmd = [{"claude_code": "claude", "opencode": "opencode"}.get(executor, "codex"), *args]
     stdin = None
     if inv.get("prompt_transport") == "stdin":
         stdin = pkg["prompt_content"]
@@ -218,7 +223,21 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
         exit_code, stdout, stderr = 124, str(exc.stdout or ""), "timeout"
     agent_seconds = round(time.time() - t_agent, 1)
     usage = {}
-    if executor != "claude_code":
+    if executor == "opencode":
+        for line in stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            part = event.get("part") or {} if isinstance(event, dict) else {}
+            if isinstance(event, dict) and event.get("type") == "step_finish" and part.get("tokens"):
+                t = part["tokens"]
+                usage["input_tokens"] = usage.get("input_tokens", 0) + int(t.get("input") or 0)
+                usage["output_tokens"] = usage.get("output_tokens", 0) + int(t.get("output") or 0) + int(t.get("reasoning") or 0)
+                usage["cache_read_input_tokens"] = usage.get("cache_read_input_tokens", 0) + int((t.get("cache") or {}).get("read") or 0)
+                usage["num_turns"] = usage.get("num_turns", 0) + 1
+        usage["total_tokens"] = usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+    elif executor != "claude_code":
         for line in stdout.splitlines():
             try:
                 event = json.loads(line)
@@ -249,7 +268,11 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
             "infra_profile": pkg.get("infra_profile"), "runtime_service_profile": pkg.get("runtime_service_profile"),
             "cloud_provisioning_profile": pkg.get("cloud_provisioning_profile"),
             "available_capabilities": pkg.get("available_capabilities"), "capability_metadata": pkg.get("capability_metadata"),
-            "exit_code": exit_code, "stdout": stdout[-4000:], "stderr": stderr[-4000:], "files": files}
+            "exit_code": exit_code, "stdout": stdout[-4000:], "stderr": stderr[-4000:], "files": files,
+            # as the extension: every path of the candidate (a repair returns only what it changed)
+            "present_paths": sorted(after), "kit_stage": pkg.get("kit_stage")}
+    if os.getenv("CLIKE_BENCH_KEEP_AGENT_LOG"):
+        (root / f".agent-{phase}.stdout.jsonl").write_text(stdout, encoding="utf-8")
     c = client.http.post(f"{ORCH}/v1/harper/local-agent/complete", json=done)
     cd = c.json() if c.headers.get("content-type", "").startswith("application/json") else {}
     co = cd.get("out", cd) if isinstance(cd, dict) else {}
@@ -555,7 +578,7 @@ def main() -> None:
     ap.add_argument("--projects", default="", help="comma-separated subset of benchmark/projects.yaml")
     ap.add_argument("--runner", choices=["cloud", "agent"], default="cloud",
                     help="cloud: model via the gateway API; agent: local CLI agent in the workspace (like Execution = agent)")
-    ap.add_argument("--executor", choices=["claude_code", "gpt_codex"], default="claude_code")
+    ap.add_argument("--executor", choices=["claude_code", "gpt_codex", "opencode"], default="claude_code")
     ap.add_argument("--auto-eval", type=int, default=0, help="KIT repair cycles after a failed eval (roadmap §3)")
     ap.add_argument("--acceptance-first", action="store_true",
                     help="KIT in two calls: acceptance tests + eval profile first (locked), then the code")

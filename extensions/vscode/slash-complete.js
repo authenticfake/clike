@@ -44,7 +44,7 @@ function createSlashCompleter(bmadRoles) {
     '/gate': { group: 'Eval & gate', harper: true, phase: 'gate', desc: 'Promotion gate: PASS promotes the REQ',
       sig: [{ t: '<REQ-ID>', key: 'req' }, { t: '[--auto-merge|--ask|--no-promote]', key: 'flag:--auto-merge' }, { t: '[--fix ["hint"]]', key: 'flag:--fix' }] },
     '/autopilot': { group: 'Eval & gate', harper: true, desc: 'Every REQ unattended: /kit → /eval --fix → /gate',
-      sig: [{ t: '[N | stop | status]', key: 'sub' }, { t: '[--executor cloud|codex|claude]', key: 'flag:--executor' }, { t: '[--methodology bmad]', key: 'flag:--methodology' }] },
+      sig: [{ t: '[N | stop | status]', key: 'sub' }, { t: '[--executor cloud|codex|claude|opencode]', key: 'flag:--executor' }, { t: '[--methodology bmad]', key: 'flag:--methodology' }] },
     '/tools': { group: 'Eval & gate', harper: true, desc: 'Native tools of the eval sandbox',
       sig: [{ t: '[search <text> | add <tool[@version]>… | update [tool…] | remove <tool>…]', key: 'sub' }] },
     '/finalize': { group: 'Harper phases', harper: true, phase: 'finalize', desc: 'The promoted solution running and configured',

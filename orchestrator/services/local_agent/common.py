@@ -26,14 +26,23 @@ def _text(key: str) -> list:
     return list(phase_text("_shared")[key])
 
 
+# The local agents the extension runs (the same set as its HARPER_EXECUTORS) and how to start them.
+LOCAL_EXECUTORS = ("claude_code", "gpt_codex", "opencode")
+_INVOCATION_ARGS = {
+    "claude_code": ["-p", "--permission-mode", "acceptEdits"],
+    "gpt_codex": ["exec"],
+    "opencode": ["run"],
+}
+
+
 def _local_agent_invocation(local_executor: Optional[str], payload: Dict[str, Any]) -> Dict[str, Any]:
     """How the extension runs the agent CLI (clike.local_agent_invocation.v1)."""
     return {
         "schema_version": "clike.local_agent_invocation.v1",
         "executor": local_executor,
         "command_ref": local_executor,
-        "args": ["exec"] if local_executor == "gpt_codex" else ["-p", "--permission-mode", "acceptEdits"],
-        "prompt_transport": "stdin" if local_executor == "gpt_codex" else "argv_last",
+        "args": _INVOCATION_ARGS.get(local_executor or "", ["-p", "--permission-mode", "acceptEdits"]),
+        "prompt_transport": "stdin" if local_executor in {"gpt_codex", "opencode"} else "argv_last",
         "timeout_seconds": int(payload.get("localAgentTimeoutSeconds") or 1800),
         "cwd": ".",
     }
@@ -1062,6 +1071,8 @@ def _resolve_local_executor(payload: Dict[str, Any]) -> Optional[str]:
         raw = "gpt_codex"
     elif raw in {"claude", "claude-code"}:
         raw = "claude_code"
+    elif raw in {"open-code", "open_code"}:
+        raw = "opencode"
 
     capabilities = payload.get("localAgentCapabilities") or {}
     if not isinstance(capabilities, dict):
@@ -1071,7 +1082,7 @@ def _resolve_local_executor(payload: Dict[str, Any]) -> Optional[str]:
         item = capabilities.get(name) or {}
         return bool(item.get("available"))
 
-    if raw in {"claude_code", "gpt_codex"}:
+    if raw in LOCAL_EXECUTORS:
         if available(raw):
             return raw
         # Older clients do not send capabilities: trust the explicit request.
@@ -1084,10 +1095,13 @@ def _resolve_local_executor(payload: Dict[str, Any]) -> Optional[str]:
     elif preferred in {"claude", "claude-code"}:
         preferred = "claude_code"
 
-    if preferred in {"claude_code", "gpt_codex"} and available(preferred):
+    if preferred in {"open-code", "open_code"}:
+        preferred = "opencode"
+
+    if preferred in LOCAL_EXECUTORS and available(preferred):
         return preferred
 
-    for candidate in ("claude_code", "gpt_codex"):
+    for candidate in LOCAL_EXECUTORS:
         if available(candidate):
             return candidate
 

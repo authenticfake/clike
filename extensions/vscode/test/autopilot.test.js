@@ -102,7 +102,7 @@ test('executor and methodology of a run map to the chat state and to the step me
   assert.deepEqual(executorState('cloud'), { executionPreference: 'cloud_only' });
   assert.deepEqual(executorState('Codex'), { executionPreference: 'local_agent_only', localAgentExecutor: 'gpt_codex' });
   assert.deepEqual(executorState('claude'), { executionPreference: 'local_agent_only', localAgentExecutor: 'claude_code' });
-  assert.throws(() => executorState('gemini'), /cloud, codex or claude/);
+  assert.throws(() => executorState('gemini'), /cloud, codex, claude or opencode/);
   assert.deepEqual(methodologyFields('bmad', 'kit'), { methodology: 'bmad', agent: 'developer' });
   assert.deepEqual(methodologyFields('bmad', 'eval'), { methodology: 'bmad', agent: 'qa' });
   assert.deepEqual(methodologyFields('bmad', 'gate'), {});
