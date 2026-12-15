@@ -84,6 +84,21 @@ function normalizer(ws) {
     .replace(/%5C/gi, '%2F').replace(/\\/g, '/');
 }
 
+// How an agent's CLI is looked for differs by platform (sh -c 'command -v' on Unix; where, then --version, on
+// Windows): a run of such probes reads as one line naming the agents looked for, in order.
+const PROBE = /^process (?:execFileSync (?:where|sh -c command -v -- "\$1" sh)|spawnSync) (\S+?)(?:\.exe|\.cmd)?(?: --version)?$/;
+function collapseProbes(steps) {
+  const out = [];
+  for (const line of steps) {
+    const m = PROBE.exec(line);
+    const last = out[out.length - 1];
+    if (!m) { out.push(line); continue; }
+    if (last && last.probe) { if (!last.probe.includes(m[1])) last.probe.push(m[1]); continue; }
+    out.push({ probe: [m[1]] });
+  }
+  return out.map((x) => (typeof x === 'string' ? x : `process probe ${x.probe.join(',')}`));
+}
+
 // the part of a posted message worth comparing: its type and its human text
 function postedSummary(m, norm) {
   if (!m || typeof m !== 'object') return `post ${typeof m}`;
@@ -126,7 +141,7 @@ async function traceAll() {
     await new Promise((r) => sealed.realSetTimeout(r, 300));
     current = [];
     await commands.get('clike.openChat')(fakeContext());
-    traces['(open chat)'] = current;
+    traces['(open chat)'] = collapseProbes(current);
     const panel = panels.find((p) => p.viewType === 'clikeChat');
     assert.ok(panel, 'the chat panel is created');
     const seen = new Map();
@@ -144,7 +159,7 @@ async function traceAll() {
       clearTimeout(timer);
       await new Promise((r) => sealed.realSetTimeout(r, 20)); // late posts of the same step
       steps.push(`= ${outcome}`);
-      traces[key] = steps;
+      traces[key] = collapseProbes(steps);
     }
     current = null;
     for (let i = 0; i < 100 && !cockpitPosts; i++) await new Promise((r) => sealed.realSetTimeout(r, 20));
@@ -168,6 +183,7 @@ test('the chat handles every message type exactly as recorded', { timeout: 18000
   const golden = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
   // every differing trace at once, not only the first
   const differ = Object.keys(golden).filter((key) => JSON.stringify(traces[key]) !== JSON.stringify(golden[key]));
-  for (const key of differ) assert.deepEqual(traces[key], golden[key], `trace of "${key}" (differ: ${differ.join(', ')})`);
+  const pick = (all) => Object.fromEntries(differ.map((key) => [key, all[key]]));
+  assert.deepEqual(pick(traces), pick(golden), `traces that differ: ${differ.join(', ')}`);
   assert.deepEqual(Object.keys(traces), Object.keys(golden), 'the same messages were traced');
 });
