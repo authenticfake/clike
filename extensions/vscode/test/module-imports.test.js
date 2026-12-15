@@ -79,3 +79,27 @@ test('every name taken from a local module is exported by it', () => {
   assert.ok(checked > 200, `the check saw the imports (${checked})`);
   assert.deepEqual(problems, []);
 });
+
+test('no local module requires itself through others (a cycle hands one of them half-built exports)', () => {
+  const files = sources().filter((f) => path.dirname(f) === ROOT);
+  const graph = new Map(files.map((f) => {
+    const deps = [...fs.readFileSync(f, 'utf8').matchAll(/require\(\s*'\.\/([^']+)'\s*\)/g)]
+      .map((m) => path.join(ROOT, m[1].endsWith('.js') ? m[1] : `${m[1]}.js`)).filter((d) => files.includes(d));
+    return [f, [...new Set(deps)]];
+  }));
+  const cycles = [];
+  const state = new Map();
+  const stack = [];
+  const visit = (f) => {
+    state.set(f, 'open');
+    stack.push(f);
+    for (const d of graph.get(f)) {
+      if (state.get(d) === 'open') cycles.push(stack.slice(stack.indexOf(d)).concat(d).map((x) => path.basename(x)).join(' -> '));
+      else if (!state.has(d)) visit(d);
+    }
+    stack.pop();
+    state.set(f, 'done');
+  };
+  for (const f of files) if (!state.has(f)) visit(f);
+  assert.deepEqual(cycles, []);
+});
