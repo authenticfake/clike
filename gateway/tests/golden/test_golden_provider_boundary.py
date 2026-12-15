@@ -40,7 +40,6 @@ _ENV = {
     "ANTHROPIC_API_KEY": "sk-ant-golden-not-a-real-key",
     "MODELS_CONFIG": str(REPO_ROOT / "configs/models.yaml"),
     "HARPER_TELEMETRY_DIR": _TMP,
-    "HARPER_STUB_DIR": _TMP,
     "GATEWAY_DUMP_DIR": _TMP,
     "SPEC_TEMPLATE_PATH": str(GATEWAY_ROOT / "templates/SPEC_TEMPLATE.md"),
     "RAG_BASE_URL": "http://127.0.0.1:9/v1/rag",  # unroutable: any stray RAG call fails fast

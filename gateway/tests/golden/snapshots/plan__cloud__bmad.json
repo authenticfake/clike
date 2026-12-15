@@ -7,7 +7,6 @@
         "response_format": {
           "type": "text"
         },
-        "stop": "`PLAN_END`",
         "temperature": 0.2
       },
       "messages": [
