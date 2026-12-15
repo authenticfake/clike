@@ -163,6 +163,13 @@ fast as before.
 
 ### Fixed
 
+- **One Harper run at a time, also when two start at once.** An MCP call and the autopilot checked that no
+  phase was running, then awaited before taking the run, so two of them could both start; they now claim it in
+  the same step as the check, and the autopilot frees it however its start ends. The chat's run flag, set and
+  cleared in some twenty places, is also released when the outermost handler call ends, so a missed release can
+  no longer leave CLike refusing MCP and the autopilot. The MCP run and the autopilot no longer replace the
+  chat's `postMessage` to keep their transcript (two of them could restore each other's function): they listen.
+
 - **The local model server no longer runs out of memory.** The MLX server kept the caches of ten past prompts
   (6 GB during a chat) until the GPU ran out of memory and generation stopped; `scripts/local-model.sh serve` now
   keeps two, 4 GB at most (`PROMPT_CACHE`, `PROMPT_CACHE_GB`), and a chat answer takes seconds again.

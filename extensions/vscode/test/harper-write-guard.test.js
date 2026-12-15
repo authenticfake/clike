@@ -186,7 +186,7 @@ test('Harper failure formatter unwraps FastAPI detail objects', () => {
 test('extension declares Harper blocking state at module scope', () => {
   const source = fs.readFileSync(EXTENSION_JS, 'utf8');
 
-  assert.match(source, /let\s+clikeHarperBlockingRun\s*=\s*false\s*;/);
+  assert.match(source, /^const harperRun = createRunLock\(\);$/m);
 });
 
 test('canonical IDEA validator: the Technology Constraints YAML must be rooted at tech_constraints', () => {

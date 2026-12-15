@@ -209,7 +209,9 @@ This makes MCP useful as an informational surface for external agents or tools w
   name, never a path (`..`, `/`, CLike's `state/` are refused); `eval_read_summary` /
   `gate_read_decision` with `project_root` + `req_id` read that project's latest report.
 - Extension server: loopback only, no browser origins, phases through the chat's governance
-  (locked tests, gate, write rules, no overrides from MCP), one phase at a time.
+  (locked tests, gate, write rules, no overrides from MCP), one phase at a time: of two calls made at the same
+  moment (two clients, or a client and the autopilot) one starts and the other is told that CLike is running
+  another Harper phase.
 - CLike's own Harper agent runs load no MCP server (Claude: `--strict-mcp-config`): the eval checks
   they need go through the file bridge, without token or network.
 
