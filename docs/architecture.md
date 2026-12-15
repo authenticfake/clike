@@ -168,6 +168,12 @@ The current architecture supports two execution paths for compatible Harper work
 - canonical path for Harper workflow execution
 - canonical authority for eval/gate outcomes (the eval always runs in the CLike sandbox)
 
+### One run at a time
+- `run-control.js`: an MCP run and the autopilot claim the run in the same step as the check (never across an
+  await); the chat handler's run flag is released at the latest when its outermost call ends (the nested calls
+  of a `--fix` loop are the same run); listeners of the chat's messages (an MCP run's transcript, the
+  autopilot's step reasons) register in `chatTaps` instead of replacing the panel's `postMessage`
+
 ### Local agent path
 - the orchestrator's package carries `AGENT_EXECUTION_CONTEXT.json` and the prompt; the extension writes them
   in the KIT tree
