@@ -85,9 +85,10 @@ function normalizer(ws) {
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<UUID>');
 }
 
-// How an agent's CLI is looked for is the platform's business (sh -c 'command -v' on Unix; where, --version or
-// a PATH scan on Windows): those probes are left out of the trace; what the chat says about the agents stays.
-const PROBE = /^process (?:execFileSync (?:where|sh -c command -v -- "\$1" sh)|spawnSync) (?:claude|codex|opencode)(?:\.exe|\.cmd)?(?: --version)?$/;
+// How an agent's CLI is looked for is the platform's business (sh -c 'command -v' on Unix; where and --version,
+// cached, on Windows), and OpenCode's model list is asked by the cockpit's debounced timer, which lands in
+// whichever step is running: those probes are left out of the trace; what the chat says about the agents stays.
+const PROBE = /^process (?:(?:execFileSync (?:where|sh -c command -v -- "\$1" sh)|spawnSync) (?:claude|codex|opencode)(?:\.exe|\.cmd)?(?: --version)?|execFile opencode(?:\.exe|\.cmd)? models)$/;
 const collapseProbes = (steps) => steps.filter((line) => !PROBE.test(line));
 
 // the part of a posted message worth comparing: its type and its human text
@@ -123,6 +124,11 @@ async function traceAll() {
   const savedCwd = process.cwd();
   const savedRuns = process.env.RUNS_DIR;
   process.env.RUNS_DIR = path.join(ws, '.runs');
+  // no agent CLI on any platform: an empty PATH (Windows finds one by scanning PATH, without a process)
+  const savedPath = process.env.PATH;
+  const emptyBin = path.join(path.dirname(ws), 'bin');
+  fs.mkdirSync(emptyBin);
+  process.env.PATH = emptyBin;
   const traces = {};
   const quiet = ['log', 'info', 'warn', 'error', 'debug'].map((k) => [k, console[k]]);
   if (!process.env.CLIKE_DISPATCH_VERBOSE) for (const [k] of quiet) console[k] = () => {};
@@ -158,6 +164,7 @@ async function traceAll() {
     for (const [k, f] of quiet) console[k] = f;
     sealed.restore();
     process.env.RUNS_DIR = savedRuns;
+    process.env.PATH = savedPath;
     process.chdir(savedCwd);
   }
   return { traces, cockpitPosts, broken: brokenNames(errors).map((e) => `${e.name}: ${e.message}`) };

@@ -321,7 +321,6 @@
  ],
  "harperRun agent-default #13": [
   "post busy{on=true}",
-  "process execFile opencode models",
   "post echo{message} ✔ AGENT-DEFAULT OpenCode\n⚠ OpenCode is not installed (opencode is not on the PATH): install it with `npm i -g opencode-ai`, or set clike.opencode.command to its path.",
   "post initState{state}",
   "post busy{on=false}",
@@ -329,7 +328,6 @@
  ],
  "harperRun agent-model #14": [
   "post busy{on=true}",
-  "process execFile opencode models",
   "post echo{message} ✔ AGENT-MODEL OpenCode → clike/local-coder (chat and Harper phases)",
   "post busy{on=false}",
   "= done"
