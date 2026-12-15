@@ -128,9 +128,11 @@ def _build_chat_payload(
     elif "max_tokens" in gen:  # backward compat, in case it does arrive
         out["max_completion_tokens"] = gen["max_tokens"]
     if gen.get("token_param") == COMPATIBLE_TOKEN_PARAM:
-        # Open-weight servers default to a high temperature: code generation needs the caller's.
+        # Open-weight servers default to a high temperature: code generation needs the caller's,
+        # unless the catalog sets the model's own sampling (it wins: it is the model's, not the phase's).
         if gen.get("temperature") is not None:
             out["temperature"] = gen["temperature"]
+        out.update(gen.get("sampling") or {})
         # OpenAI-compatible servers (vLLM, SGLang, hosted open-weight APIs) all read max_tokens;
         # max_completion_tokens is OpenAI's own name and is not accepted everywhere.
         budget = out.pop("max_completion_tokens", None)
@@ -531,6 +533,7 @@ async def chat(
     top_p: Optional[float] = None,
     stop: Optional[List[str]] = None,
     compatible: bool = False,
+    sampling: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """One chat call. ``compatible`` marks an OpenAI-compatible server from the catalog: it always
     speaks /chat/completions with ``max_tokens``, whatever the model is called."""
@@ -550,6 +553,7 @@ async def chat(
     if compatible:
         gen["api"] = "chat"
         gen["token_param"] = COMPATIBLE_TOKEN_PARAM
+        gen["sampling"] = dict(sampling or {})
     elif low_model.startswith("gpt-5") or "codex" in low_model or _is_reasoning_model_name(low_model):
         gen["api"] = "responses"
     else:

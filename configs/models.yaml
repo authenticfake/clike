@@ -48,6 +48,9 @@ models:
     base_url: http://host.containers.internal:8100/v1
     remote_name: local-template-model
     local: true
+    # The sampling the model's makers recommend (optional; numbers only). It replaces the phase's own
+    # temperature: many open-weight models repeat themselves at low temperatures until the output runs out.
+    sampling: { temperature: 0.7, top_p: 0.8, top_k: 20, repetition_penalty: 1.05 }
     modality: chat
     capability: medium
     latency: medium
