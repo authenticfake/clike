@@ -707,8 +707,10 @@ test('a cancelled agent run never falls back to the cloud', () => {
 test('Cancel reaches every Harper request and nothing is written after it (source contract)', () => {
   const fs = require('fs');
   const path = require('path');
-  // CRLF on a Windows checkout
-  const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8').replace(/\r\n/g, '\n');
+  // CRLF on a Windows checkout; extension.js and the ext-*.js modules split out of it
+  const root = path.join(__dirname, '..');
+  const ext = ['extension.js', ...fs.readdirSync(root).filter((f) => /^ext-.*\.js$/.test(f)).sort()]
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n').replace(/\r\n/g, '\n');
   const util = fs.readFileSync(path.join(__dirname, '..', 'utility.js'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(util, /async function httpPostJsonLong\(url, \{ headers, body, signal \}, timeoutMs\)/);
   assert.match(util, /serviceRequest\('POST', url, \{ body, headers, signal,/);

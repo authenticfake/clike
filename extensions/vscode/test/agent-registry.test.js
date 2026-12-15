@@ -27,7 +27,9 @@ test('every agent declares what the rest of CLike reads', () => {
 
 test('its settings exist in package.json and the settings snapshot reads them by those keys', () => {
   const props = JSON.parse(read(path.join(ROOT, 'package.json'))).contributes.configuration.properties;
-  const ext = read(path.join(ROOT, 'extension.js'));
+  // cfg() lives in ext-settings.js (split out of extension.js)
+  const ext = ['extension.js', ...fs.readdirSync(ROOT).filter((f) => /^ext-.*\.js$/.test(f)).sort()]
+    .map((f) => read(path.join(ROOT, f))).join('\n');
   for (const a of reg.AGENTS) {
     for (const [field, key] of Object.entries(a.settings)) {
       assert.ok(props[`clike.${key}`], `package.json lacks clike.${key} (${a.id}.${field})`);

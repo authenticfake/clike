@@ -4,7 +4,6 @@ const { applyPatch } = require('diff');
 const { execFile } = require('child_process');
 const http = require('http');
 const { URL } = require('url');
-const fs = require('fs/promises');
 const fsSync = require('fs');
 const path = require('path');
 
@@ -25,7 +24,7 @@ const { projectUseCaseCoverage, useCaseCoverageMessage, projectScenarioCoverage,
 const planReadiness = require('./plan-readiness');
 const { saveRejectedTestFix, rejectedTestFixMessage, applyLatestTestFix, revertAppliedTestFix } = require('./rejected-test-fix');
 const { createFreshnessCheck } = require('./extension-freshness');
-const { openMemoryPanel, staleKitPaths } = require('./memory-panel');
+const { openMemoryPanel } = require('./memory-panel');
 const { ensureGuideIndexed } = require('./memory-guide');
 // the code this window loaded; a reinstall changes the files, not the running code
 const extensionFreshness = createFreshnessCheck(__filename);
@@ -33,6 +32,16 @@ const { collectExistingSourceEvidence } = require('./existing-source-evidence');
 const { writeFinalizeOutcome } = require('./finalize-outcome');
 const releasePublish = require('./release-publish');
 const finalizeLocalCheck = require('./finalize-local-check');
+const { log, out } = require('./ext-output');
+const { cfg, cfgChat, getDefaultExecutionPreference, getDefaultLocalAgentExecutor, persistLocalAgentDefault, normalizeAgentDefaultInput, effectiveHistoryScope, reportIgnoredWorkspaceSettings, reportInvalidAgentModels, assertAgentModelValid, getWorkspaceRoot, getExtensionMcpToken, computeProfileHint, explicitProviderForModel } = require('./ext-settings');
+const { fetchJson, postJson, getJson, postGateway, postOrchestrator, callHarper, withTimeout, readRequestJson, sendMcpJson } = require('./ext-http');
+const { sessionsDirUri, appendSessionJSONL, clearSession, deleteSessionEntry, loadSession, loadSessionFiltered, loadSessionFilteredHarper, loadSessionFilteredV2, pruneSessionByModel, cmdOpenChatSessionFile, nowIso } = require('./ext-session-log');
+const { isTextAttachment, guessAttachmentMime, partitionAttachments, mcpWorkspaceAttachments, isTextFile, ATTACH_MAX_INLINE_BYTES } = require('./ext-attachments');
+const { ensureDir, writeFileUtf8, writeJson, pathExists, isDirEmpty, saveGeneratedFiles, resolveToWorkspaceUri, collectGeneratedFilePaths, collectDocumentPhaseCandidateFileArtifacts, collectExtendCandidateFileArtifacts, countProjectSourceFiles, showInitSummaryIfPresent } = require('./ext-files');
+const { getActiveEditorOrThrow, documentInfoFromEditor, currentDocContext, mapDocContextToPayload, mapOpToIntent, extractCodeBlockOrPlain, insertAboveSelection, replaceWholeSafe, isLikelyShortDocstring, isSaneReplacement, readSelectionOrClipboard, commitAppliedFile, writeBackupIfNeeded, ensureCleanGitIfRequired, isUnifiedDiffStr, diffHeaderContainsPath } = require('./ext-editor');
+const { cmdRagReindex, ragDocsStatus, ragReindexDocsIfEmpty, pruneKitMemory, collectKitRagItems, collectHarperDocsRagItems, collectFinalizeRagItems } = require('./ext-rag');
+const { extensionMcpToolsList } = require('./ext-mcp-tools');
+const { isDocumentLocalAgentPhase, isLocalAgentEligiblePhase, isNoReqLocalAgentPhase, kitEvalChecks, summarizeEvalReport, recordFailedAgentRun, agentRunTelemetry } = require('./ext-phases');
 
 /** The GitHub CLI: on PATH, else where Homebrew puts it (VS Code started from the Dock has a short PATH). */
 function ghExecutable() {
@@ -113,7 +122,6 @@ async function offerRelease(ws, settings, status, msg, say, { manual = false } =
   }
 }
 
-
 /** The finalize commit message naming the release and its REQs; '' falls back to the default. */
 function finalizeCommitMessage(root, runId, status = '') {
   try {
@@ -148,11 +156,10 @@ const evalToolsLib = require('./eval-tools');
 const { approveForProject, ensureEvalTools, questionText } = evalToolsLib;
 const { agentArgsForEvalCheck, agentTimeoutMinutes, startEvalCheckBridge } = require('./eval-check-bridge');
 const finalizeVerify = require('./finalize-verify');
-const { request: serviceRequest, orchestratorUrl, serviceBaseUrls } = require('./orchestrator-client');
-const { safeRelativePath, safeWorkspaceUri, resolveInsideWorkspace } = require('./safe-workspace');
+const { request: serviceRequest, serviceBaseUrls } = require('./orchestrator-client');
+const { safeWorkspaceUri } = require('./safe-workspace');
 const {  handleGate, handleEval } = require('./commands/harper');
 const {  persistTelemetryVSCode } = require('./telemetry');
-
 
 const {
   normalizeExecutionPreference,
@@ -208,12 +215,6 @@ const {
 } = require('./utility');
 
 const {
-  
-  logCurrentTimeStandard,
-  httpPostJsonLong,
-  
-} = require('./utility');
-const {
   getHarperSlashCommandName,
   shouldBlockHarperSlashFromGenericChatMessage,
 } = require('./slash-parser');
@@ -263,54 +264,12 @@ const {
   describeFailedLocalAgentRun,
   describeInterruptedLocalAgentRun,
   shouldFallbackToCloud,
-  documentPhaseCompanionTargets,
-  isFreshLocalAgentArtifact,
-  isClikeOwnHarperFile,
 } = require('./local-agent-write-policy');
 const { ensureProjectMounted, stackFolder } = require('./project-mount');
 
-// Harper phases that can run through the orchestrator-owned local-agent package
-// path. Early document phases (idea/spec/plan) and the existing
-// kit/finalize/extend actuator phases share the exact same dispatch.
-const LOCAL_AGENT_ELIGIBLE_PHASES = new Set([
-  'idea',
-  'spec',
-  'plan',
-  'kit',
-  'finalize',
-  'extend',
-]);
-
-// Local-agent phases that are not REQ-scoped. They operate on the solution as a
-// whole and use 'SOLUTION' as the agent req id.
-const NO_REQ_LOCAL_AGENT_PHASES = new Set([
-  'idea',
-  'spec',
-  'plan',
-  'finalize',
-  'extend',
-]);
-
-// Local-agent phases whose only outputs are canonical Harper documents under
-// docs/harper. They share the extend-style collection/validation flow.
-const DOCUMENT_LOCAL_AGENT_PHASES = new Set(['idea', 'spec', 'plan']);
-
-function isLocalAgentEligiblePhase(phase) {
-  return LOCAL_AGENT_ELIGIBLE_PHASES.has(String(phase || '').trim().toLowerCase());
-}
-
-function isNoReqLocalAgentPhase(phase) {
-  return NO_REQ_LOCAL_AGENT_PHASES.has(String(phase || '').trim().toLowerCase());
-}
-
-function isDocumentLocalAgentPhase(phase) {
-  return DOCUMENT_LOCAL_AGENT_PHASES.has(String(phase || '').trim().toLowerCase());
-}
-
-
 const{ toFsPath,  clikeGitSync } = require('./git'); // NEW: clikeGitSync
 const { CHAT_THEMES, getChatTheme, getWebviewHtml } = require('./chat-ui');
-const { buildCockpitState, kitBlockers, reportCounts } = require('./cockpit-state');
+const { buildCockpitState, kitBlockers } = require('./cockpit-state');
 const { createRunTracker } = require('./run-tracker');
 const chatHistory = require('./chat-history');
 const {
@@ -318,11 +277,8 @@ const {
   buildEffectiveEvalMethodologyContext,
 } = require('./bmad-advisory');
 const {
-  validateCanonicalHarperArtifact,
-  rejectedHarperArtifactPath,
   formatHarperError,
 } = require('./harper-canonical-validation');
-const { harperRagTargets, isRagIndexable } = require('./harper-rag-targets');
 
 let clikeChatPanel = null;
 // the chat's message handler, so MCP tools can run phases through the same governed flow and await them
@@ -491,629 +447,10 @@ function cancelHarperWork() {
 }
 // the agent CLI answering the current chat message (Cancel terminates it)
 let activeChatAgentChild = null;
-// Chat state: per mode -> array of bubbles. Each bubble: { role: 'user'|'assistant', text, model, ts }
-
-function getWorkspaceRoot() {
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-
-    if (!workspaceFolders || workspaceFolders.length === 0) {
-        // Handle the case where no folder is open
-        return null; 
-    }
-    
-    // Return the URI of the first open folder (the workspace root)
-    return workspaceFolders[0].uri; 
-}
-
-
-const out = vscode.window.createOutputChannel('Clike');
-/**
- * Custom logging function that writes to both channels.
- * @param {...any} args Messages or objects to log.
- */
-function log(...args) {
-    // 1. Log to the standard console for debugging.
-    console.log(...args); 
-    
-    // 2. Log to the VS Code output channel.
-    out.appendLine(args.map(arg => {
-        // Convert each argument to a string for output.
-        if (typeof arg === 'object' && arg !== null) {
-            return JSON.stringify(arg, null, 2);
-        }
-        return String(arg);
-    }).join(' ')); 
-}
-
-async function pathExists(p) {
-  try { await fs.access(p); return true; } catch { return false; }
-}
-async function ensureDir(p) {
-  await fs.mkdir(p, { recursive: true });
-  return p;
-}
-async function isDirEmpty(p) {
-  try { const items = await fs.readdir(p); return items.length === 0; } catch { return true; }
-}
-async function writeFileUtf8(filePath, content) {
-  await ensureDir(path.dirname(filePath));
-  await fs.writeFile(filePath, content, 'utf8');
-}
-async function writeJson(filePath, obj) {
-  await ensureDir(path.dirname(filePath));
-  await fs.writeFile(filePath, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
-}
-function nowIso() { return new Date().toISOString(); }
-
-// --- profile hint for routing (used when model === 'auto') ---
-function computeProfileHint(mode, model) {
-  try {
-    const m = String(mode || 'free').toLowerCase();
-
-    const fixed = String(model || 'auto').toLowerCase() !== 'auto' ;
-    if (fixed) return null; // explicit model → no hint
-    if (m === 'harper') return 'plan.fast';
-    if (m === 'coding') return 'code.strict';
-    return null;
-  } catch { return null; }
-}
-
-
-// Max size for inlining an attachment's bytes into the request so the
-// orchestrator can materialize it under runs/<phase>/attachments/. Beyond this
-// the file is referenced by path only (kept out of the inline payload).
-const ATTACH_MAX_INLINE_BYTES = 10 * 1024 * 1024;
-
-const ATTACH_TEXT_EXT = new Set([
-  '.md', '.markdown', '.txt', '.text', '.log', '.json', '.yml', '.yaml', '.csv', '.tsv',
-  '.xml', '.html', '.htm', '.py', '.js', '.ts', '.tsx', '.jsx', '.java', '.go', '.rs',
-  '.c', '.cpp', '.h', '.hpp', '.cs', '.rb', '.php', '.sh', '.sql', '.ini', '.toml', '.cfg', '.env', '.properties',
-]);
-
-function attachmentExt(name) {
-  const m = String(name || '').toLowerCase().match(/\.[^.]+$/);
-  return m ? m[0] : '';
-}
-
-function isTextAttachment(name) {
-  return ATTACH_TEXT_EXT.has(attachmentExt(name));
-}
-
-// Best-effort MIME so the manifest/prompt can tell the agent how to treat the
-// attachment (PDF text vs image vision vs plain text).
-function guessAttachmentMime(name) {
-  const ext = attachmentExt(name);
-  const map = {
-    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-    '.webp': 'image/webp', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.tif': 'image/tiff', '.tiff': 'image/tiff',
-    '.pdf': 'application/pdf',
-    '.doc': 'application/msword',
-    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    '.xls': 'application/vnd.ms-excel',
-    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    '.ppt': 'application/vnd.ms-powerpoint',
-    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  };
-  if (map[ext]) return map[ext];
-  return isTextAttachment(name) ? 'text/plain' : 'application/octet-stream';
-}
-
-function getDefaultExecutionPreference() {
-  try {
-    const cfg = vscode.workspace.getConfiguration('clike');
-    return normalizeExecutionPreference(cfg.get('execution.defaultPreference', 'local_agent_only'));
-  } catch {
-    return 'local_agent_only';
-  }
-}
-
-function getDefaultLocalAgentExecutor() {
-  try {
-    const cfg = vscode.workspace.getConfiguration('clike');
-    return normalizeLocalAgentExecutor(
-      cfg.get('localAgent.preferredExecutor', 'gpt_codex')
-    );
-  } catch {
-    return 'auto';
-  }
-}
-
-function normalizeAgentDefaultInput(value) {
-  const raw = String(value || '').trim().toLowerCase();
-  if (raw === 'auto') return 'auto';
-  const agent = findAgent(raw);
-  return agent ? agent.id : '';
-}
-
-
-async function persistLocalAgentDefault(executorId) {
-  const normalized = normalizeLocalAgentExecutor(executorId);
-  const cfg = vscode.workspace.getConfiguration('clike');
-  await cfg.update('localAgent.preferredExecutor', normalized, vscode.ConfigurationTarget.Workspace);
-  return normalized;
-}
-
-function _looksTextual(p) {
-  const exts = [
-    '.md','.txt','.json','.yml','.yaml','.ini',
-    '.js','.jsx','.ts','.tsx','.mjs','.cjs',
-    '.py','.java','.go','.rb','.rs','.cs', 
-    '.cpp','.cc','.c','.h','.hpp','.kt','.swift','.php',
-    '.css','.scss','.less','.html'
-  ];
-  return exts.includes(path.extname(p).toLowerCase());
-}
-
-async function collectFinalizeRagItems(workspaceRootUri, maxFiles = 400, maxBytes = 512 * 1024) {
-  // 1) Normalize: accept both vscode.Uri and string
-  const rootPath =
-    typeof workspaceRootUri === 'string'
-      ? workspaceRootUri
-      : (workspaceRootUri && (workspaceRootUri.fsPath || workspaceRootUri.path)) || '';
-
-  if (!rootPath) {
-    throw new Error('collectFinalizeRagItems: invalid workspace root (expected vscode.Uri or string path)');
-  }
-
-  // 2) Walk the FS using path strings (not Uri)
-  async function walk(dir) {
-    const out = [];
-    let entries = [];
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return out; // missing dir = ok
-    }
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (['.git', 'node_modules', 'dist', 'build', 'out', '.venv', '.mypy_cache'].includes(e.name)) continue;
-        out.push(...(await walk(p)));
-      } else {
-        out.push(p);
-      }
-    }
-    return out;
-  }
-
-  const targets = [];
-  // If you also want to include docs/harper, add it back here
-  const srcDir = path.join(rootPath, 'src');
-
-  for (const d of [srcDir]) {
-    const files = await walk(d);
-    for (const absPath of files) {
-      if (!_looksTextual(absPath)) continue;
-      if (targets.length >= maxFiles) break;
-      let buf;
-      try {
-        buf = await fs.readFile(absPath);
-      } catch {
-        continue;
-      }
-      if (buf.length > maxBytes) continue;
-
-      // 3) Send a workspace-relative path (portable and clean)
-      const rel = path.relative(rootPath, absPath).replace(/\\/g, '/');
-
-      targets.push({
-        path: rel,                              // <= relative
-        bytes_b64: Buffer.from(buf).toString('base64'),
-      });
-    }
-  }
-  return targets;
-}
-// --- the Harper artifacts of a phase, for the project RAG (harper-rag-targets.js) -------------
-async function collectHarperDocsRagItems(workspaceRoot, phase, opts = {}) {
-  if (!workspaceRoot) return [];
-  const maxFiles = opts.maxFiles ?? 400;
-  const maxBytes = opts.maxBytes ?? 512 * 1024;
-  const rootFsPath = workspaceRoot.fsPath;
-  const { files, dirs } = harperRagTargets(phase);
-  const items = [];
-  const seen = new Set();
-
-  async function add(relPath) {
-    if (items.length >= maxFiles || seen.has(relPath) || !isRagIndexable(path.posix.basename(relPath))) return;
-    seen.add(relPath);
-    let data;
-    try {
-      data = await vscode.workspace.fs.readFile(vscode.Uri.file(path.join(rootFsPath, relPath)));
-    } catch {
-      return; // not written by this project (yet)
-    }
-    if (!data || !data.byteLength) return;
-    if (data.byteLength > maxBytes) {
-      log(`[harperRAG] skip ${relPath}: ${data.byteLength} bytes over ${maxBytes}`);
-      return;
-    }
-    items.push({ path: relPath, bytes_b64: Buffer.from(data).toString('base64') });
-  }
-
-  async function walk(relDir) {
-    let entries;
-    try {
-      entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(path.join(rootFsPath, relDir)));
-    } catch {
-      return; // folder absent
-    }
-    for (const [name, type] of entries) {
-      if (items.length >= maxFiles) return;
-      const rel = path.posix.join(relDir, name);
-      if (type === vscode.FileType.Directory) await walk(rel);
-      else if (type === vscode.FileType.File) await add(rel);
-    }
-  }
-
-  for (const f of files) await add(f);
-  for (const d of dirs) await walk(d);
-  if (items.length >= maxFiles) log(`[harperRAG] /${phase} RAG items truncated at ${maxFiles} files`);
-  log(`[harperRAG] collected ${items.length} RAG items after /${phase}`);
-  return items;
-}
-
-// Collect RAG items for a given REQ under runs/kit/REQ-XXX.
-// We index candidate source, tests, CI contracts, docs and reports.
-// We still never index canonical /src or /test here.
-async function collectKitRagItems(workspaceRoot, reqId, opts = {}) {
-  if (!workspaceRoot) {
-    return [];
-  }
-
-  const maxFiles = opts.maxFiles ?? 700;
-  const maxBytes = opts.maxBytes ?? 512 * 1024;
-  const rootFsPath = workspaceRoot.fsPath;
-  const reqNorm = String(reqId || '').trim().toUpperCase();
-
-  const candidateSubroots = ['src', 'test', 'ci', 'docs', 'reports', 'root'];
-  const items = [];
-
-  const CODE_EXTENSIONS = [
-    'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'html', 'htm', 'css', 'scss', 'sass',
-    'java', 'cs', 'go', 'rs', 'swift', 'kt', 'm', 'mm', 'c', 'cpp', 'cc', 'h', 'hpp',
-    'py', 'pyw', 'rb', 'pl', 'php', 'sh', 'bash', 'ps1', 'lua', 'dart',
-    'json', 'yml', 'yaml', 'toml', 'ini', 'xml',
-    'sql', 'pls', 'pck',
-    'md', 'markdown', 'rst', 'tex', 'txt',
-    'http', 'curl',
-    'mpr'
-  ];
-
-  async function walk(dirUri, relBase, relRootFromWorkspace) {
-    const entries = await vscode.workspace.fs.readDirectory(dirUri);
-
-    for (const [name, type] of entries) {
-      const childUri = vscode.Uri.joinPath(dirUri, name);
-      const relPath = relBase ? path.posix.join(relBase, name) : name;
-
-      if (type === vscode.FileType.Directory) {
-        // hidden folders are tool state (ci/.tmp copies of the workspace, caches), not the KIT:
-        // B2B's memory held 5,000 temporary copies, 72% of its chunks
-        if (name.startsWith('.')) continue;
-        if ([
-          '__pycache__',
-          '__MACOSX',
-          '.pytest_cache',
-          '.ruff_cache',
-          '.mypy_cache',
-          '.next',
-          '.turbo',
-          '.cache',
-          'node_modules',
-          'dist',
-          'build',
-          'out',
-          'coverage',
-        ].includes(name)) {
-          continue;
-        }
-
-        await walk(childUri, relPath, relRootFromWorkspace);
-        if (items.length >= maxFiles) {
-          return;
-        }
-        continue;
-      }
-
-      if (type !== vscode.FileType.File) {
-        continue;
-      }
-
-      const fileExtension = name.includes('.')
-        ? name.split('.').pop().toLowerCase()
-        : '';
-
-      if (!CODE_EXTENSIONS.includes(fileExtension)) {
-        log("[harperRAG] skip file (not code/text): " + childUri.fsPath);
-        continue;
-      }
-
-      let data;
-      try {
-        data = await vscode.workspace.fs.readFile(childUri);
-      } catch (err) {
-        log(`[harperRAG] skip file (read error): ${childUri.fsPath} -> ${err}`);
-        continue;
-      }
-
-      if (!data || !data.byteLength) {
-        continue;
-      }
-
-      const slice = data.byteLength > maxBytes ? data.slice(0, maxBytes) : data;
-      const b64 = Buffer.from(slice).toString('base64');
-      const relFromRoot = path.posix.join(relRootFromWorkspace, relPath);
-
-      items.push({
-        path: relFromRoot,
-        bytes_b64: b64,
-      });
-
-      if (items.length >= maxFiles) {
-        log(`[harperRAG] kit RAG items truncated at ${maxFiles} files for ${reqNorm}`);
-        return;
-      }
-    }
-  }
-
-  for (const subroot of candidateSubroots) {
-    const absDir = path.join(rootFsPath, 'runs', 'kit', reqNorm, subroot);
-    const uri = vscode.Uri.file(absDir);
-
-    try {
-      const stat = await vscode.workspace.fs.stat(uri);
-      if (!stat || stat.type !== vscode.FileType.Directory) {
-        continue;
-      }
-    } catch {
-      continue;
-    }
-
-    const relRootFromWorkspace = path.posix.join('runs', 'kit', reqNorm, subroot);
-    await walk(uri, '', relRootFromWorkspace);
-
-    if (items.length >= maxFiles) {
-      break;
-    }
-  }
-
-  log(`[harperRAG] collected ${items.length} kit RAG items for ${reqNorm}`);
-  return items;
-}
 
 const {
-  LOCAL_AGENT_COMPLETE_MAX_FILES,
-  LOCAL_AGENT_COMPLETE_MAX_TOTAL_CHARS,
-  localAgentArtifactPath,
-  localAgentArtifactSizeChars,
   pruneLocalAgentCompleteArtifacts,
-  shouldSendLocalAgentCompleteArtifact,
 } = require('./local-agent-artifacts');
-
-const HARPER_REQUEST_TIMEOUT_MS = 35 * 60 * 1000; // 35 minutes timeout ...maybe too long
-async function callHarper(cmd, payload, headers, opts = {}) {
-  const url = orchestratorUrl(`/v1/harper/${cmd}`);
-
-  // Optionally pass opts.timeoutMs to override (e.g. "lightweight" commands)
-  const timeoutMs =
-    typeof opts.timeoutMs === "number"
-      ? opts.timeoutMs
-      : HARPER_REQUEST_TIMEOUT_MS;
-
-  try {
-    log(
-      `[harper] calling ${url} cmd=${cmd} timeout=${timeoutMs}ms (custom http)`
-    );
-    logCurrentTimeStandard("[harper] calling");
-
-    const res = await httpPostJsonLong(
-      url,
-      {
-        headers,
-        body: JSON.stringify(payload),
-        signal: opts.signal,
-      },
-      timeoutMs
-    );
-
-    logCurrentTimeStandard("[harper] done");
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => "<no body>");
-      log(
-        `[harper] ${cmd} http error ${res.status}: ${text.slice(0, 500)}`
-      );
-      throw new Error(
-        `orchestrator ${cmd} ${res.status}: ${text.slice(0, 200)}`
-      );
-    }
-
-    const json = await res.json();
-    return json;
-  } catch (err) {
-    if (opts.signal && opts.signal.aborted) {
-      // the chat's Cancel: recognisable, not a generic "fetch failed"
-      log(`[harper] ${cmd} cancelled by the user`);
-      const cancelled = new Error(`Harper ${cmd} cancelled`);
-      cancelled.name = 'AbortError';
-      throw cancelled;
-    }
-    logCurrentTimeStandard("[harper] fetch failed");
-
-    const errMsg =
-      typeof err?.message === "string" ? err.message : String(err);
-    const causeCode =
-      err?.cause && typeof err.cause === "object" ? err.cause.code : undefined;
-
-    log(
-      `[harper] fetch failed for ${cmd}: ${errMsg}` +
-        (causeCode ? ` (cause.code=${causeCode})` : "") +
-        (err?.stack ? `\nSTACK: ${err.stack}` : "")
-    );
-
-    throw new Error(`Harper ${cmd} fetch failed: ${errMsg}`);
-  }
-}
-async function collectExtendCandidateFileArtifacts(workspaceRootUri, runStartedAtMs = null) {
-  const rootFsPath = workspaceRootUri.fsPath || workspaceRootUri.path;
-  const docsRoot = path.join(rootFsPath, 'docs', 'harper');
-  const baseUri = vscode.Uri.file(docsRoot);
-  const out = [];
-
-  async function walk(dirUri, rel = '') {
-    let entries;
-    try {
-      entries = await vscode.workspace.fs.readDirectory(dirUri);
-    } catch {
-      return;
-    }
-
-    for (const [name, type] of entries) {
-      if (!name || name === '.DS_Store') continue;
-
-      const childUri = vscode.Uri.joinPath(dirUri, name);
-      const relPath = rel ? `${rel}/${name}` : name;
-
-      if (type === vscode.FileType.Directory) {
-        if (['.git', 'node_modules', '.venv', '__pycache__', '__MACOSX'].includes(name)) {
-          continue;
-        }
-        await walk(childUri, relPath);
-        continue;
-      }
-
-      if (type !== vscode.FileType.File) continue;
-      // the survey report and the code map /adopt wrote just before the run are CLike's, not the agent's
-      if (isClikeOwnHarperFile(`docs/harper/${relPath}`)) continue;
-
-      let data;
-      try {
-        if (!isFreshLocalAgentArtifact((await vscode.workspace.fs.stat(childUri)).mtime, runStartedAtMs)) continue;
-        data = await vscode.workspace.fs.readFile(childUri);
-      } catch {
-        continue;
-      }
-
-      out.push({
-        path: `docs/harper/${relPath}`.replace(/\\/g, '/'),
-        content: Buffer.from(data).toString('utf8'),
-        encoding: 'utf-8',
-      });
-    }
-  }
-
-  await walk(baseUri);
-  return out;
-}
-
-// Early Harper document phases (idea/spec/plan) produce their canonical Harper
-// documents and, under BMAD, the companion documents the package contract
-// declares. Collect just those phase-owned outputs so the write policy
-// validates real agent output and not pre-existing artifacts or the
-// orchestrator package context/prompt files.
-const DOCUMENT_PHASE_CANDIDATE_OUTPUTS = {
-  idea: ['docs/harper/IDEA.md'],
-  spec: ['docs/harper/SPEC.md'],
-  plan: ['docs/harper/PLAN.md', 'docs/harper/plan.json'],
-};
-const DOCUMENT_PHASE_CANDIDATE_DIRS = {
-  idea: ['docs/harper/inputs'],
-  spec: [],
-  plan: ['docs/harper/lane-guides'],
-};
-
-// clike.kit.agentEvalChecks as the orchestrator accepts it: a whole number 0..12 (a value edited by
-// hand out of range or with a fraction would make every /kit fail with 422)
-function kitEvalChecks(value) {
-  const n = Math.floor(Number(value ?? 6));
-  return Number.isFinite(n) ? Math.min(12, Math.max(0, n)) : 6;
-}
-
-// Files under docs/inputs and docs/reference (the sources /idea reads besides the attachments).
-function countProjectSourceFiles(root) {
-  let count = 0;
-  const walk = (dir, depth) => {
-    let entries = [];
-    try { entries = fsSync.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (e.name.startsWith('.')) continue;
-      if (e.isDirectory() && depth < 6) walk(path.join(dir, e.name), depth + 1);
-      else if (e.isFile()) count += 1;
-    }
-  };
-  for (const rel of ['docs/inputs', 'docs/reference']) walk(path.join(root, ...rel.split('/')), 0);
-  return count;
-}
-
-async function collectDocumentPhaseCandidateFileArtifacts(
-  workspaceRootUri,
-  phase,
-  outputContract = null,
-  runStartedAtMs = null
-) {
-  const p = String(phase || '').trim().toLowerCase();
-  const rootFsPath = workspaceRootUri.fsPath || workspaceRootUri.path;
-  const out = [];
-
-  async function readFileArtifact(relPath) {
-    const fileUri = vscode.Uri.file(path.join(rootFsPath, relPath));
-    try {
-      // Pre-existing files (template, earlier run) are not output of this run.
-      if (!isFreshLocalAgentArtifact((await vscode.workspace.fs.stat(fileUri)).mtime, runStartedAtMs)) return;
-      const data = await vscode.workspace.fs.readFile(fileUri);
-      out.push({
-        path: relPath.replace(/\\/g, '/'),
-        content: Buffer.from(data).toString('utf8'),
-        encoding: 'utf-8',
-      });
-    } catch {
-      // Missing file: the orchestrator/write-policy enforces required outputs.
-    }
-  }
-
-  const companions = documentPhaseCompanionTargets(outputContract);
-  const relPaths = [...(DOCUMENT_PHASE_CANDIDATE_OUTPUTS[p] || [])];
-  for (const relPath of companions.files) {
-    if (!relPaths.includes(relPath)) relPaths.push(relPath);
-  }
-  const relDirs = [...(DOCUMENT_PHASE_CANDIDATE_DIRS[p] || []), ...companions.dirs];
-
-  for (const relPath of relPaths) {
-    await readFileArtifact(relPath);
-  }
-
-  for (const relDir of relDirs) {
-    const dirUri = vscode.Uri.file(path.join(rootFsPath, relDir));
-    let entries;
-    try {
-      entries = await vscode.workspace.fs.readDirectory(dirUri);
-    } catch {
-      continue;
-    }
-    for (const [name, type] of entries) {
-      if (!name || name === '.DS_Store') continue;
-      if (type !== vscode.FileType.File) continue;
-      const relPath = `${relDir}/${name}`;
-      if (!out.some((artifact) => artifact.path === relPath)) await readFileArtifact(relPath);
-    }
-  }
-
-  return out;
-}
-
-// Rejects an invalid agent model before the agent starts (every run, until fixed).
-function assertAgentModelValid(executorId, executorConfig) {
-  const check = validateAgentModel({
-    executorId,
-    model: executorConfig?.model,
-    codexModels: readCodexModelSlugs(),
-  });
-  if (check.ok) return;
-  const error = new Error(`${check.code}: ${check.message}`);
-  error.code = check.code;
-  throw error;
-}
 
 // OpenCode with CLike's catalog: the environment that makes the catalog's local models OpenCode models
 // (clike/<name>), the models OpenCode then accepts, and the reason when it cannot be used.
@@ -1125,73 +462,6 @@ async function opencodeState({ force = false } = {}) {
   const env = opencodeEnv(doc);
   const listed = await listOpencodeModels({ command, env, force });
   return { doc, env, models: listed.models || null, problem: opencodeProblem(listed, command) };
-}
-
-// Machine-scoped CLike settings (binaries, agent permissions, service URLs, Git commit/push)
-// are read by VS Code only from User settings, so an opened project cannot turn them on. A value
-// put in the project's .vscode/settings.json is silently ignored: say so, and offer to apply it
-// in User settings (an explicit choice of the developer).
-const reportedIgnoredSettings = new Set();
-function machineScopedSettingKeys() {
-  const config = require('./package.json')?.contributes?.configuration;
-  const groups = Array.isArray(config) ? config : [config];
-  return groups
-    .flatMap((g) => Object.entries(g?.properties || {}))
-    .filter(([, spec]) => spec?.scope === 'machine')
-    .map(([key]) => key.replace(/^clike\./, ''));
-}
-
-function reportIgnoredWorkspaceSettings() {
-  const c = vscode.workspace.getConfiguration('clike');
-  for (const key of machineScopedSettingKeys()) {
-    const inspected = c.inspect(key) || {};
-    const projectValue = inspected.workspaceFolderValue !== undefined ? inspected.workspaceFolderValue : inspected.workspaceValue;
-    if (projectValue === undefined || JSON.stringify(projectValue) === JSON.stringify(inspected.globalValue)) continue;
-    const id = `${key}=${JSON.stringify(projectValue)}`;
-    if (reportedIgnoredSettings.has(id)) continue;
-    reportedIgnoredSettings.add(id);
-    const effective = inspected.globalValue !== undefined ? inspected.globalValue : inspected.defaultValue;
-    const message =
-      `CLike: "clike.${key}": ${JSON.stringify(projectValue)} is in this project's settings, but VS Code applies it ` +
-      `only from User settings, so CLike uses ${JSON.stringify(effective)}.`;
-    out.appendLine(`[CLike][settings] ${message}`);
-    vscode.window.showWarningMessage(message, 'Apply in User settings', 'Open User Settings').then(async (choice) => {
-      if (choice === 'Apply in User settings') {
-        await c.update(key, projectValue, vscode.ConfigurationTarget.Global);
-        vscode.window.showInformationMessage(`CLike: clike.${key} = ${JSON.stringify(projectValue)} set in User settings.`);
-      } else if (choice === 'Open User Settings') {
-        vscode.commands.executeCommand('workbench.action.openSettings', `clike.${key}`);
-      }
-    });
-  }
-}
-
-// Settings check at activation and on change: an invalid model shows an error now,
-// not only when the next run fails.
-function reportInvalidAgentModels() {
-  const c = vscode.workspace.getConfiguration('clike');
-  const codexModels = readCodexModelSlugs();
-  for (const { id: executorId, settings: { model: key } } of AGENTS) {
-    const check = validateAgentModel({ executorId, model: c.get(key, ''), codexModels });
-    if (check.ok) continue;
-    out.appendLine(`[CLike][agent-model] ${check.message}`);
-    const fix = check.suggestion ? `Use "${check.suggestion}"` : null;
-    vscode.window
-      .showErrorMessage(`CLike: ${check.message}`, ...[fix, 'Open Settings'].filter(Boolean))
-      .then(async (choice) => {
-        if (choice === fix) {
-          const inspected = c.inspect(key) || {};
-          const target = inspected.workspaceFolderValue !== undefined
-            ? vscode.ConfigurationTarget.WorkspaceFolder
-            : inspected.workspaceValue !== undefined
-              ? vscode.ConfigurationTarget.Workspace
-              : vscode.ConfigurationTarget.Global;
-          await c.update(key, check.suggestion, target);
-        } else if (choice === 'Open Settings') {
-          vscode.commands.executeCommand('workbench.action.openSettings', `clike.${key}`);
-        }
-      });
-  }
 }
 
 async function executeLocalAgentPackage({
@@ -1662,16 +932,6 @@ async function executeLocalAgentPackage({
   return completeOut;
 }
 
-
-function cfgChat() {
-  const c = vscode.workspace.getConfiguration();
-  return {
-    dir: c.get('clike.chat.persistDir', '.clike/sessions'),
-    maxMem: c.get('clike.chat.maxInMemoryMessages', 50),
-    autoWrite: c.get('clike.chat.autoWriteGeneratedFiles', true),
-  };
-}
-
 // Invocation args for the standalone free/coding local-agent flows. Free (Q&A)
 // runs read-only (no file edits); coding lets the agent write under the
 // orchestrator-provided output_root.
@@ -1680,37 +940,6 @@ function cfgChat() {
 // the model name). The user requested 'agent-claude' / 'agent-codex'.
 function localAgentBadge(executorId) {
   return (findAgent(executorId) || AGENTS[0]).badge;
-}
-
-// List the files the agent generated under <wsroot>/<relRoot>. The files are
-// already on disk (the agent wrote them), so we only need their relative paths
-// for the Files tab — no content, no base64 image dumps in the chat bubble.
-async function collectGeneratedFilePaths(wsrootUri, relRoot) {
-  const segments = String(relRoot || '').split('/').filter(Boolean);
-  if (!segments.length) return [];
-  const rootUri = vscode.Uri.joinPath(wsrootUri, ...segments);
-  const paths = [];
-
-  async function walk(dirUri, relPrefix) {
-    let entries;
-    try {
-      entries = await vscode.workspace.fs.readDirectory(dirUri);
-    } catch {
-      return;
-    }
-    for (const [name, ftype] of entries) {
-      const childRel = relPrefix ? `${relPrefix}/${name}` : name;
-      const childUri = vscode.Uri.joinPath(dirUri, name);
-      if (ftype === vscode.FileType.Directory) {
-        await walk(childUri, childRel);
-      } else if (ftype === vscode.FileType.File) {
-        paths.push(`${relRoot}/${childRel}`);
-      }
-    }
-  }
-
-  await walk(rootUri, '');
-  return paths;
 }
 
 // Coding-mode approval asked to the developer: 'allow' | 'allowAll' | 'deny' (closing = deny).
@@ -1885,279 +1114,6 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   return { mode, badge, model: usedModel, answer, synthesis, stdout, sessionId };
 }
 
-function effectiveHistoryScope(context) {
-  try {
-    const ui = context.workspaceState.get('clike.uiState') || {};
-    return (ui.historyScope === 'allModels') ? 'allModels' : 'singleModel';
-  } catch {
-    return 'singleModel';
-  }
-}
-
-function sessionsDirUri() {
-  const root = getWorkspaceRoot();
-  return vscode.Uri.joinPath(root, cfgChat().dir.replace(/^\.?\//,''));
-}
-
-
-async function ensureSessionsDir() {
-  const dir = sessionsDirUri();
-  try { await vscode.workspace.fs.createDirectory(dir); } catch {}
-  return dir;
-}
-// ---------- Session & FS helpers ----------
-function sessionFileUri(mode) {
-  const safe = String(mode || 'free').replace(/[^\w.-]/g, '_');
-  return vscode.Uri.joinPath(sessionsDirUri(), `${safe}.jsonl`);
-}
-
-async function appendSessionJSONL(mode, entry) {
-  await ensureSessionsDir();
-  const uri = sessionFileUri(mode);
-  const line = JSON.stringify({ ts: Date.now(), mode, ...entry }) + '\n';
-  const enc = Buffer.from(line, 'utf8');
-  try {
-    await vscode.workspace.fs.stat(uri);
-    const old = await vscode.workspace.fs.readFile(uri);
-    await vscode.workspace.fs.writeFile(uri, Buffer.concat([old, enc]));
-  } catch {
-    await vscode.workspace.fs.writeFile(uri, enc);
-  }
-}
-
-async function loadSession(mode, limit = 200) {
-  try {
-    const buf = await vscode.workspace.fs.readFile(sessionFileUri(mode));
-    const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
-    const last = lines.slice(-limit).map(l => JSON.parse(l));
-    return last.map(e => ({
-      role: e.role,
-      content: e.content,
-      model: e.model,
-      agentModel: e.agentModel || '',
-      attachments: e.attachments || [],
-      kind: e.kind || 'text',
-      ts: e.ts || Date.now()
-    }));
- } catch {
-    return [];  
-  }
-}
-
-async function loadSessionFiltered(mode, model, limit = 200) {
-  const all = await loadSessionFilteredHarper(mode, limit);
-  return all.filter(e => !model || (e.model || 'auto') === model)
-}
-
-async function loadSessionFilteredV2(mode, model, limit = 200) {
-  const all = await loadSession(mode, limit);
-  return all.filter(e => !model || (e.model || 'auto') === model)
-}
-
-
-async function loadSessionFilteredHarper(mode, limit = 200) {
-  const all = await loadSession(mode, limit);
-
-  // Prefixes for Harper commands, both "graphical" and textual
-  const EXECUTION_PREFIXES = [
-    '▶ IDEA',
-    '▶ SPEC',
-    '▶ PLAN',
-    '▶ KIT',
-    '▶ EVAL',
-    '▶ GATE',
-    '▶ FINALIZE',
-    '✔',      // /gate outcome
-    '🧪',     // /eval outcome
-    '/idea',
-    '/spec',
-    '/plan',
-    '/kit',
-    '/eval',
-    '/gate',
-    '/finalize',
-  ];
-
-  function isExecutionCommandMessage(content) {
-    if (!content || typeof content !== 'string') {
-      return false;
-    }
-
-    // Take only the first non-empty line
-    const firstLine = content
-      .split('\n')
-      .map((l) => l.trimStart())
-      .find((l) => l.length > 0);
-
-    if (!firstLine) {
-      return false;
-    }
-
-    const firstLineLower = firstLine.toLowerCase();
-
-    return EXECUTION_PREFIXES.some((prefix) => {
-      const p = prefix.toLowerCase();
-      // Simple comparison: the first line must start with the prefix
-      return firstLineLower.startsWith(p);
-    });
-  }
-
-  return all.filter((e) => {
-
-    // 2. Exclude system messages
-    if (e.role === 'system') {
-      return false;
-    }
-
-    // 3. Keep only user/assistant
-    if (e.role !== 'user' && e.role !== 'assistant') {
-      return false;
-    }
-
-    // 4. Drop command messages
-    if (isExecutionCommandMessage(e.content)) {
-      return false;
-    }
-    
-    return true;
-
-
-  });
-}
-
-
-// Delete the **first** occurrence matching role+content+model in the session file
-async function deleteSessionEntry(mode, role, content, model) {
-  try {
-    const uri = sessionFileUri(mode);
-    const buf = await vscode.workspace.fs.readFile(uri);
-    const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
-
-    let deleted = false;
-    const kept = [];
-
-    for (const line of lines) {
-      let entry;
-      try {
-        entry = JSON.parse(line);
-      } catch {
-        // invalid line → keep it
-        kept.push(line);
-        continue;
-      }
-
-      if (
-        !deleted &&
-        String(entry.role || '') === String(role || '') &&
-        String(entry.content || '') === String(content || '') &&
-        (!model || String(entry.model || '') === String(model || ''))
-      ) {
-        // skip ONLY the first match
-        deleted = true;
-        continue;
-      }
-
-      kept.push(line);
-    }
-
-    const out = kept.length ? kept.join('\n') + '\n' : '';
-    await vscode.workspace.fs.writeFile(uri, Buffer.from(out, 'utf8'));
-    return deleted;
-  } catch (e) {
-    log(`[session] deleteSessionEntry failed: ${e?.message || e}`);
-    return false;
-  }
-}
-
-async function pruneSessionByModel(mode, model) {
-  // keep EVERYTHING except the current model's lines
-  try {
-    const uri = sessionFileUri(mode);
-    const buf = await vscode.workspace.fs.readFile(uri);
-    const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
-    const kept = lines.filter(l => {
-      try {
-        const j = JSON.parse(l);
-        return (j.model || 'auto') !== model;
-      } catch { return true; }
-    });
-    const out = kept.length ? (kept.join('\n') + '\n') : '';
-    await vscode.workspace.fs.writeFile(uri, Buffer.from(out, 'utf8'));
-  } catch { }
-}
-
-
-async function clearSession(mode) {
-  try { await vscode.workspace.fs.delete(sessionFileUri(mode)); } catch {}
-}
-
-async function saveGeneratedFiles(files, opts = {}) {
-  if (!Array.isArray(files) || !files.length) return [];
-  const root = getWorkspaceRoot();
-  const written = [];
-  for (const f of files) {
-    // Accept text (content) or binary (content_base64) payloads. Binary
-    // attachments are materialized as base64 and must not be silently dropped.
-    if (!f || !f.path || (typeof f.content !== 'string' && typeof f.content_base64 !== 'string')) continue;
-    // Paths come from the orchestrator / LLM / local agent: never write outside the workspace.
-    let relativePath;
-    try {
-      relativePath = safeRelativePath(f.path);
-    } catch (err) {
-      log(`[harperWriteGuard] unsafe_path_rejected path=${JSON.stringify(String(f.path))} reason=${err.message}`);
-      try { vscode.window.showWarningMessage(`CLike refused to write a file outside the workspace: ${String(f.path)}`); } catch {}
-      continue;
-    }
-    const validation = (typeof f.content === 'string')
-      ? validateCanonicalHarperArtifact(relativePath, f.content)
-      : null;
-    if (validation && !validation.ok) {
-      const rejectedPath = rejectedHarperArtifactPath({
-        phase: opts.phase,
-        runId: opts.runId,
-        filePath: relativePath,
-      });
-      const rejectedUri = safeWorkspaceUri(root, rejectedPath);
-      const rejectedFolder = vscode.Uri.joinPath(rejectedUri, '..');
-      try { await vscode.workspace.fs.createDirectory(rejectedFolder); } catch {}
-      await vscode.workspace.fs.writeFile(rejectedUri, Buffer.from(f.content, 'utf8'));
-      const message = `CLike rejected malformed canonical artifact ${relativePath}; kept existing file and saved rejected content to ${rejectedPath}.`;
-      log(`[harperWriteGuard] invalid_canonical_artifact path=${relativePath} checks=${(validation.failed_checks || []).join(',')}`);
-      try { vscode.window.showWarningMessage(message); } catch {}
-      continue;
-    }
-    const uri = safeWorkspaceUri(root, relativePath);
-    const folder = vscode.Uri.joinPath(uri, '..');
-    try { await vscode.workspace.fs.createDirectory(folder); } catch {}
-    if (typeof f.content === 'string') {
-      await vscode.workspace.fs.writeFile(uri, Buffer.from(f.content, 'utf8'));
-      written.push(uri.fsPath);
-    } else if (typeof f.content_base64 === 'string') {
-      await vscode.workspace.fs.writeFile(uri, Buffer.from(f.content_base64, 'base64'));
-      written.push(uri.fsPath);
-    }
-  }
-  return written;
-}
-
-
-function isSaneReplacement(originalText, patchedText) {
-  try {
-    const origLen = (originalText || '').length;
-    const patLen  = (patchedText  || '').length;
-    if (origLen >= 100 && patLen <= Math.max(60, Math.floor(origLen * 0.2))) return false; // shrink >80%
-    if (patLen <= 5) return false; // practically empty
-    return true;
-  } catch { return true; }
-}
-
-function diffHeaderContainsPath(diffStr, filePath) {
-  try {
-    const short = (filePath || '').split(/[\\/]/).pop();
-    return new RegExp(`\\+\\+\\+\\s+.*${short}`).test(diffStr) || new RegExp(`---\\s+.*${short}`).test(diffStr);
-  } catch { return true; }
-}
-
 // ---- Helpers for apply & path context ----
 function buildApplyCtx(op) {
   const editor = vscode.window.activeTextEditor;
@@ -2176,29 +1132,6 @@ function buildApplyCtx(op) {
   };
 }
 
-// Server-provided target paths (e.g. apply.path): relative, or absolute only inside the workspace.
-function resolveToWorkspaceUri(p) {
-  if (!p) return null;
-  const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-  if (!ws) return null;
-  try {
-    return resolveInsideWorkspace(ws.uri, p);
-  } catch (err) {
-    log(`[apply] unsafe_target_path_rejected path=${JSON.stringify(String(p))} reason=${err.message}`);
-    return null;
-  }
-}
-
-function mapOpToIntent(op) {
-  switch (op) {
-    case 'add_docstring': return 'docstring';
-    case 'generate_tests': return 'tests';
-    case 'fix_errors': return 'fix_errors';
-    case 'refactor': return 'refactor';
-    default: return op || 'refactor';
-  }
-}
-
 // === DRY helpers ===
 function rememberTargetUri(context) {
   const editor = getActiveEditorOrThrow();
@@ -2212,26 +1145,6 @@ function rememberTargetUri(context) {
   } catch (_) {}
   return uriStr;
 }
-
-
-// Build the payload matching the orchestrator-side signatures (text = whole file, selection = selection)
-function mapDocContextToPayload(ctx, op, useContent = false) {
-  
-  const prompt = (ctx.selection && ctx.selection.trim()) ? ctx.selection.trim() : '';
-  const payload = {
-    op,
-    intent: mapOpToIntent(op),
-    path: ctx.file_path,
-    text: ctx.text,                  // whole file (required by the orchestrator)
-    language: ctx.language,
-    selection: ctx.selection || '',  // current selection (if any)
-    prompt,
-    fallback: false
-  };
-  if (useContent) payload.content = ctx.text;
-  return payload;
-}
-
 
 async function runApplyFromClipboard(context, label, { treatAsDiff = true } = {}) {
   const editor = getActiveEditorOrThrow();
@@ -2260,7 +1173,6 @@ async function runWriteCommand(context, op, label, { useContent = false } = {}) 
   vscode.window.setStatusBarMessage(`Clike ✓ ${op} applied`, 3000);
   vscode.window.showInformationMessage(`Clike: ${op} completato (${resp.json.source || 'embedded'})`);
 
-
   const applyCtx = buildApplyCtx(op);
   return applyOrchestratorResult(context, resp.json || {}, applyCtx);
 }
@@ -2281,159 +1193,6 @@ vscode.workspace.onDidChangeConfiguration((e) => {
     vscode.window.setStatusBarMessage(`Clike settings updated (AI toggles)`, 2500);
   }
 });
-
-
-function documentInfoFromEditor(editor) {
-  const doc = editor.document;
-  return { uriStr: doc.uri.toString(), language: doc.languageId || 'plaintext' };
-}
-
-
-// The value the user set (any scope), or undefined when only the package default applies.
-function explicitSetting(c, key) {
-  const i = typeof c.inspect === 'function' ? c.inspect(key) : null;
-  if (!i) return c.get(key);
-  return i.workspaceFolderValue ?? i.workspaceValue ?? i.globalValue;
-}
-
-function cfg() {
-  const c = vscode.workspace.getConfiguration('clike');
-
-  const routes = c.get('routes', {
-    orchestrator: {
-      code: '/agent/code',
-      ragIndex: '/v1/rag/index',
-      ragReIndex: '/v1/rag/reindex',
-      ragSearch: '/v1/rag/search',
-      health: '/health',
-      chat: '/v1/chat',
-      generate: '/v1/generate'
-    },
-    gateway: {
-      models: '/v1/models',
-      chatCompletions: '/v1/chat/completions',
-      health: '/health'
-    }
-  });
-
-  return {
-    orchestratorUrl: serviceBaseUrls().orchestrator,
-    gatewayUrl: serviceBaseUrls().gateway,
-
-    optimizeFor: c.get('optimizeFor', 'capability'),
-    harperTimeout: c.get('harperTimeout', 25),
-    autoEvalMaxCycles: c.get('autoEval.maxCycles', 2),
-    autoEvalExtraCyclesOnProgress: c.get('autoEval.extraCyclesOnProgress', 3),
-    autoEvalAgentEvalChecks: c.get('autoEval.agentEvalChecks', 8),
-    kitAgentEvalChecks: c.get('kit.agentEvalChecks', 6),
-    evalToolsInstall: c.get('evalTools.install', 'ask'),
-    finalizeVerify: c.get('finalize.verify', true),
-    finalizeVerifyMaxCycles: c.get('finalize.verifyMaxCycles', 3),
-    finalizeLocalCheck: c.get('finalize.localCheck', 'ask'),
-    finalizeLocalCheckTimeoutMinutes: c.get('finalize.localCheckTimeoutMinutes', 30),
-    autoEvalAfterKit: c.get('autoEval.afterKit', false),
-    agentChatApprovals: c.get('agentChat.approvals', 'ask'),
-    kitAcceptanceFirst: c.get('kit.acceptanceFirst', false),
-    
-    localAgentEnabled: c.get('localAgent.enabled', true),
-    localAgentPreferredExecutor: c.get('localAgent.preferredExecutor', 'gpt_codex'),
-    localAgentAllowEval: c.get('localAgent.allowEval', true),
-    localAgentRestrictToKitPhases: c.get('localAgent.restrictToKitPhases', true),
-    localAgentTimeoutMinutes: c.get('localAgent.timeoutMinutes', 30),
-
-    claudeCodeEnabled: c.get('claudeCode.enabled', true),
-    claudeCodeRestrictToKitPhases: c.get('claudeCode.restrictToKitPhases', true),
-    claudeCodeEnableEval: c.get('claudeCode.enableEval', false),
-    claudeCodeCommand: c.get('claudeCode.command', 'claude'),
-    claudeCodeModel: c.get('claudeCode.model', 'opus'),
-    claudeCodeEffort: c.get('claudeCode.effort', ''),
-    claudeCodePermissionMode: c.get('claudeCode.permissionMode', 'acceptEdits'),
-    claudeCodePrintModeFlag: c.get('claudeCode.printModeFlag', '-p'),
-    // executor-specific timeouts apply only when set; otherwise localAgent.timeoutMinutes
-    claudeCodeTimeoutMinutes: explicitSetting(c, 'claudeCode.timeoutMinutes'),
-
-    codexEnabled: c.get('localAgent.codex.enabled', true),
-    codexCommand: c.get('localAgent.codex.command', 'codex'),
-    codexModel: c.get('localAgent.codex.model', 'gpt-5.5'),
-    codexReasoningEffort: c.get('localAgent.codex.reasoningEffort', 'high'),
-    codexSandboxMode: c.get('localAgent.codex.sandboxMode', 'auto'),
-    codexTimeoutMinutes: explicitSetting(c, 'localAgent.codex.timeoutMinutes'),
-
-    opencodeEnabled: c.get('opencode.enabled', true),
-    opencodeCommand: c.get('opencode.command', 'opencode'),
-    opencodeModel: c.get('opencode.model', ''),
-    opencodeVariant: c.get('opencode.variant', ''),
-    opencodeTimeoutMinutes: explicitSetting(c, 'opencode.timeoutMinutes'),
-
-    requireCleanGit: c.get('apply.requireCleanGit', false),
-    backup: c.get('apply.backup', true),
-    dryRunPreview: c.get('apply.dryRunPreview', false),
-
-    gitAutoCommit: c.get('git.autoCommit', false),
-    gitMergeOnGate: c.get('git.gitMergeOnGate', false),
-    gitDeleteBranchOnMerge: c.get('git.gitDeleteBranchOnMerge', false),
-    gitReturnToFeatureAfterMerge: c.get('git.gitReturnToFeatureAfterMerge', false),
-    gitRemoteUrl: c.get('git.remoteUrl', ''),
-    gitCommitMessage: c.get('git.commitMessage', 'clike: apply patch (AI)'),
-    gitOpenPR: c.get('git.openPR', false),
-    gitAutoPush: c.get('git.autoPush', false),
-    gitRemote: c.get('git.remote', 'origin'),
-    gitDefaultBranch: c.get('git.defaultBranch', 'main'),
-    gitConventionalCommits: c.get('git.conventionalCommits', true),
-    gitPushRebase: c.get('git.pushRebase', false),
-    gitBranchPrefix: c.get('git.branchPrefix', 'feature'),
-    gitTagPrefix: c.get('git.tagPrefix', 'harper'),
-    gitPrPerReqDraftEnabled: c.get('git.prPerReqDraft.enabled', false),
-    gitPrPerReqDraftUseGhCli: c.get('git.prPerReqDraft.useGhCli', true),
-    gitPrBodyPath: c.get('git.prBodyPath', 'docs/harper/PR_BODY.md'),
-
-    mcpExtensionServerEnabled: c.get('mcp.extensionServerEnabled', false),
-    mcpExtensionServerHost: c.get('mcp.extensionServerHost', '127.0.0.1'),
-    mcpExtensionServerPort: c.get('mcp.extensionServerPort', 55742),
-    mcpExtensionServerToken: c.get('mcp.extensionServerToken', ''),
-
-    routes,
-  };
-}
-function sendMcpJson(res, status, body) {
-  const raw = JSON.stringify(body);
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'content-length': Buffer.byteLength(raw),
-    'cache-control': 'no-store',
-  });
-  res.end(raw);
-}
-
-async function readRequestJson(req) {
-  const chunks = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.from(chunk));
-  }
-
-  const raw = Buffer.concat(chunks).toString('utf8').trim();
-  if (!raw) {
-    return {};
-  }
-
-  return JSON.parse(raw);
-}
-
-const MCP_EXTENSION_TOKEN_SECRET = 'clike.mcpExtensionToken';
-
-// The local MCP server always requires a token: the explicit setting wins
-// (legacy), otherwise a random token is generated once and kept in SecretStorage.
-async function getExtensionMcpToken(context) {
-  const override = String(cfg().mcpExtensionServerToken || '').trim();
-  if (override) return override;
-  let token = await context.secrets.get(MCP_EXTENSION_TOKEN_SECRET);
-  if (!token) {
-    token = generateServiceToken();
-    await context.secrets.store(MCP_EXTENSION_TOKEN_SECRET, token);
-  }
-  return token;
-}
-
 
 async function getHarperNextAction() {
   const wsroot = getWorkspaceRoot();
@@ -2476,20 +1235,6 @@ async function ensureClikeChatPanelForAgent() {
   }
 
   return clikeChatPanel;
-}
-
-function summarizeEvalReport(report) {
-  const r = report || {};
-  return {
-    status: r.status || null,
-    gate: r.gate || null,
-    reason_code: r.reason_code || null,
-    passed: r.passed ?? null,
-    counts: reportCounts(r),
-    failed_checks: (Array.isArray(r.cases) ? r.cases : []).filter(c => !c.passed).map(c => c.name),
-    regression_failures: r.regression_failures || [],
-    review_required: !!r.review_required,
-  };
 }
 
 /**
@@ -2570,27 +1315,6 @@ async function runHarperPhaseForMcp({ phase, reqId = '', fix = null, waitSeconds
   }
 }
 
-/** Workspace files given to an MCP run as attachments (as the chat's Attach → Workspace files). */
-async function mcpWorkspaceAttachments(relPaths) {
-  const root = getWorkspaceRoot();
-  if (!root) throw new Error('No VS Code workspace is open.');
-  const atts = [];
-  for (const raw of Array.isArray(relPaths) ? relPaths : []) {
-    const rel = String(raw || '').replace(/\\/g, '/').replace(/^\.\//, '');
-    if (!rel || rel.startsWith('/') || rel.split('/').includes('..')) throw new Error(`attachment must be a workspace-relative path: ${raw}`);
-    const uri = vscode.Uri.joinPath(root, ...rel.split('/'));
-    const stat = await vscode.workspace.fs.stat(uri);
-    const baseName = rel.split('/').pop() || 'file';
-    const common = { origin: 'workspace', source: 'workspace', name: baseName, path: rel, size: stat.size || 0, mime: guessAttachmentMime(baseName) };
-    if ((stat.size || 0) > ATTACH_MAX_INLINE_BYTES) { atts.push(common); continue; }
-    const bytes = await vscode.workspace.fs.readFile(uri);
-    atts.push(isTextAttachment(baseName)
-      ? { ...common, content: Buffer.from(bytes).toString('utf8') }
-      : { ...common, bytes_b64: Buffer.from(bytes).toString('base64') });
-  }
-  return atts;
-}
-
 /** Cancel the phase an MCP client started (the same as the chat's Cancel). */
 function cancelMcpRun(runId) {
   const run = mcpRuns.get(String(runId || '').trim());
@@ -2601,83 +1325,10 @@ function cancelMcpRun(runId) {
   return { ...run, cancelled: true, message: 'cancel requested: the run stops at the next step (harper_run_status shows its end)' };
 }
 
-/** Modal confirmation, or for an MCP / autopilot run the caller's confirm flag (nobody is there to click). */
-// The usage of each local-agent run, by run id, until the run ends: a run CLike rejects or that fails
-// after the agent worked is recorded in the telemetry too (its tokens and time were spent). A finalize
-// rejected after 35 minutes of agent work left no telemetry line.
-const agentRunTelemetry = new Map();
-
-async function recordFailedAgentRun(wsroot, projectId, runId, phase, errText) {
-  const t = agentRunTelemetry.get(runId);
-  agentRunTelemetry.delete(runId);
-  if (!t) return;
-  const rejected = /^Orchestrator rejected local-agent result:/i.test(String(errText || ''));
-  try {
-    await persistTelemetryVSCode(wsroot, projectId, runId, phase, {
-      ...t,
-      outcome: { status: rejected ? 'REJECTED' : 'FAILED', reason: String(errText || '').slice(0, 300) },
-    });
-  } catch (e) {
-    log(`[telemetry] failed agent run not recorded: ${e?.message || e}`);
-  }
-}
-
 async function confirmOrMcp(msg, text, go) {
   if (msg && (msg.__fromMcp || msg.__unattended)) return msg.confirm === true;
   const choice = await vscode.window.showWarningMessage(text, { modal: true }, go);
   return choice === go;
-}
-
-async function ragDocsStatus(projectId = '') {
-  const pid = String(projectId || getProjectId() || 'default').trim();
-  const { orchestratorUrl } = cfg();
-
-  try {
-    const res = await postJson(`${orchestratorUrl}/v1/rag/fetch`, {
-      project_id: pid,
-      path_prefix: 'docs',
-      limit_docs: 1,
-      max_chars_per_doc: 200,
-      search_top_k: 50,
-    });
-
-    const count = Number(res?.count || (Array.isArray(res?.docs) ? res.docs.length : 0));
-    return {
-      ok: true,
-      project_id: pid,
-      docs_count: count,
-      empty: count <= 0,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      project_id: pid,
-      docs_count: 0,
-      empty: true,
-      error: String(err?.message || err),
-    };
-  }
-}
-
-async function ragReindexDocsIfEmpty(projectId = '') {
-  const status = await ragDocsStatus(projectId);
-  if (status.ok && !status.empty) {
-    return {
-      ok: true,
-      reindexed: false,
-      status,
-      message: 'RAG docs context already exists.',
-    };
-  }
-
-  const items = await cmdRagReindex('docs/**/*');
-  return {
-    ok: true,
-    reindexed: true,
-    indexed_items: Array.isArray(items) ? items.length : 0,
-    previous_status: status,
-    message: 'RAG docs context was empty or unavailable; docs/**/* reindex submitted.',
-  };
 }
 
 async function runExtensionMcpTool(name, args = {}) {
@@ -2850,157 +1501,6 @@ async function runExtensionMcpTool(name, args = {}) {
   throw new Error(`Unknown tool: ${tool}`);
 }
 
-function extensionMcpToolsList() {
-  return [
-    {
-      name: 'clike_extension_status',
-      description: 'Read local CLike extension operational state and next Harper action.',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-      },
-    },
-    {
-      name: 'harper_next_action',
-      description: 'The next eligible REQ: an in-progress one, else the first open REQ whose dependencies are done; blocked when every open REQ waits for dependencies; finalize_only when all are done.',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-      },
-    },
-    {
-      name: 'harper_run_phase',
-      description: 'Run a CLike Harper phase through the governed extension flow (same lock, gate and write policy as the chat) and return its outcome: files written and warnings, or the eval/gate verdict. Waits up to wait_seconds (default 50); a longer run returns status=running and a run_id for harper_run_status. await=false only dispatches.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          phase: { type: 'string', enum: ['idea', 'spec', 'plan', 'kit', 'eval', 'gate', 'finalize'] },
-          req_id: { type: 'string' },
-          text: { type: 'string', description: 'request text, as typed after the command in the chat' },
-          extend: { type: 'boolean', description: 'with phase idea: /idea --extend, the next release (inputs from docs/inputs/vN/)' },
-          release: { type: 'string', description: 'with extend: target release, e.g. v2' },
-          dry_run: { type: 'boolean', description: 'with extend: write only the EXTEND report' },
-          attachments: { type: 'array', items: { type: 'string' }, description: 'workspace-relative files to attach (e.g. docs/inputs/brief.docx): /idea needs at least one' },
-          methodology: { type: 'string', enum: ['bmad'] },
-          agent: { type: 'string', description: 'BMAD role (analyst, pm, architect, ux, developer, qa, tech-writer)' },
-          confirm: { type: 'boolean', description: 'answer yes to the confirmations the chat would ask (e.g. /finalize with REQs not promoted); without it such a run stops with the reason' },
-          wait_seconds: { type: 'number' },
-          await: { type: 'boolean', description: 'false: start and return the run_id at once' },
-        },
-        required: ['phase'],
-      },
-    },
-    {
-      name: 'eval_run',
-      description: 'Run the canonical eval of a REQ in the CLike sandbox and return the verdict and failed checks. fix=true runs the governed auto-eval (KIT repair from the real failures, tests locked) and returns the report of the last eval plus auto_eval {outcome: pass|stopped, cycles, reason}; hint guides the repair.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          req_id: { type: 'string' },
-          fix: { type: 'boolean' },
-          hint: { type: 'string' },
-          wait_seconds: { type: 'number' },
-        },
-        required: ['req_id'],
-      },
-    },
-    {
-      name: 'gate_check',
-      description: 'Run the CLike promotion gate of a REQ (checks, regression of promoted REQs, required outputs) and return the decision. No overrides from MCP.',
-      inputSchema: {
-        type: 'object',
-        properties: { req_id: { type: 'string' }, wait_seconds: { type: 'number' } },
-        required: ['req_id'],
-      },
-    },
-    {
-      name: 'harper_run_status',
-      description: 'Status and outcome of a phase started with harper_run_phase / eval_run / gate_check (status running|done|failed).',
-      inputSchema: {
-        type: 'object',
-        properties: { run_id: { type: 'string' } },
-        required: ['run_id'],
-      },
-    },
-    {
-      name: 'harper_init',
-      description: '/init of the folder open in VS Code, in place: creates docs/harper, .clike, runs and the Harper templates; existing files are kept. Run it once, in a folder under CLIKE_PROJECTS_DIR.',
-      inputSchema: { type: 'object', properties: {} },
-    },
-    {
-      name: 'cancel_run',
-      description: 'Cancel a phase started over MCP (same as the chat Cancel): the running agent or request is stopped.',
-      inputSchema: {
-        type: 'object',
-        properties: { run_id: { type: 'string' } },
-        required: ['run_id'],
-      },
-    },
-    {
-      name: 'harper_autopilot',
-      description: 'The /autopilot of the chat: every REQ of the plan unattended, in dependency order (kit, eval with fix, gate), with the executor configured in VS Code and the same locks, gate and audit. A REQ that needs the developer is parked with its reason and the independent REQs go on; quota/rate limits wait and retry. start returns at once (it runs for hours); status: running, current step, promoted, parked with reasons, next; stop: after the current step. Report: runs/autopilot/report.md. It stops before finalize.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['start', 'status', 'stop'] },
-          max_reqs: { type: 'number', description: 'with start: stop after this many promoted REQs (0 = all)' },
-          executor: { type: 'string', enum: ['cloud', ...AGENT_ALIASES], description: 'with start: the KIT/repair executor for this run (default: as configured in VS Code; restored at the end)' },
-          methodology: { type: 'string', enum: ['bmad'], description: 'with start: BMAD developer for the KIT, QA advisory for the eval' },
-        },
-        required: ['action'],
-      },
-    },
-    {
-      name: 'harper_kit_next',
-      description: 'Find the next eligible REQ and dispatch /kit <REQ-ID>. If all REQs are done, returns finalize_only.',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-      },
-    },
-    {
-      name: 'harper_continue_loop',
-      description: 'Continue the Harper loop on the next eligible REQ with phase kit/eval/gate, or finalize if all REQs are done.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          phase: { type: 'string', enum: ['kit', 'eval', 'gate'] },
-        },
-      },
-    },
-    {
-      name: 'rag_reindex',
-      description: 'Reindex workspace files into RAG using the extension collector. Default glob is docs/**/*.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          glob: { type: 'string' },
-        },
-      },
-    },
-    {
-      name: 'rag_docs_status',
-      description: 'Check whether docs/* content exists in project RAG.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          project_id: { type: 'string' },
-        },
-      },
-    },
-    {
-      name: 'rag_docs_reindex_if_empty',
-      description: 'If docs RAG context is empty, reindex docs/**/* through the extension.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          project_id: { type: 'string' },
-        },
-      },
-    },
-  ];
-}
-
 async function handleExtensionMcpRpc(body) {
   return extensionMcp.handleRpc(body, {
     serverInfo: { name: 'CLike Extension Operational MCP', version: String(require('./package.json').version || 'v1') },
@@ -3108,180 +1608,6 @@ async function startExtensionOperationalMcpServer(context) {
     },
   });
 }
-function getActiveEditorOrThrow() {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) throw new Error('Nessun editor attivo.');
-  return editor;
-}
-
-function extractCodeBlockOrPlain(s) {
-  if (!s) return '';
-  const t = String(s).trim();
-  const m = t.match(/```(?:[\w-]+)?\s*([\s\S]*?)```/m);
-  return m ? m[1] : t;
-}
-
-async function writeBackupIfNeeded(doc, content) {
-  const { backup } = cfg();
-  if (!backup) return;
-  const uri = doc.uri.with({ path: doc.uri.path + '~clike.bak' });
-  if (typeof content !== 'string') {
-    throw new Error('No new_content provided by orchestrator for writeBackupIfNeeded.');
-  }
-  await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
-  out.appendLine(`[backup] scritto ${uri.fsPath}`);
-}
-
-async function ensureCleanGitIfRequired() {
-  const { requireCleanGit } = cfg();
-  if (!requireCleanGit) return;
-
-  const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-  if (!ws) throw new Error('requireCleanGit attivo ma nessuna workspace folder aperta.');
-
-  const cwd = ws.uri.fsPath;
-  const runGit = (args) =>
-    new Promise((resolve, reject) => {
-      execFile('git', args, { cwd }, (err, stdout, stderr) => {
-        if (err) return reject(new Error(stderr || err.message));
-        resolve(stdout.trim());
-      });
-    });
-
-  const inside = await runGit(['rev-parse', '--is-inside-work-tree']);
-  if (inside !== 'true') throw new Error('Non sei dentro un repo Git.');
-  const status = await runGit(['status', '--porcelain']);
-  if (status !== '') throw new Error('Working tree non pulito. Committa/stasha prima di applicare la patch.');
-}
-
-async function readSelectionOrClipboard(editor) {
-  const doc = editor.document;
-  if (editor.selection && !editor.selection.isEmpty) {
-    return doc.getText(editor.selection);
-  }
-  return await vscode.env.clipboard.readText();
-}
-
-function currentDocContext() {
-  const editor = getActiveEditorOrThrow();
-  const doc = editor.document;
-  const sel = editor.selection;
-  const selection = sel && !sel.isEmpty ? doc.getText(sel) : '';
-  return {
-    file_path: doc.uri.fsPath || doc.uri.toString(),
-    language: doc.languageId || 'plaintext',
-    text: doc.getText(),
-    selection
-  };
-}
-
-function isUnifiedDiffStr(s) {
-  if (!s) return false;
-  const t = String(s);
-  return /(^|\n)---\s/.test(t) && /(^|\n)\+\+\+\s/.test(t) && /(^|\n)@@\s/.test(t);
-}
-
-function isLikelyShortDocstring(s, lang) {
-  if (!s) return false;
-  const t = String(s).trim();
-  if ((lang === 'python' || lang === 'py') && /^""".+?"""$/s.test(t)) {
-    const lines = t.split(/\r?\n/).length;
-    return lines <= 15;
-  }
-  if (/(javascript|typescript|react|tsx|jsx)/i.test(lang) && /^\/\*\*[\s\S]*\*\/$/.test(t)) {
-    const lines = t.split(/\r?\n/).length;
-    return lines <= 15;
-  }
-  if (/^\/\*\*[\s\S]*\*\/$/.test(t)) {
-    const lines = t.split(/\r?\n/).length;
-    return lines <= 15;
-  }
-  if (/^(\/\*[\s\S]*\*\/|\/\/[^\n]+(\n\/\/[^\n]+)*)$/.test(t)) {
-    const lines = t.split(/\r?\n/).length;
-    return lines <= 15;
-  }
-  return false;
-}
-
-/** ---------- HTTP ---------- */
-// Resolves with { ok, status, json | text } or { ok: false, status: 0, error }; never rejects.
-async function httpPostJson(urlString, bodyObj, headers = {}) {
-  try {
-    const res = await serviceRequest('POST', urlString, { body: bodyObj || {}, headers });
-    try {
-      return { ok: res.ok, status: res.status, json: JSON.parse(res.text || '{}') };
-    } catch (_) {
-      return { ok: res.ok, status: res.status, text: res.text };
-    }
-  } catch (error) {
-    return { ok: false, status: 0, error };
-  }
-}
-
-async function postOrchestrator(path, payload = {}) {
-  const { orchestratorUrl, optimizeFor } = cfg();
-  const url = `${orchestratorUrl}${path}`;
-  const base = { optimize_for: optimizeFor, fallback: true };
-  const body = { ...base, ...payload };
-  const bodyStr = (() => { try { return JSON.stringify(body); } catch { return ''; } })();
-  console.log(`[REQ] POST ${url} ct=application/json len=${bodyStr.length} keys=${Object.keys(body).join(',')}`);
-  
-  out.appendLine(`[REQ] POST ${url} ct=application/json len=${bodyStr.length} keys=${Object.keys(body).join(',')}`);
-  const res = await httpPostJson(url, body);
-  const keys = res && res.json ? Object.keys(res.json) : (res ? Object.keys(res) : []);
-  out.appendLine(`[RES] POST ${url} -> ${res && res.status} keys=${(keys||[]).join(',')}`);
-  console.log(`[RES] POST ${url} -> ${res && res.status} keys=${(keys||[]).join(',')}`);
-  if (res && res.json && (res.json.detail || res.json.message)) {
-    out.appendLine(`[RES] detail: ${(res.json.detail || res.json.message)}`);
-  }
-
-  return res;
-}
-
-async function postGateway(path, payload = {}) {
-  const { gatewayUrl } = cfg();
-  const url = `${gatewayUrl}${path}`;
-  const b = (() => { try { return JSON.stringify(payload); } catch { return ''; } })();
-  out.appendLine(`[http] POST ${url} ct=application/json len=${b.length}`);
-  return await httpPostJson(url, payload);
-}
-
-// utils
-async function getJson(url) {
-  try {
-    const r = await serviceRequest('GET', url, { timeoutMs: 15000 });
-    if (!r.ok) return { status: r.status };
-    try { return r.json(); } catch { return { status: r.status }; }
-  } catch (e) {
-    throw new Error(`GET ${url} failed: ${e.message}`);
-  }
-}
-
-/** ---------- Git helpers ---------- */
-// After a code action is applied to a file: with clike.git.autoCommit, commit
-// that file only (argv, no shell). Never `git add -A`, never opens a PR (WP5).
-async function commitAppliedFile(fileUri) {
-  const { gitAutoCommit, gitCommitMessage } = cfg();
-  if (!gitAutoCommit || !fileUri) return;
-  const ws = vscode.workspace.getWorkspaceFolder(fileUri);
-  if (!ws) return;
-  const rel = path.relative(ws.uri.fsPath, fileUri.fsPath);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
-  const runGit = (args) =>
-    new Promise((resolve, reject) => {
-      execFile('git', args, { cwd: ws.uri.fsPath }, (err, stdout, stderr) => {
-        if (err) return reject(new Error(stderr || err.message));
-        resolve(stdout.trim());
-      });
-    });
-  try {
-    await runGit(['add', '--', rel]);
-    await runGit(['commit', '-m', String(gitCommitMessage || 'clike: apply patch (AI)'), '--', rel]);
-    vscode.window.setStatusBarMessage(`Clike: committed ${rel}.`, 3000);
-  } catch (e) {
-    log(`[harperGit] commit skip/failed: ${e.message}`);
-  }
-}
 
 /** ---------- Preview provider for diffs ---------- */
 let clikePreviewProvider;
@@ -3302,14 +1628,6 @@ function ensurePreviewProvider() {
   clikePreviewProvider = new MemContentProvider();
   vscode.workspace.registerTextDocumentContentProvider('clike-preview', clikePreviewProvider);
   return clikePreviewProvider;
-}
-function explicitProviderForModel(model) {
-  const m = String(model || '').trim();
-  if (!m || m === 'auto') return '';
-  if (m.includes(':')) {
-    return m.split(':', 1)[0].trim().toLowerCase();
-  }
-  return '';
 }
 
 function buildModeContract(mode, phase = '') {
@@ -3356,7 +1674,6 @@ function buildModeContract(mode, phase = '') {
   };
 }
 
-
 async function showDiffPreview(originalText, patchedText, title = 'Clike Preview') {
   const provider = ensurePreviewProvider();
   const uid = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8);
@@ -3367,24 +1684,6 @@ async function showDiffPreview(originalText, patchedText, title = 'Clike Preview
   const right = vscode.Uri.from({ scheme: 'clike-preview', path: `/${uid}-right` });
 
   await vscode.commands.executeCommand('vscode.diff', left, right, title, { preview: true });
-}
-
-/** ---------- APPLY “HARDENED�? ---------- */
-// FIX: signature changed — now accepts (targetUri, newContent, lang?, intent?)
-// it used to be called by mistake with "context"
-async function replaceWholeSafe(targetUri, newContent, lang, intent) {
-  // Safety: do not overwrite the file with a short docstring
-  if (intent === 'docstring' && isLikelyShortDocstring(newContent, lang)) {
-    throw new Error('Safety: refusing to replace whole file with a short docstring');
-  }
-  const doc = await vscode.workspace.openTextDocument(targetUri);
-  const editor = await vscode.window.showTextDocument(doc, { preview: false });
-  if (!editor) throw new Error('No active editor for replaceWholeSafe');
-
-  await editor.edit(editBuilder => {
-    const full = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
-    editBuilder.replace(full, newContent);
-  });
 }
 
 async function hardenedApplyFromString(context, input, { withPreview = true } = {}) {
@@ -3480,22 +1779,6 @@ async function hardenedApplyFromString(context, input, { withPreview = true } = 
   await replaceWholeSafe(doc.uri, raw);
   await vscode.commands.executeCommand('workbench.action.files.save');
   vscode.window.showWarningMessage('Clike: raw diff written to file (fallback).');
-}
-
-/** Insert text (docstring) above the selection or at the top of the file */
-async function insertAboveSelection(targetUri, docstring) {
-  const doc = await vscode.workspace.openTextDocument(targetUri);
-  const editor = await vscode.window.showTextDocument(doc, { preview: false });
-  if (!editor) throw new Error('No active editor for insertAboveSelection');
-
-  const sel = editor.selection && !editor.selection.isEmpty ? editor.selection : null;
-  const insertPos = sel ? new vscode.Position(sel.start.line, 0) : new vscode.Position(0, 0);
-
-  await editor.edit(editBuilder => {
-    const textToInsert = (extractCodeBlockOrPlain(docstring) || '').trimEnd() + '\n\n';
-    editBuilder.insert(insertPos, textToInsert);
-  });
-  await vscode.commands.executeCommand('workbench.action.files.save');
 }
 
 /** ---------- Orchestrator-aware Applier ---------- */
@@ -3628,112 +1911,6 @@ async function cmdCheckServices(context) {
   }
 }
 
-function shouldIndexWorkspacePathForRag(relPath) {
-  const p = String(relPath || '').replace(/\\/g, '/');
-
-  const EXCLUDED_PREFIXES = [
-    'runs/',
-    '.clike/sessions/',
-    '.clike/telemetry/',
-    '.clike/eval-check/',
-    '.clike/bin/',
-    '.git/',
-    'node_modules/',
-    'dist/',
-    'build/',
-    'out/',
-    '.next/',
-    '.venv/',
-    '.mypy_cache/',
-  ];
-
-  if (EXCLUDED_PREFIXES.some(prefix => p.startsWith(prefix))) {
-    return false;
-  }
-
-  const INCLUDED_TOP_LEVEL = [
-    'src/',
-    'test/',
-    'tests/',
-    'docs/harper/',
-    'configs/',
-    'prompts/',
-    'README.md',
-    'package.json',
-    'package-lock.json',
-    'requirements.txt',
-    'pyproject.toml',
-    'docker-compose.yml',
-  ];
-
-  return INCLUDED_TOP_LEVEL.some(prefix => p === prefix || p.startsWith(prefix));
-}
-
-async function cmdRagReindex(glob) {
-  const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-  if (!ws) {
-    return vscode.window.showWarningMessage('No workspace open.');
-  }
-
-  // Align the projectId with everything else (Harper, /kit, RAG from chat)
-  const projectId = getProjectId();
-
-  // Collect candidates
-  let uris = [];
-  if (typeof glob === 'string' && glob.trim()) {
-    uris = await vscode.workspace.findFiles(glob.trim(), '**/node_modules/**', 10000);
-  } else {
-    const ok = await vscode.window.showWarningMessage(
-      'This will re-index the whole workspace into RAG (text files only, size-capped). Continue?',
-      { modal: true },
-      'Reindex'
-    );
-    if (ok !== 'Reindex') return;
-    uris = await vscode.workspace.findFiles('**/*', '**/node_modules/**', 20000);
-  }
-
-  const MAX_FILE_BYTES = 512 * 1024; // 512KB per file cap
-  const items = [];
-  for (const uri of uris) {
-    try {
-      const data = await vscode.workspace.fs.readFile(uri);
-      if (!data || data.byteLength === 0) continue;
-      if (data.byteLength > MAX_FILE_BYTES) continue;
-      const buf = Buffer.from(data);
-      if (buf.includes(0)) continue; // skip binaries
-
-      const text = buf.toString('utf8');
-      if (!text.trim()) continue;
-
-      const rel = ws ? vscode.workspace.asRelativePath(uri, false) : uri.fsPath;
-      if (!shouldIndexWorkspacePathForRag(rel)) continue;
-      items.push({ path: rel, text });
-    } catch (e) {
-      console.warn('[RAG] Skipping file', uri.fsPath || uri.toString(), e);
-    }
-  }
-
-  if (!items.length) {
-    vscode.window.showWarningMessage('[RAG] No text files found to index.');
-    return;
-  }
-
-  const { orchestratorUrl } = cfg();
-  const url = '/v1/rag/index';
-
-  try {
-    await postJson(`${orchestratorUrl}${url}`, {
-      project_id: projectId,
-      items
-    });
-    
-    vscode.window.showInformationMessage(`[RAG] Indexed ${items.length} items.`);
-  } catch (e) {
-    vscode.window.showErrorMessage(`[RAG] Index failed: ${String(e)}`);
-  }
-  return items
-}
-
 async function cmdRagSearch(q) {
   const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
   if (!ws) {
@@ -3834,7 +2011,6 @@ async function cmdRagSearch(q) {
   }
 }
 
-
 async function cmdApplyUnifiedDiffHardened(context) {
   try { await runApplyFromClipboard(context, 'diff (hardened)', { treatAsDiff: true }); }
   catch (e) { vscode.window.showErrorMessage(`Clike: apply failed → ${e.message}`); out.appendLine(`[error] ${e.stack || e.message}`); out.show(true); }
@@ -3882,19 +2058,6 @@ async function cmdClearChatSession(context) {
     clikeChatPanel?.webview.postMessage({ type: 'hydrateSession', messages: hist });
   }
 }
-
-
-async function cmdOpenChatSessionFile(context) {
-  const s = context.workspaceState.get('clike.uiState') || { mode: 'free' };
-  const uri = sessionFileUri(s.mode);
-  try {
-    const doc = await vscode.workspace.openTextDocument(uri);
-    await vscode.window.showTextDocument(doc, { preview: false });
-  } catch {
-    vscode.window.showWarningMessage(`CLike: no session file yet for mode ${s.mode}`);
-  }
-}
-
 
 async function cmdSetServiceToken(context) {
   const choice = await vscode.window.showQuickPick(
@@ -4023,7 +2186,6 @@ function activate(context) {
   reg('clike.gitOpenPR', () => vscode.commands.executeCommand('github.createPullRequest'));
   reg('clike.gitSmartPR', async () => { await vscode.commands.executeCommand('git.commit'); await vscode.commands.executeCommand('github.createPullRequest'); });
 
-
   reg('clike.promoteReqSources', async () => {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri;
     if (!root) {
@@ -4055,24 +2217,6 @@ function activate(context) {
   }, 20000));
 
   vscode.window.setStatusBarMessage('Clike: orchestrator+gateway integration ready', 2000);
-}
-
-// After a REQ's KIT is indexed, its files no longer in the KIT leave the memory (removed files,
-// temporary copies indexed by earlier versions). Not when the collection hit its cap: the files past
-// it are still in the KIT.
-async function pruneKitMemory(projectId, reqId, items, maxFiles) {
-  if (!items || !items.length || items.length >= maxFiles) return;
-  try {
-    const { orchestratorUrl } = cfg();
-    const held = await postJson(`${orchestratorUrl}/v1/rag/sources`, { project_id: projectId });
-    if (!held || held.ok === false) return;
-    const stale = staleKitPaths(held.sources, reqId, items.map((i) => i.path));
-    if (!stale.length) return;
-    await postJson(`${orchestratorUrl}/v1/rag/purge`, { project_id: projectId, paths: stale });
-    out.appendLine(`[harperRAG] ${reqId}: ${stale.length} file(s) no longer in the KIT removed from the memory`);
-  } catch (e) {
-    out.appendLine(`[harperRAG] ${reqId}: memory cleanup skipped (${e?.message || e})`);
-  }
 }
 
 // The CLike guide in the Memory panel (memory-guide.js): its indexing state, shown by the panel.
@@ -4164,19 +2308,6 @@ async function memoryAsk(prompt) {
   }
   return { text: String(res?.text || res?.content || ''), by: `☁ ${res?.model || model}` };
 }
-
-function isTextFile(filePath) {
-    const buffer    = Buffer.alloc(4096); // Read the first 4KB
-    const fd        = fsSync.openSync(filePath, 'r');
-    const bytesRead = fsSync.readSync(fd, buffer, 0, 4096, 0);
-    fsSync.closeSync(fd);
-
-    for (let i = 0; i < bytesRead; i++) {
-        if (buffer[i] === 0) return false; // Found a null byte: it is BINARY
-    }
-    return true; // No null byte: it is TEXT
-}
-
 
 const COCKPIT_PREFS_KEY = 'clike.cockpit.prefs';
 // messages that run a command: while one is in flight the layout is not reloaded
@@ -5056,13 +3187,11 @@ async function cmdOpenChat(context) {
             message:msgText
           });
 
-
           msg.__outcome = { project: name, project_root: targetDir, files_created: summary.files_created };
           msg.__result = 'ok';
           // open the new workspace in a new window (not when an agent initialized the open one in place)
           if (!msg.__inPlace) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(targetDir), true);
           //await context.workspaceState.update('clike.initSummary', msgText);
-
 
         } catch (e) {
           console.error('[CLike] harperInit failed:', e);
@@ -5338,7 +3467,6 @@ async function cmdOpenChat(context) {
             panel.webview.postMessage({ type: 'busy', on: false });
             return;
           }
-
 
           
           const profileHint = computeProfileHint(activeMode, activeModel);
@@ -6912,7 +5040,6 @@ async function cmdOpenChat(context) {
       }
       
 
-
       // RAG search requested by the webview (/rag, /ragSearch)
       if (msg.type === 'ragSearch') {
         try {
@@ -6937,7 +5064,6 @@ async function cmdOpenChat(context) {
             query: query.trim(),
             top_k
           });
-
 
           const results = (res && (res.hits || res.results)) || [];
           panel.webview.postMessage({ type: 'ragResults', results, query });
@@ -7287,7 +5413,6 @@ async function cmdOpenChat(context) {
           executionPreference: getDefaultExecutionPreference(),
           localAgentExecutor: getDefaultLocalAgentExecutor(),
 
-
         };
 
         const modeCur  = msg.mode  || ui.mode  || 'free';
@@ -7369,7 +5494,6 @@ async function cmdOpenChat(context) {
         const source = (historyScope === 'allModels')
         ? history
         : historyForThisModel;
-
 
        
         const messages = source.map(b => ({ role: b.role, content: b.content }));
@@ -8655,86 +6779,6 @@ async function cmdOpenChat(context) {
     };
     await handleWebviewMessage(gateMsg);
     if (gateMsg.__report) msg.__report = gateMsg.__report;
-  }
-}
-
-async function showInitSummaryIfPresent(panel, context) {
-  try {
-    const ws = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
-    if (!ws) return;
-    const p = path.join(ws, '.clike', 'last_init_summary.json');
-    out.appendLine (`[CLike] showInitSummaryIfPresent: ${p}`);
-    if (!(await pathExists(p))) return;
-     out.appendLine (`[CLike] showInitSummaryIfPresent file exites`);
-
-    const raw = await fs.readFile(p, 'utf8');
-    const sum = JSON.parse(raw);
-    const msgTxt =  `✅ CLike: project "${sum.project_name}" is ready\n` +
-        `doc_root = ${sum.doc_root}\n` +
-        `Files: ${sum.files_created.join(', ')}\n` +
-        `Next: open README.md, complete IDEA.md, then /spec`
-    panel.webview.postMessage({
-      type: 'echo',
-      message:msgTxt
-    });
-    // Persist for subsequent chat restarts
-    await context.workspaceState.update('clike.initSummary', msgTxt);
-    // optional: rename to avoid repeating
-    const donePath = path.join(ws, '.clike', 'last_init_summary.done.json');
-    await fs.rename(p, donePath).catch(async () => {
-    // if rename fails (e.g. cross-device), fallback: delete
-    await fs.rm(p, { force: true });
-    });
-  } catch (e) {
-    console.warn('[CLike] showInitSummaryIfPresent failed:', e);
-    out.appendLine(`[error] ${e.stack || e.message}`);
-  }
-}
-
-function partitionAttachments(atts) {
-  const inline_files = [];
-  const rag_files = [];
-  for (const a of (atts || [])) {
-    // small or already in memory
-    if (a.content || a.bytes_b64) {
-      inline_files.push({
-        name: a.name || null,
-        path: a.path || null,
-        content: a.content || null,
-        bytes_b64: a.bytes_b64 || null,
-        origin: a.origin || null
-      });
-    } else if (a.path) {
-      // workspace grande → RAG by path
-      rag_files.push({ path: a.path });
-    }
-  }
-  return { inline_files, rag_files };
-}
-
-
-async function fetchJson(url, { signal } = {}) {
-  const res = await serviceRequest('GET', url, { signal });
-  if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
-  return res.json();
-}
-
-async function postJson(url, body, { signal } = {}) {
-  const res = await serviceRequest('POST', url, { body, signal });
-  if (!res.ok) throw new Error(`POST ${url} -> ${res.status} ${res.text}`);
-  return res.json();
-}
-
-// Soft timeout on the extension side
-async function withTimeout(promise, ms) {
-  let to;
-  const t = new Promise((_, rej) => {
-    to = setTimeout(() => rej(new Error(`Timeout after ${ms}ms`)), ms);
-  });
-  try {
-    return await Promise.race([promise, t]);
-  } finally {
-    clearTimeout(to);
   }
 }
 
