@@ -169,8 +169,9 @@ The current architecture supports two execution paths for compatible Harper work
 - canonical authority for eval/gate outcomes (the eval always runs in the CLike sandbox)
 
 ### Local agent path
-- extension builds `AGENT_EXECUTION_CONTEXT.json`
-- extension invokes a local executor (`claude_code` or `gpt_codex`)
+- the orchestrator's package carries `AGENT_EXECUTION_CONTEXT.json` and the prompt; the extension writes them
+  in the KIT tree
+- extension invokes a local executor (`claude_code`, `gpt_codex` or `opencode`)
 - local executor writes within the write roots of its phase: Harper documents for IDEA … PLAN and
   EXTEND, candidate files under `runs/kit/<REQ-ID>/...` for KIT, the solution for FINALIZE
 - extension may still fall back to cloud path if local execution is unavailable or restricted

@@ -264,7 +264,8 @@ async def chat_completions(req: ChatRequest,  request: Request):
         ep = catalog_endpoint(resolved_entry, provider)
         data = await oai.chat(ep.base_url, ep.api_key, model, messages, temperature=temperature,
                               max_tokens=max_tokens, tools=tools, tool_choice=tool_choice,
-                              response_format=response_format, timeout=timeout, compatible=True)
+                              response_format=response_format, timeout=timeout, compatible=True,
+                              sampling=dict(ep.sampling))
         return raise_for_provider_failure(data, model)
     elif provider == "anthropic":
         if not ANTHROPIC_API_KEY:

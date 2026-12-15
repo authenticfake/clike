@@ -63,8 +63,8 @@ function executionPreferenceRequestsLocalAgent(pref) {
 // a package in, files written in the workspace, a machine-readable run out (getExecutorConfig,
 // withMachineReadableOutput, parseLocalAgentRun).
 const HARPER_EXECUTORS = ['claude_code', 'gpt_codex', 'opencode'];
-// The free and coding chat use each agent's own interactive protocol (agent-chat.js).
-const CHAT_EXECUTORS = ['claude_code', 'gpt_codex'];
+// The free and coding chat use each agent's own protocol (agent-chat.js).
+const CHAT_EXECUTORS = ['claude_code', 'gpt_codex', 'opencode'];
 
 function localAgentSupportsPhase(executorId, phase, settings) {
   const normalized = normalizeLocalAgentExecutor(executorId);
@@ -486,6 +486,23 @@ function resolveSelectedLocalAgentExecutor(settings, requestedExecutor, phase) {
   return null;
 }
 
+/**
+ * Why no local agent can serve this phase, naming every agent: off in the settings, not on the PATH, or
+ * not an agent of this phase (OpenCode and the Free/Coding chat).
+ */
+function describeLocalAgentUnavailability(settings, phase) {
+  const availability = detectLocalAgentAvailability(settings);
+  const reasons = HARPER_EXECUTORS.map((id) => {
+    const cfg = getExecutorConfig(id, settings);
+    const why = !localAgentSupportsPhase(id, phase, settings) ? 'runs only the Harper phases'
+      : !cfg.enabled ? 'turned off in the settings'
+        : !availability?.[id]?.available ? `${cfg.command} not found` : 'available';
+    return `${buildLocalAgentDisplayLabel(id)}: ${why}`;
+  });
+  return `No local agent can answer here (${reasons.join('; ')}). Install or enable Claude Code, Codex or OpenCode, ` +
+    'or switch Execution away from "agent only".';
+}
+
 // Cloud/gateway provider keys. Local agents authenticate via their own CLI
 // login/session (e.g. the Claude subscription), so by default we do NOT forward
 // these into the agent process: Claude Code prefers ANTHROPIC_API_KEY and
@@ -530,7 +547,7 @@ function buildLocalAgentEnv(baseEnv, overrides = {}) {
 
 // Build the CLI args that pin the model for a local-agent invocation. Returns
 // an empty array when no model is configured (the CLI then uses its own default).
-// Claude and Codex both accept `--model <id>` (Codex also `-m`). For Claude an
+// Claude, Codex and OpenCode all accept `--model <id>` (Codex also `-m`; OpenCode provider/model). For Claude an
 // alias like 'opus'/'sonnet' resolves to the latest model of that tier.
 function buildLocalAgentModelArgs(executorId, executorConfig) {
   const model = String((executorConfig && executorConfig.model) || '').trim();
@@ -793,6 +810,7 @@ module.exports = {
   normalizeLocalAgentExecutor,
   executionPreferenceRequestsLocalAgent,
   resolveSelectedLocalAgentExecutor,
+  describeLocalAgentUnavailability,
   getExecutorConfig,
   resolveLocalAgentTimeoutMinutes,
   timeoutSettingKey,

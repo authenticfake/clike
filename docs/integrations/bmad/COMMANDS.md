@@ -2,7 +2,7 @@
 
 Existing Harper commands remain unchanged. BMAD support is added through optional methodology flags that enrich phase behavior without changing who owns the phase.
 
-The important distinction is that methodology is not execution. `--methodology bmad --agent developer` asks CLike to use BMAD-style developer guidance for the phase. It does not select Claude Code, Codex CLI, a cloud model, or any other executor.
+The important distinction is that methodology is not execution. `--methodology bmad --agent developer` asks CLike to use BMAD-style developer guidance for the phase. It does not select Claude Code, Codex CLI, OpenCode, a cloud model, or any other executor.
 
 ## Flags
 

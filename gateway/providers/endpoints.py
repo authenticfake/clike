@@ -34,7 +34,7 @@ import ipaddress
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -46,6 +46,10 @@ _RESERVED_ENV_PREFIX = "CLIKE_"
 _LOCAL_HOSTNAMES = frozenset({"localhost", "host.containers.internal", "host.docker.internal"})
 # A local server with no key still needs a bearer value; vLLM and SGLang document this one.
 _NO_KEY = "EMPTY"
+# Sampling a catalog entry may set for its model (the values its makers recommend; many open-weight
+# models repeat themselves at the low temperatures CLike asks for). Numbers only, nothing else.
+SAMPLING_KEYS = frozenset({"temperature", "top_p", "top_k", "min_p", "repetition_penalty",
+                           "presence_penalty", "frequency_penalty"})
 
 
 class EndpointError(ValueError):
@@ -61,6 +65,7 @@ class Endpoint:
     base_url: str
     api_key: str
     local: bool
+    sampling: Mapping[str, float] = field(default_factory=dict)
 
 
 def is_openai_compatible(provider: Any) -> bool:
@@ -131,6 +136,18 @@ def endpoint_problems(entry: Mapping[str, Any]) -> list[str]:
         problems.append("api_key_env is required for a remote server")
     if entry.get("local") is True and not is_local_base_url(base_url):
         problems.append(f"local: true but base_url '{base_url}' is not a local server")
+    return problems + sampling_problems(entry.get("sampling"))
+
+
+def sampling_problems(sampling: Any) -> list[str]:
+    if sampling is None:
+        return []
+    if not isinstance(sampling, Mapping):
+        return ["sampling must be a mapping of sampling parameters"]
+    problems = [f"sampling: unknown parameter '{k}' (one of {', '.join(sorted(SAMPLING_KEYS))})"
+                for k in sampling if k not in SAMPLING_KEYS]
+    problems += [f"sampling: '{k}' must be a number" for k, v in sampling.items()
+                 if k in SAMPLING_KEYS and (isinstance(v, bool) or not isinstance(v, (int, float)))]
     return problems
 
 
@@ -150,7 +167,8 @@ def resolve_endpoint(entry: Mapping[str, Any] | None, env: Mapping[str, str] | N
     api_key = (env.get(key_env) or "").strip() if key_env else ""
     if key_env and not api_key:
         raise EndpointError(f"{key_env} is not set", missing_key=key_env)
-    return Endpoint(base_url=base_url, api_key=api_key or _NO_KEY, local=is_local_base_url(base_url))
+    return Endpoint(base_url=base_url, api_key=api_key or _NO_KEY, local=is_local_base_url(base_url),
+                    sampling=dict(entry.get("sampling") or {}))
 
 
 def availability(entry: Mapping[str, Any], env: Mapping[str, str] | None = None) -> dict[str, Any]:

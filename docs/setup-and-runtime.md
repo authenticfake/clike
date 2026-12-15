@@ -194,6 +194,13 @@ validator at start-up and on every call:
 - Only an entry with `enabled: true` can be called; keep templates disabled.
 - For `never_send_source_to_cloud` and `prefer_local_for_codegen`, a model is local only when its entry says
   `local: true` and its `base_url` is local.
+- `sampling` (optional) sets the values the model's makers recommend: `temperature`, `top_p`, `top_k`, `min_p`,
+  `repetition_penalty`, `presence_penalty`, `frequency_penalty`, numbers only; anything else is a catalog error.
+  They replace the phase's temperature: many open-weight models repeat themselves at low temperatures until the
+  output limit runs out. Example: `sampling: { temperature: 0.7, top_p: 0.8, top_k: 20 }`.
+
+An enabled `local: true` entry is also a model of the OpenCode agent (`clike/<name>`): CLike passes it to OpenCode,
+with its sampling and limits, each time it starts it ([local agents](local-agents.md#the-third-local-agent-opencode)).
 
 Two older provider names the catalog validator already accepted are aliases of the same kind. Calls use the
 chat API with `max_tokens`; the file contract travels in the prompt (no `response_format`), as for the other
@@ -276,6 +283,13 @@ Current extension settings include:
 - `clike.localAgent.codex.command`
 - `clike.localAgent.codex.model`
 - `clike.localAgent.codex.sandboxMode`
+
+### OpenCode
+- `clike.opencode.enabled`
+- `clike.opencode.command`
+- `clike.opencode.model`
+- `clike.opencode.variant`
+- `clike.opencode.timeoutMinutes`
 
 ### Git
 Automation is **off by default** (see [git-and-promotion.md](git-and-promotion.md)):

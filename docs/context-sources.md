@@ -2,7 +2,7 @@
 
 The project files the Harper phases read as context, declared in `.clike/context.yaml`
 (created by `/init`). They reach both runners: the cloud phase message and the local agent
-(Claude Code / Codex).
+(Claude Code / Codex / OpenCode).
 
 ```yaml
 version: 1

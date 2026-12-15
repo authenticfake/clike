@@ -171,6 +171,27 @@ def _snapshot(root: Path) -> Dict[str, float]:
             if p.is_file() and ".git/" not in p.as_posix()}
 
 
+def opencode_env(client: "Client", base_env: Dict[str, str]) -> Dict[str, str]:
+    """As the extension (opencode-catalog.js): the catalog's local models as OpenCode models
+    (clike/<name>) through OPENCODE_CONFIG_CONTENT; a value already exported wins on a clash."""
+    try:
+        r = client.http.get(f"{ORCH}/v1/agents/opencode/config")
+        ours = ((r.json() or {}).get("config") or {}).get("provider") or {} if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        ours = {}
+    if not ours:
+        return {}
+    theirs: Dict[str, Any] = {}
+    if base_env.get("OPENCODE_CONFIG_CONTENT", "").strip():
+        try:
+            theirs = json.loads(base_env["OPENCODE_CONFIG_CONTENT"])
+        except ValueError:
+            return {}
+        if not isinstance(theirs, dict):
+            return {}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps({**theirs, "provider": {**ours, **(theirs.get("provider") or {})}})}
+
+
 def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Path, executor: str, agent_model: str) -> Dict[str, Any]:
     """Like the extension with execution = agent: package -> CLI in the workspace -> /local-agent/complete."""
     t0 = time.time()
@@ -208,6 +229,8 @@ def run_agent_phase(client: "Client", phase: str, body: Dict[str, Any], root: Pa
             extra += ["--sandbox", "workspace-write"]
         args[at:at] = [*extra, "--skip-git-repo-check"]
     env = {**{k: v for k, v in os.environ.items() if k not in _SECRET_ENV}, "PWD": str(root)}  # as the extension
+    if executor == "opencode":
+        env.update(opencode_env(client, env))
     cmd = [{"claude_code": "claude", "opencode": "opencode"}.get(executor, "codex"), *args]
     stdin = None
     if inv.get("prompt_transport") == "stdin":

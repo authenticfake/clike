@@ -677,7 +677,7 @@ function classifyBlockedLocalAgentOutput({ stdout = '', stderr = '' } = {}) {
       return {
         code: 'LOCAL_AGENT_AUTH_REQUIRED',
         message:
-          'Local agent authentication is required. Run the Claude/Codex CLI login flow ' +
+          'Local agent authentication is required. Run the agent\'s login (claude, codex login, opencode auth login) ' +
           'or configure the explicit local-agent auth environment.',
         evidence: match[0],
       };

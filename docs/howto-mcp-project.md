@@ -71,7 +71,7 @@ material in `docs/harper/ux/`, background in `docs/reference/`).
 | EVAL with repair | `eval_run {req_id: "REQ-001", fix: true, hint?: "..."}` |
 | GATE | `gate_check {req_id: "REQ-001"}` — reuses the eval verdict when nothing changed since it passed; on PASS the REQ is promoted |
 | Repeat | `harper_next_action` until it answers `finalize_only` |
-| All REQs unattended | `harper_autopilot {action: "start", max_reqs?: N, executor?: "cloud"\|"codex"\|"claude", methodology?: "bmad"}` (returns at once), then `{action: "status"}` every few minutes; `{action: "stop"}` after the current step (see below) |
+| All REQs unattended | `harper_autopilot {action: "start", max_reqs?: N, executor?: "cloud"\|"codex"\|"claude"\|"opencode", methodology?: "bmad"}` (returns at once), then `{action: "status"}` every few minutes; `{action: "stop"}` after the current step (see below) |
 | FINALIZE | `harper_run_phase {phase: "finalize"}` (`confirm: true` to run it with REQs not promoted) |
 | Read state | clike: `harper_plan_read`, `harper_req_list`, `harper_status_read`, `eval_read_summary {project_root, req_id}`, `gate_read_decision {project_root, req_id}` |
 
@@ -99,7 +99,7 @@ independent REQs go on; a quota or rate limit, or CLike's services down, waits a
 resumes where the repository says each REQ is, and by itself after VS Code restarts. It stops
 before finalize.
 
-The KIT executor (cloud model, Codex, Claude Code) is the one set in VS Code, or `executor` for this
+The KIT executor (cloud model, Codex, Claude Code, OpenCode) is the one set in VS Code, or `executor` for this
 run (restored at the end); `methodology: "bmad"` runs the KIT as the BMAD developer and the eval with
 the QA advisory. The agent that calls MCP only starts and reads the run: it can be Claude Code while
 Codex writes the KITs, or the other way round. Waiting needs no agent: `scripts/clike-autopilot.sh` (macOS,

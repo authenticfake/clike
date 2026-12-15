@@ -258,7 +258,7 @@ offers to configure and start the solution on the developer's machine. See `comm
 
 ## Cloud and local agents get the same context
 
-A local agent (Codex, Claude Code) reads the workspace; a cloud model sees only its prompt. CLike
+A local agent (Codex, Claude Code, OpenCode) reads the workspace; a cloud model sees only its prompt. CLike
 puts in the prompt what the local agent would read, bounded:
 
 - **KIT** (base, acceptance stage, follow-ups, repairs): TECH_CONSTRAINTS, IDEA, SPEC, the REQ and

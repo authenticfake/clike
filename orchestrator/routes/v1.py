@@ -19,6 +19,8 @@ from pptx import Presentation  # .pptx
 import uuid
 from services.mode_contracts import normalize_mode_contract, validate_chat_contract, apply_generate_contract
 from services.execution_policy import normalize_execution_preference
+from services.local_agent.opencode_config import opencode_config
+from services.reply_language import language_reminder
 
 # splitter (some functions may be unused, but we keep the imports for compat)
 from utils.service_auth import internal_auth_headers
@@ -465,12 +467,24 @@ def _provider_unavailable_envelope(provider: str, model: str, providers_snapshot
 _LOCAL_EXEC_PREFS = {"prefer_local_agent", "local_agent_only"}
 _ROLE_LABEL = {"system": "System", "user": "User", "assistant": "Assistant"}
 
+# The chat answers in the language the user writes in, with every model and agent: the instructions and the
+# context are in English and earlier turns may be in another language, and a model otherwise follows those.
+REPLY_LANGUAGE = (
+    "Reply in the language of the user's latest message (Italian, Spanish, French, English or any other), "
+    "even when these instructions, the context or earlier turns are in another language. Code, identifiers "
+    "and file contents follow the project's conventions."
+)
+# Repeated after the user's turn in an agent's prompt: what a model reads last weighs most, and an agent
+# also has its own instructions (in English) and session.
+LANGUAGE_REMINDER = "(Reply in the language of the user's latest message above.)"
+
 _CODING_LOCAL_SYSTEM = (
     "You are CLike, an expert engineer running locally inside the user's workspace. "
     "Generate exactly what the user asks (documentation, code, functions, images, etc.) "
     "as real files written under the directory '{output_root}/' (create it and any "
     "subdirectories as needed). Do not modify files outside '{output_root}/'. "
-    "When finished, print a short plain-text summary of what you created."
+    "When finished, print a short plain-text summary of what you created. "
+    + REPLY_LANGUAGE
 )
 
 
@@ -483,7 +497,8 @@ _HARPER_LOCAL_SYSTEM = (
     "'{output_root}/' (create it and any subdirectories as needed). Do not modify files outside "
     "'{output_root}/': the Harper artifacts (docs/harper, runs/, plan.json, sources of promoted "
     "REQs) are changed only through the CLike phase commands (/spec, /plan, /kit, /eval, /gate), "
-    "which you may suggest. When you created files, end with a short plain-text list of them."
+    "which you may suggest. When you created files, end with a short plain-text list of them. "
+    + REPLY_LANGUAGE
 )
 
 
@@ -499,6 +514,13 @@ def _flatten_msgs_to_prompt(msgs: List[Dict[str, Any]]) -> str:
         if content:
             parts.append(f"{role}:\n{content}")
     return "\n\n".join(parts).strip()
+
+
+def _local_agent_prompt(msgs: List[Dict[str, Any]], body: Dict[str, Any]) -> str:
+    """The prompt of an agent's chat turn: the conversation (or, resumed, the context and the new turn),
+    then the language reminder, naming the language of the user's latest message when it is clear."""
+    latest = next((str(m.get("content") or "") for m in reversed(msgs or []) if str(m.get("role") or "").lower() == "user"), "")
+    return f"{_flatten_msgs_to_prompt(_agent_turn_messages(msgs, body))}\n\n{language_reminder(latest, LANGUAGE_REMINDER)}"
 
 
 def _agent_turn_messages(msgs: List[Dict[str, Any]], body: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -548,6 +570,15 @@ async def list_models(
             models = _filter_by_modality(models, modality)
 
         return {"version": "1.0", "models": models, "providers": providers}
+    except Exception as ex:
+        raise HTTPException(502, f"cannot load models: {type(ex).__name__}: {ex}")
+
+@router.get("/agents/opencode/config")
+async def opencode_agent_config():
+    """The catalog's local models as OpenCode configuration: the extension and the benchmark pass it
+    in OPENCODE_CONFIG_CONTENT, so they are OpenCode models (clike/<name>) with nothing to configure."""
+    try:
+        return opencode_config(await _load_models_or_fallback())
     except Exception as ex:
         raise HTTPException(502, f"cannot load models: {type(ex).__name__}: {ex}")
 
@@ -617,7 +648,7 @@ async def chat( req: Request):
             break
 
     # system + context
-    sysmsg = {"role":"system","content":"You are CLike, a helpful and expert full-stack software engineering copilot."}
+    sysmsg = {"role": "system", "content": "You are CLike, a helpful and expert full-stack software engineering copilot. " + REPLY_LANGUAGE}
     msgs = [sysmsg] + list(messages)
     project_id = _rag_project_id(body)
 
@@ -645,7 +676,7 @@ async def chat( req: Request):
         if str(body.get("mode") or "").strip().lower() == "harper":
             output_root = f"generated/{_short_id(8)}"
             harper_sys = {"role": "system", "content": _HARPER_LOCAL_SYSTEM.format(output_root=output_root)}
-            prompt = _flatten_msgs_to_prompt(_agent_turn_messages([harper_sys] + msgs, body))
+            prompt = _local_agent_prompt([harper_sys] + msgs, body)
             log.info("chat local-execution package: mode=harper run=%s root=%s executor=%s", run_id, output_root, body.get("localAgentExecutor"))
             return _local_execution_package(
                 mode="harper",
@@ -654,7 +685,7 @@ async def chat( req: Request):
                 run_id=run_id,
                 output_root=output_root,
             )
-        prompt = _flatten_msgs_to_prompt(_agent_turn_messages(msgs, body))
+        prompt = _local_agent_prompt(msgs, body)
         log.info("chat local-execution package: mode=free run=%s executor=%s", run_id, body.get("localAgentExecutor"))
         return _local_execution_package(
             mode="free",
@@ -1210,7 +1241,7 @@ async def generate(req: Request):
         write_sys = {"role": "system", "content": _CODING_LOCAL_SYSTEM.format(output_root=output_root)}
         local_msgs = [write_sys] + list(messages)
         local_msgs = await _augment_messages_with_context(local_msgs, inline_files, rag_files, user_query, project_id)
-        prompt = _flatten_msgs_to_prompt(_agent_turn_messages(local_msgs, body))
+        prompt = _local_agent_prompt(local_msgs, body)
         run_id = str(body.get("runId") or gen_id)
         log.info("generate local-execution package: mode=coding run=%s root=%s executor=%s", run_id, output_root, body.get("localAgentExecutor"))
         return _local_execution_package(

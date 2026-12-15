@@ -1,5 +1,5 @@
 // Validation of the model a local agent runs with (clike.localAgent.codex.model,
-// clike.claudeCode.model). An invalid id used to surface only after the run, as a
+// clike.claudeCode.model, clike.opencode.model). An invalid id used to surface only after the run, as a
 // 404 from the provider; now it is rejected before the agent starts, on every run,
 // until the setting is fixed.
 const fs = require('fs');
@@ -60,7 +60,7 @@ function closestModel(model, known) {
   return best;
 }
 
-function validateAgentModel({ executorId, model, codexModels = null } = {}) {
+function validateAgentModel({ executorId, model, codexModels = null, opencodeModels = null } = {}) {
   const value = String(model || '').trim();
   const executor = String(executorId || '').trim().toLowerCase();
   if (!value) return { ok: true };
@@ -83,15 +83,30 @@ function validateAgentModel({ executorId, model, codexModels = null } = {}) {
   }
 
   if (executor === 'opencode') {
-    // provider/model, as `opencode models` lists them (opencode/…, a provider of opencode.json…)
-    if (/^[A-Za-z0-9][\w.-]*\/[\w.:@/+-]+$/.test(value)) return { ok: true };
+    // provider/model, as `opencode models` lists them (its own providers and the catalog's clike/<name>)
+    if (Array.isArray(opencodeModels) && opencodeModels.length) {
+      if (opencodeModels.includes(value)) return { ok: true };
+      const suggestion = closestModel(value, opencodeModels);
+      return {
+        ok: false,
+        code: 'LOCAL_AGENT_MODEL_INVALID',
+        setting: 'clike.opencode.model',
+        suggestion,
+        message:
+          `OpenCode model "${value}" is not one OpenCode knows` +
+          (suggestion ? ` — did you mean "${suggestion}"?` : '.') +
+          ` Available: ${opencodeModels.join(', ')}. ` +
+          'Choose it in the Agent model menu (or /agent-model opencode <model>), or leave it empty for the OpenCode default.',
+      };
+    }
+    if (/^[A-Za-z0-9][\w.-]*\/[\w.:@/+-]+$/.test(value)) return { ok: true, unchecked: true };
     return {
       ok: false,
       code: 'LOCAL_AGENT_MODEL_INVALID',
       setting: 'clike.opencode.model',
       suggestion: '',
       message:
-        `OpenCode model "${value}" is not in the provider/model form (e.g. local/qwen3-coder-30b, opencode/<model>): ` +
+        `OpenCode model "${value}" is not in the provider/model form (e.g. clike/local-coder, opencode/<model>): ` +
         'run `opencode models` for the list. Fix clike.opencode.model, or leave it empty for the OpenCode default.',
     };
   }
@@ -121,7 +136,7 @@ function validateAgentModel({ executorId, model, codexModels = null } = {}) {
  * API ids of CLike's cloud catalog: listing the catalog proposed ids Codex refuses and hid the ones
  * it accepts. Each id says whether the cloud catalog has it too (same model in both executions).
  */
-function agentModelListMessage({ codexModels = null, catalog = [] } = {}) {
+function agentModelListMessage({ codexModels = null, catalog = [], opencode = null } = {}) {
   const names = (provider) => [...new Set((catalog || [])
     .filter((m) => String(m.provider || '').toLowerCase() === provider)
     .flatMap((m) => [String(m.name || '').trim(), String(m.remote_name || '').trim()])
@@ -134,7 +149,10 @@ function agentModelListMessage({ codexModels = null, catalog = [] } = {}) {
     : `Codex: the login's model list is not available (~/.codex/models_cache.json appears after a Codex run); ` +
       `set the id your Codex login supports`;
   const claude = `Claude Code: opus, sonnet, haiku (latest of that tier), or an id: ${[...new Set(cloudAnthropic)].join(', ') || 'see your Claude login'}`;
-  return `ℹ Agent models you can set with /agent-model —\n${claude}\n${codex}\n` +
+  const oc = opencode && Array.isArray(opencode.models)
+    ? `OpenCode: ${opencode.models.join(', ') || 'no model yet (enable a local model in the catalog, or add a provider to OpenCode)'}`
+    : `OpenCode: ${(opencode && opencode.problem) || 'not checked'}`;
+  return `ℹ Agent models you can set with /agent-model —\n${claude}\n${codex}\n${oc}\n` +
     'Cloud models are chosen in the chat model selector, separately: changing one does not change the other.';
 }
 

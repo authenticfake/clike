@@ -39,21 +39,28 @@ disk, and a machine with 48 GB of memory or more (only a small part of the model
 answers fast). A smaller machine: set `MLX_MODEL` / `GGUF_MODEL` to a smaller model of the same family; as
 a rule a 4-bit model takes its parameter count in billions × 0.6 GB, plus room for the context (`CTX`,
 65536 by default). `PORT` changes the port (8100 by default; 8000 and 8080 are the CLike services).
+On Apple silicon the server keeps at most two past prompts' caches in memory, 4 GB in all (`PROMPT_CACHE`,
+`PROMPT_CACHE_GB`): its default of ten grew to several GB during a chat, until the GPU ran out of memory.
 
 The model is always served under the name `default_model`, so the configuration below is the same on every
 machine and with either engine.
 
 ## Use it in CLike
 
-**Cloud execution.** `scripts/local-model.sh catalog` prints the catalog entry: add it to
-`configs/models.yaml` and choose `local:coder` as the cloud model. The gateway runs in a container and
-reaches your machine at `host.containers.internal` (Podman) or `host.docker.internal` (Docker). With
-`routing.never_send_source_to_cloud` in the catalog, this is the only kind of model CLike calls.
+`scripts/local-model.sh catalog` prints the catalog entry: add it to `configs/models.yaml`. That one entry
+serves both executions.
 
-**Agent execution.** `scripts/local-model.sh opencode` prints the provider block for the agent's own
-configuration (`~/.config/opencode/opencode.json`; on Windows `%USERPROFILE%\.config\opencode\opencode.json`).
-Then set `clike.opencode.model` to `local/default_model` (or `/agent-model opencode local/default_model`) and
-choose the agent with `/agent-default opencode`.
+- **Cloud execution.** Choose `local:coder` in the cloud model selector. The gateway runs in a container and
+  reaches your machine at `host.containers.internal` (Podman) or `host.docker.internal` (Docker). With
+  `routing.never_send_source_to_cloud` in the catalog, this is the only kind of model CLike calls.
+- **Agent execution.** Choose **OpenCode** in the Agent selector of the Cockpit (or `/agent-default opencode`),
+  then `clike/local-coder` in the Agent model menu. CLike gives OpenCode the catalog's local models each time it
+  starts it, so there is nothing to write in OpenCode's own configuration, and the model runs with the same
+  sampling and limits as in the cloud execution.
+
+The entry's `sampling` sets the values the model's makers recommend. Many open-weight models repeat themselves at
+the low temperatures CLike asks for, until the output limit runs out; with `sampling`, the model's own values
+replace the phase's temperature, in both executions.
 
 ## What to expect
 
@@ -70,5 +77,11 @@ the cloud execution, `--runner agent --executor opencode` for the agent).
 | `scripts/local-model.sh check`: no server | start `serve` first; another program on the port → `PORT=8101` for both |
 | the gateway cannot reach the model (connection refused) | the server must be up before the call; with Docker use `host.docker.internal` in the catalog entry |
 | very slow first answer | the first request loads the model into memory (tens of seconds); the following ones are fast |
-| out of memory | a smaller model (`MLX_MODEL` / `GGUF_MODEL`) or a smaller `CTX` |
-| `LOCAL_AGENT_MODEL_INVALID` | `clike.opencode.model` must be `provider/model`, e.g. `local/default_model` |
+| `Insufficient Memory` in the server's output, answers stop | the GPU ran out of memory: stop the server (Ctrl-C) and start it again; keep `PROMPT_CACHE` low, close other heavy programs |
+| the answer mixes languages (an Italian sentence goes on in English) | the default model is made for code and writes other languages less well; CLike asks every model to reply in the language of your latest message and names it, which a general-purpose model follows |
+| out of memory, the machine swaps | the model's memory grows with the prompt: a long phase (a plan, a KIT) can take 10 GB or more on top of the model. Stop the server when you do not use it, close other heavy programs, or set a smaller `CTX` (e.g. `CTX=32768`) or a smaller model |
+| a phase stops at the output limit, the text repeats | add the model's recommended `sampling` to its catalog entry (see above) |
+| the Agent model menu says OpenCode is not installed | install it (`npm i -g opencode-ai`) or set `clike.opencode.command` to its path |
+| `clike/local-coder` is not in the Agent model menu | the entry must be `enabled: true` and `local: true`, with a `base_url` your machine reaches (a compose service name is reachable only inside the containers) |
+| `LOCAL_AGENT_MODEL_INVALID` | the model is not one OpenCode lists: choose it in the Agent model menu (`/agent-model list` shows them) |
+| free the disk | the model is in the Hugging Face cache: `~/.cache/huggingface/hub/` (delete its folder there) |

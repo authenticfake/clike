@@ -827,11 +827,11 @@ var HELP_COMMANDS = [
   {cmd:'/plan --methodology bmad --agent pm', desc:'Plans with BMAD product slicing and acceptance guidance'},
   {cmd:'/spec --methodology bmad --agent ux', desc:'Builds SPEC guidance with UX journeys, states, and accessibility focus'},
   {cmd:'/agent-session [new|new all]', desc:'Agent chat sessions: shows them; new starts a new conversation with the agent in the current mode (new all: every mode)'},
-  {cmd:'/agent-model list', desc:'Lists the models you can set: Codex from your Codex login, Claude Code its aliases (opus, sonnet, haiku) and the Claude ids of the catalog; (cloud too) marks a model the cloud selector has as well. The cloud model is chosen in the chat model selector, separately'},
-  {cmd:'/agent-model [claude|codex|opencode] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id; opencode: provider/model as "opencode models" lists them). Applies to chat and Harper phases (OpenCode: Harper phases); saved in the workspace settings'},
-  {cmd:'/agent-default codex|claude|opencode|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode; OpenCode runs the Harper phases)'},
+  {cmd:'/agent-model list', desc:'Lists the models you can set: Codex from your Codex login, Claude Code its aliases (opus, sonnet, haiku) and the Claude ids of the catalog, OpenCode the models it lists (the local models of the CLike catalog as clike/<name>); (cloud too) marks a model the cloud selector has as well. The cloud model is chosen in the chat model selector, separately'},
+  {cmd:'/agent-model [claude|codex|opencode] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id; opencode: provider/model as "opencode models" lists them; the local models of the CLike catalog are clike/<name>, configured by CLike). Applies to chat and Harper phases; saved in the workspace settings'},
+  {cmd:'/agent-default codex|claude|opencode|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode)'},
   {cmd:'Agent chat (execution = agent)', desc:'Free: questions only, nothing is written. Coding and Harper free text: the agent can also create files, only under generated/<id>/ (Harper artifacts change only through /spec, /plan, /kit, ...)'},
-  {cmd:'Settings (agent chat)', desc:'clike.agentChat.approvals: ask (default) — in Coding and Harper every edit/command of Claude Code or Codex waits for Allow / Allow all this turn / Deny, writes outside generated/ are denied; auto — no questions'},
+  {cmd:'Settings (agent chat)', desc:'clike.agentChat.approvals: ask (default) — in Coding and Harper every edit/command of Claude Code or Codex waits for Allow / Allow all this turn / Deny, writes outside generated/ are denied; auto — no questions. OpenCode does not ask: it writes only under generated/ and runs no command'},
   {cmd:'Settings (eval tools)', desc:'clike.evalTools.install: ask (default) — before an eval or gate CLike finds the native tools the REQ needs (environment.tools in ci/LTC.json, programs the code runs, a check that stopped on a missing program) and asks Install / Always for this project / No; always installs from the catalog without asking; never does not install. .clike/eval-tools.yaml: tools approved for the project (installed without asking) and custom conda-forge entries — see docs/auto-eval.md'},
   {cmd:'Settings (auto-eval)', desc:'clike.autoEval.maxCycles (2), clike.autoEval.extraCyclesOnProgress (3), clike.autoEval.afterKit, clike.autoEval.agentEvalChecks (8: re-runs of failed checks a local agent may do in the sandbox while it repairs), clike.eval.regression (on), clike.gate.strictWarnings, clike.kit.acceptanceFirst — see docs/auto-eval.md'},
   {cmd:'/finalize', desc:'Brings the promoted solution to running and configured (asks first if some REQs are not promoted). The REQ tests are not run again (the gates did): CLike installs, builds, configures, starts and smoke-checks the solution in the sandbox, repairing until it passes. Writes docs/harper/FINALIZE_REPORT.md (how to start and see it, configuration, missing information, what changed and why), scripts/setup_local + start_solution_local, docs/harper/SOLUTION_EVAL.md; then offers to configure and start it locally'},
@@ -3275,7 +3275,7 @@ function ckRenderConfig() {
     var current = who === 'claude' ? (a.claude_model || '') : who === 'opencode' ? (a.opencode_model || '') : (a.codex_model || '');
     var list = ((a.models || {})[who]) || [];
     am.dataset.agent = who;
-    am.title = 'Model of ' + ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode (provider/model)' }[who]) + ' (/agent-model ' + who + ' <model>)';
+    am.title = 'Model of ' + ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode (its own models and the local catalog models, clike/<name>)' }[who]) + ' (/agent-model ' + who + ' <model>)';
     am.innerHTML = '';
     if (list.length) {
       if (current && list.indexOf(current) < 0) {
@@ -3288,11 +3288,21 @@ function ckRenderConfig() {
       am.value = current;
       am.style.display = '';
       amText.style.display = 'none';
+    } else if (who === 'opencode' && a.opencode_problem) {
+      // OpenCode cannot be used: the menu says why (and how to fix it) instead of an empty field
+      var why = ckEl('option', '', '⚠ ' + a.opencode_problem);
+      why.value = current;
+      am.appendChild(why);
+      am.value = current;
+      am.title = a.opencode_problem;
+      am.style.display = '';
+      amText.style.display = 'none';
     } else {
       am.style.display = 'none';
       amText.style.display = '';
       amText.value = current;
-      amText.title = who === 'codex' ? 'The models of the Codex login appear after a first Codex run (~/.codex/models_cache.json)' : '';
+      amText.title = who === 'codex' ? 'The models of the Codex login appear after a first Codex run (~/.codex/models_cache.json)'
+        : who === 'opencode' ? 'OpenCode lists no model yet: enable a local model in the CLike catalog, or add a provider to OpenCode' : '';
     }
   }
   var cloudOnly = currentExecution() === 'cloud_only';

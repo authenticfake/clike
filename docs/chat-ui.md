@@ -55,7 +55,7 @@ VS Code settings (`Ctrl/Cmd+,`, search `clike`), or `settings.json`:
 | `clike.localAgent.preferredExecutor` | `gpt_codex` | the local agent selected at start |
 | `clike.chat.maxInMemoryMessages` | `50` | how many messages the chat keeps on screen (older ones stay in the history) |
 | `clike.chat.persistDir` | `.clike/sessions` | where the conversations of the **History** are saved |
-| `clike.agentChat.approvals` | `ask` | in Coding mode, whether the chat asks before each edit or command of the local agent |
+| `clike.agentChat.approvals` | `ask` | in Coding mode, whether the chat asks before each edit or command of the local agent (OpenCode never asks: it is refused outside the output root) |
 
 After a successful `/finalize` the project's `README.md` opens rendered (reading mode), as the
 gate opens its promotion report.

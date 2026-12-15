@@ -2459,7 +2459,7 @@ async def run(req: HarperRunRequest,  request: Request):
                 model=model,
                 messages=messages,
                 gen={**gen, "api": "chat", "max_tokens": eff_max,
-                     "token_param": oai.COMPATIBLE_TOKEN_PARAM},
+                     "token_param": oai.COMPATIBLE_TOKEN_PARAM, "sampling": dict(ep.sampling)},
                 timeout_s=timeout_sec,
                 base_url=ep.base_url,
             )

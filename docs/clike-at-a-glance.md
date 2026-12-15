@@ -24,7 +24,7 @@ Details: [context-sources.md](context-sources.md), [commands.md](commands.md).
 
 - **VS Code chat** — three modes: Harper (the lifecycle), Coding, Q&A; with approvals for agent
   actions.
-- **Claude Code** and **Codex** as local agents — they read the workspace and write the KIT
+- **Claude Code**, **Codex** and **OpenCode** as local agents — they read the workspace and write the KIT
   candidate, under the same packages and write rules.
 - **Cloud models** through the gateway (OpenAI, Anthropic, others) — they receive the same context
   a local agent would read, within an explicit budget.
