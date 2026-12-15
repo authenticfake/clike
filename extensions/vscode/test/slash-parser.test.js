@@ -227,9 +227,12 @@ test('methodology role and local executor concepts remain separate in slash pars
 });
 
 test('extension propagates kit repair and rejects methodology context for gate defense in depth', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  const guardIndex = source.indexOf("phase === 'gate' &&");
-  const handleGateIndex = source.indexOf('report = await handleGate(');
+  // the gate guard and the gate call are in the /eval and /gate handler; the kit repair in the phases' one
+  const { extensionSource, moduleSource } = require('./helpers/extension-source');
+  const edd = moduleSource('ext-chat-harper-edd.js');
+  const source = extensionSource();
+  const guardIndex = edd.indexOf("phase === 'gate' &&");
+  const handleGateIndex = edd.indexOf('report = await handleGate(');
 
   assert.notEqual(guardIndex, -1);
   assert.notEqual(handleGateIndex, -1);

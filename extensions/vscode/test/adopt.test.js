@@ -214,7 +214,8 @@ test('adopt: a nested area is named by its path; an adoption that stopped before
 });
 
 test('/adopt starts its analysis as a Harper phase run (harperRun), never through the /eval and /gate handler', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  const src = require('./helpers/extension-source').extensionSource();
   const line = src.split('\n').find((l) => l.includes("extendMode: 'adopt'"));
+  assert.ok(line, 'the /adopt run is found');
   assert.match(line, /type: 'harperRun', cmd: 'extend'/);
 });
