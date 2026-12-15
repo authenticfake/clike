@@ -113,6 +113,13 @@ fast as before.
 
 ### Changed
 
+- **Dead code removed (about 600 lines).** In the gateway: the plan.json-from-markdown fallback, unreachable since
+  a plan without plan.json fails, with its helpers; a stop sequence that was set but never sent; an unused stub
+  loader and the `gateway/stub` folder of old sample dumps (`HARPER_STUB_DIR` and its compose mount are gone). In
+  the extension: thirteen functions nothing called, among them an old copy of the agent context and prompts the
+  orchestrator now builds. Requests to the providers are unchanged (the golden snapshots differ only by that
+  stop field).
+
 - **Every ecosystem's packages and static checks, not only Python's.** Go, Maven, Gradle, NuGet and Cargo kept
   their caches under the sandbox's `HOME`, a 1 GB memory-backed folder lost at every restart and too small for a
   Java project's dependencies; they live on the eval volume now, shared by every eval and regression (Maven with

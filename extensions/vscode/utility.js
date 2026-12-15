@@ -5,7 +5,6 @@ const { inputsFingerprint } = require('./auto-eval');
 const cp = require('child_process');
 const path = require('path');
 const { buildLocalAgentEnv, resolveLocalAgentCommandPath, buildLocalAgentSpawn, resolvePromptTransport, terminateProcessTree } = require('./local-agent-executors');
-const { toFsPath } = require('./git');
 const agentWriteGuard = require('./agent-write-guard');
 
 const PLAN_JSON_REL_PATH = 'docs/harper/plan.json';
@@ -1383,23 +1382,6 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
 }
 
 
-/**
- * Find the latest REQ (by mtime) under runs/kit, pattern "REQ-*".
- * Return e.g. "REQ-001" or null if none.
- */
-function resolveLatestReq(rootDir) {
-  try {
-    const base = path.join(rootDir, 'runs', 'kit');
-    const entries = fs.readdirSync(base)
-      .filter(n => /^REQ-/i.test(n))
-      .map(n => ({ n, m: fs.statSync(path.join(base, n)).mtimeMs }))
-      .sort((a, b) => b.m - a.m);
-    return entries.length ? entries[0].n : null;
-  } catch {
-    return null;
-  }
-}
-
 // projectRootUri: URI of the "active" project (the one created with /init name)
 async function buildHarperBody(phase, payload, projectRootUri, out) {
   const _docRoot =  vscode.Uri.joinPath(projectRootUri, 'docs', 'harper');
@@ -1787,19 +1769,6 @@ async function updatePlanMdInPlace(projectRootUri, plan) {
 }
 
 
-function extractUserMessages(sessionData) {
-    // 1. Filter the array to keep only elements with role 'user'.
-    const userMessages = sessionData.filter(log => log.role === 'user');
-
-    // 2. Map the filtered array to a new array with only the 'role' and 'content' fields.
-    const formattedMessages = userMessages.map(log => ({
-        role: log.role,
-        content: log.content
-    }));
-
-    return formattedMessages;
-}
-
 function defaultCoreForPhase(phase) {
   switch ((phase||'').toLowerCase()) {
      case "idea":
@@ -2052,81 +2021,6 @@ async function preIndexRag(projectId, rag_files, url, out, options = {}) {
 }
 
 
-// Approximate bytes from base64 length (good enough for thresholds)
-function bytesFromBase64Len(b64) {
-  if (!b64) return 0;
-  const len = b64.length;
-  let pad = 0;
-  if (b64.endsWith("==")) pad = 2; else if (b64.endsWith("=")) pad = 1;
-  return Math.max(0, Math.floor((len * 3) / 4) - pad);
-}
-
-// Normalization: unify name/path/origin/content/bytes_b64/sizeBytes
-function normalizeAttachment(a) {
-  const name = (a?.name || a?.filename || a?.fileName || a?.path || "file").toString();
-  const path = (a?.path || null);
-  const origin = a?.origin || null;
-  const content = (typeof a?.content === "string" && a.content.length > 0) ? a.content : null;
-  const { b64, header } = base64FromAny(a);
-  const bytes_b64 = b64;
-
-  let sizeBytes = 0;
-  if (a?.size != null) {
-    const n = Number(a.size);
-    sizeBytes = Number.isFinite(n) && n >= 0 ? n : 0;
-  }
-  if (!sizeBytes && content)  sizeBytes = Buffer.byteLength(content, "utf8");
-  if (!sizeBytes && bytes_b64) sizeBytes = bytesFromBase64Len(bytes_b64);
-
-  return { name, path, origin, content, bytes_b64, dataUrlHeader: header, sizeBytes };
-}
-// Pretty JSON logger for structured values.
-function safeLog(prefix, obj) {
-  try { log(prefix, JSON.stringify(obj, null, 2)); }
-  catch { log(prefix, obj); }
-}
-
-// Accept many base64 aliases, strip data URL header if any
-function base64FromAny(a) {
-  const raw = a?.bytes_b64 || a?.base64 || a?.b64 || a?.dataUrl || a?.data || "";
-  if (typeof raw !== "string" || !raw) return { b64: null, header: null };
-  const m = raw.match(/^data:[^;]+;base64,(.*)$/i);
-  return m ? { b64: m[1], header: raw.slice(0, raw.indexOf(",") + 1) } : { b64: raw, header: null };
-}
-
-async function getFileSizeBytes(filePath) {
-  try {
-    // if it is relative, resolve it within the workspace
-    const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-    const absPath = path.isAbsolute(filePath)
-      ? filePath
-      : path.join(ws ? ws.uri.fsPath : process.cwd(), filePath);
-    const stats = await fs.promises.stat(absPath);
-    return stats.isFile() ? stats.size : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function normalizeChangedFiles(reportUri, promotedTargets) {
-  const list = [];
-  if (reportUri) {
-    try { list.push(toFsPath(reportUri)); } catch { list.push(String(reportUri)); }
-  }
-  // promotedTargets can be an array of paths or a comma-separated string
-  const toArray = (val) => {
-    if (!val) return [];
-    if (Array.isArray(val)) return val;
-    if (typeof val === 'string') return val.split(',').map(s => s.trim()).filter(Boolean);
-    return [String(val)];
-  };
-  for (const p of toArray(promotedTargets)) {
-    if (!p) continue;
-    try { list.push(toFsPath(p)); } catch { list.push(String(p)); }
-  }
-  return list.filter(Boolean);
-}
-
 const sanitize = (x) => {
   if (!x) return '';
   if (x.fsPath) return x.fsPath;                 // vscode.Uri
@@ -2177,276 +2071,6 @@ function logCurrentTimeStandard(activity) {
     const timeString = `${hours}:${minutes}:${seconds}.${milliseconds}`;
     
     log(`Clike Time:[${timeString}] --> [${activity}]`);
-}
-
-function _findReq(plan, reqId) {
-  const key = String(reqId || '').trim().toUpperCase();
-  const reqs = Array.isArray(plan?.reqs) ? plan.reqs : Array.isArray(plan?.req) ? plan.req : [];
-  return reqs.find(r => String(r?.id || '').trim().toUpperCase() === key) || null;
-}
-
-function buildAgentExecutionContext({
-  phase,
-  reqId,
-  plan,
-  projectMeta = {},
-  requestedPhases = null,
-  ltc = null,
-  howtoPath = null,
-}) {
-  const req = _findReq(plan, reqId) || {};
-  const lane = String(req?.lane || ltc?.lane || 'unknown').trim() || 'unknown';
-  const acceptance = Array.isArray(req?.acceptance) ? req.acceptance : [];
-  const dependsOn = Array.isArray(req?.dependsOn) ? req.dependsOn : [];
-  const dependencyKitRoots = dependsOn
-    .map(dep => String(dep || '').trim().toUpperCase())
-    .filter(dep => dep.startsWith('REQ-'))
-    .map(dep => `runs/kit/${dep}`);
-  const areas = require('./root-files-policy').projectAreas(projectMeta);
-
-  const base = {
-    schema_version: 'v1',
-    context_type: 'agent_execution_context',
-    phase: String(phase || '').trim().toLowerCase(),
-    req: {
-      id: String(reqId || '').trim().toUpperCase(),
-      title: String(req?.title || '').trim(),
-      lane,
-      status: String(req?.status || '').trim().toLowerCase(),
-      acceptance_criteria: acceptance,
-      depends_on: dependsOn,
-      functional_scope: String(req?.functional_scope || '').trim(),
-      technical_scope: String(req?.technical_scope || '').trim(),
-      domain: String(req?.domain || '').trim(),
-      runtime_profile: String(req?.runtime_profile || '').trim(),
-      packs: Array.isArray(req?.packs) ? req.packs : [],
-      skills: Array.isArray(req?.skills) ? req.skills : [],
-      design_profiles: Array.isArray(req?.design_profiles) ? req.design_profiles : [],
-      gate_expectations: Array.isArray(req?.gate_expectations) ? req.gate_expectations : [],
-      main_module_boundary: String(req?.main_module_boundary || '').trim(),
-      future_compatibility_notes: Array.isArray(req?.future_compatibility_notes) ? req.future_compatibility_notes : [],
-    },
-    project: {
-      project_id: String(projectMeta.project_id || '').trim(),
-      project_name: String(projectMeta.project_name || '').trim(),
-      harper_doc_root: String(projectMeta.harper_doc_root || 'docs/harper').trim(),
-      rag_namespace: String(projectMeta.rag_namespace || '').trim(),
-    },
-    repository: {
-      working_directory: '.',
-      source_folder: String(projectMeta.source_folder || 'src').trim(),
-      test_folder: String(projectMeta.test_folder || 'test').trim(),
-      // a project of areas (a monorepo of services): each area keeps its own roots and commands;
-      // a KIT writes an area's files under runs/kit/<REQ>/root/<repository path> (KIT rules)
-      ...(areas.length ? { areas } : {}),
-    },
-    workspace_inspection_policy: {
-      purpose: 'Inspect promoted source/test roots and dependency KIT roots before writing or repairing candidate files.',
-      canonical_promoted_source_roots: areas.length ? ['src', ...areas.flatMap((a) => a.source)] : ['src'],
-      canonical_promoted_test_roots: areas.length ? ['test', 'tests', ...areas.flatMap((a) => a.tests)] : ['test', 'tests'],
-      dependency_req_ids: dependsOn,
-      dependency_kit_roots: dependencyKitRoots,
-      target_candidate_root: `runs/kit/${String(reqId || '').trim().toUpperCase()}`,
-      read_policy: 'Read promoted roots and dependency KIT roots when present.',
-      write_policy: 'Write only inside the target candidate root.',
-    },
-  };
-
-  if (base.phase === 'kit') {
-    return {
-      ...base,
-      requested_phases: Array.isArray(requestedPhases) ? requestedPhases : ['kit'],
-      required_reads: [
-        '.clike/project.json',
-        'docs/harper/plan.json',
-        'docs/harper/PLAN.md',
-      ],
-      allowed_write_roots: [
-        `runs/kit/${base.req.id}/src`,
-        `runs/kit/${base.req.id}/test`,
-        `runs/kit/${base.req.id}/ci`,
-        `runs/kit/${base.req.id}/docs`,
-        // repository-root deliverables (scripts/, deploy/, root manifests), promoted to the root
-        `runs/kit/${base.req.id}/root`,
-      ],
-      forbidden_paths: [
-        'docs/harper/PLAN.md',
-        'docs/harper/plan.json',
-        'src',
-        'test',
-      ],
-      expected_outputs: {
-        source_root: `runs/kit/${base.req.id}/src`,
-        test_root: `runs/kit/${base.req.id}/test`,
-        ci_files: [
-          `runs/kit/${base.req.id}/ci/LTC.json`,
-          `runs/kit/${base.req.id}/ci/HOWTO.md`,
-          `runs/kit/${base.req.id}/ci/requirements.txt`,
-        ],
-        docs_files: [
-          `runs/kit/${base.req.id}/docs/README_${base.req.id}.md`,
-          `runs/kit/${base.req.id}/docs/KIT_${base.req.id}.md`,
-        ],
-      },
-      generation_rules: [
-        'Generate repository-aware code (src/ ), tests (test/) and docs aligned to the REQ acceptance criteria.',
-        'Before writing, inspect workspace_inspection_policy, promoted src/test roots, and dependency KIT roots when present.',
-        'Treat canonical src/test roots as promoted truth and dependency KIT roots as E2E contract evidence.',        
-        'Respect req.functional_scope and req.technical_scope when present.',
-        'Respect req.domain, req.runtime_profile, req.packs, req.skills, req.design_profiles, req.gate_expectations, req.main_module_boundary, and req.future_compatibility_notes when present.',
-        'Use req.main_module_boundary to keep the implementation focused and avoid scattered files.',
-        'Do not write outside allowed_write_roots.',
-        'Do not promote candidate files into canonical src/ or test/ roots.',
-        'README and KIT docs are required candidate artifacts for local KIT parity.',
-      ],
-    };
-  }
-
-  if (base.phase === 'eval') {
-    return {
-      ...base,
-      required_reads: [
-        '.clike/project.json',
-        `runs/kit/${base.req.id}/docs/AGENT_EXECUTION_CONTEXT.json`,
-        `runs/kit/${base.req.id}/ci/LTC.json`,
-        howtoPath || `runs/kit/${base.req.id}/ci/HOWTO.md`,
-      ],
-      allowed_write_roots: [
-        `runs/kit/${base.req.id}/src`,
-        `runs/kit/${base.req.id}/test`,
-        `runs/kit/${base.req.id}/ci`,
-        `runs/kit/${base.req.id}/docs`,
-      ],
-      forbidden_paths: [
-        'docs/harper/PLAN.md',
-        'docs/harper/plan.json',
-        'src',
-        'test',
-      ],
-      eval_contract: {
-        lane,
-        tools: ltc?.tools || {},
-        commands: ltc?.commands || {},
-        reports: ltc?.reports || [],
-        normalize: ltc?.normalize || {},
-        gate_policy: ltc?.gate_policy || {},
-        external_runner: ltc?.external_runner || null,
-        constraints_applied: ltc?.constraints_applied || [],
-      },
-      evaluation_rules: [
-        'Run the execution recipe from LTC/HOWTO.',
-        'Before repairing, inspect workspace_inspection_policy, promoted src/test roots, and dependency KIT roots when present.',
-        'Treat canonical src/test roots as promoted truth and dependency KIT roots as E2E contract evidence.',        
-        'If checks fail, fix candidate source/test files only under allowed_write_roots.',
-        'Re-run the relevant checks after each remediation.',
-        'Do not modify canonical workspace src/ or test/ roots.',
-        'Return a concise execution summary with commands run, fixes applied, and remaining failures.',
-      ],
-    };
-  }
-
-  return base;
-}
-
-async function writeAgentExecutionContext(workspaceRootUri, reqId, contextPayload, out) {
-  const log = mkLog(out);
-  const req = String(reqId || '').trim().toUpperCase();
-  if (!workspaceRootUri?.fsPath) {
-    throw new Error('writeAgentExecutionContext: workspace root is required');
-  }
-  if (!req) {
-    throw new Error('writeAgentExecutionContext: reqId is required');
-  }
-
-  const docsDir = path.join(workspaceRootUri.fsPath, 'runs', 'kit', req, 'docs');
-  fs.mkdirSync(docsDir, { recursive: true });
-
-  const filePath = path.join(docsDir, 'AGENT_EXECUTION_CONTEXT.json');
-  fs.writeFileSync(filePath, `${JSON.stringify(contextPayload, null, 2)}\n`, 'utf8');
-  log('[agentExecutionContext] wrote', filePath);
-  return filePath;
-}
-
-function buildAgentEvalPrompt({ reqId }) {
-  const targets = Array.isArray(reqId) ? reqId.join(', ') : String(reqId || '').trim();
-  return [
-    'You are a local software-generation agent working inside the current repository workspace.',
-    `Your task is to perform a local pre-pass for /eval on REQ target(s): ${targets}.`,
-    '',
-    'Read these artifacts before acting:',
-    `1. runs/kit/${targets}/ci/LTC.json`,
-    `2. runs/kit/${targets}/docs/AGENT_EXECUTION_CONTEXT.json`,
-    `3. runs/kit/${targets}/ci/HOWTO.md`,
-    `4. runs/kit/${targets}/src/**`,
-    `5. runs/kit/${targets}/test/**`,
-    '',
-    'Rules:',
-    '- Read and follow the execution recipe from AGENT_EXECUTION_CONTEXT.json and LTC.json.',
-    '- Operate only inside candidate roots for the targeted REQ.',
-    '- You may run tests, lint, type checks, and minimal remediation allowed by the execution contract.',
-    '- When repairing CI scripts, preserve the CLike eval workspace contract: scripts must consume CLIKE_EVAL_WORKSPACE, CLIKE_EVAL_WORKSPACE_ROOT, CLIKE_EVAL_OVERLAY_WORKSPACE, or CLIKE_OVERLAY_WORKSPACE when present.',
-    '- Do not repair eval failures by creating an unconditional second overlay workspace.',
-    '- Helpers such as createOverlayWorkspace, prepareWorkspace, buildWorkspace, composeWorkspace, or runtime-specific equivalents must return the CLike-provided eval workspace directly when available.',
-    '- Do not mutate canonical workspace roots outside the candidate area.',
-    '- Do not perform git operations.',
-    '- Return a concise execution summary on stdout.',
-  ].join('\n');
-}
-
-function buildAgentKitPrompt({ reqId, requestedPhases }) {
-  const phases = Array.isArray(requestedPhases) && requestedPhases.length
-    ? requestedPhases.join(', ')
-    : 'kit';
-
-  return [
-    'You are a local software-generation agent working inside the current repository workspace.',
-    '',
-    'Read local project context before making changes:',
-    '1. .clike/project.json',
-    `2. runs/kit/${reqId}/docs/AGENT_EXECUTION_CONTEXT.json`,
-    '3. docs/harper/plan.json',
-    '4. docs/harper/PLAN.md',
-    '5. docs/harper/SPEC.md',
-    '6. docs/harper/IDEA.md',
-    '7. docs/harper/lane-guides/* if present and relevant',
-    '',
-    `Target REQ: ${reqId}`,
-    `Requested phase(s): ${phases}`,
-    '',
-    'Strict execution rules:',
-    '- Follow AGENT_EXECUTION_CONTEXT.json as the primary execution contract.',
-    '- Read and respect capability_context when present.',
-    '- Use main_module_boundary when present to keep the implementation focused and avoid scattered files.',
-    '- Do not modify docs/harper/PLAN.md or docs/harper/plan.json.',
-    '- Do not commit, branch, push, open PRs, or modify git metadata.',
-    '- Do not promote candidate files into canonical src/ or test/ roots.',
-    '- Generate source, tests, and docs required by the contract.',
-    '- Return a concise execution summary on stdout.',
-    '',
-      'Required candidate outputs:',
-    `- runs/kit/${reqId}/src/...`,
-    `- runs/kit/${reqId}/test/...`,
-    `- runs/kit/${reqId}/ci/LTC.json`,
-    `- runs/kit/${reqId}/ci/HOWTO.md`,
-    `- runs/kit/${reqId}/ci/<runtime-native-eval-manifest> only when required by the selected runtime`,
-    `- runs/kit/${reqId}/docs/README_${reqId}.md`,
-    `- runs/kit/${reqId}/docs/KIT_${reqId}.md`,
-    '',
-    'Implementation expectations:',
-    '- Produce real repository-aware code and real tests aligned to the acceptance criteria.',
-    '- Keep changes minimal, concrete, and promotable.',
-    '- If candidate files already exist under runs/kit/<REQ-ID>/..., update them instead of duplicating them.',
-    '- Generated CI scripts must consume the official CLike eval workspace when present: CLIKE_EVAL_WORKSPACE, CLIKE_EVAL_WORKSPACE_ROOT, CLIKE_EVAL_OVERLAY_WORKSPACE, or CLIKE_OVERLAY_WORKSPACE.',
-    '- Generated helpers such as createOverlayWorkspace, prepareWorkspace, buildWorkspace, composeWorkspace, or runtime-specific equivalents must return the CLike-provided eval workspace directly when available.',
-    '- Do not create a second temporary overlay, recopy src/test/tests, or reconstruct dependency KIT composition when CLike EvalRunner has already provided an eval workspace.',
-    '- Fallback overlay creation is allowed only for manual execution outside canonical CLike EvalRunner.',
-    '',
-    'At the end, print a concise summary:',
-    '- files created/updated',
-    '- main decisions taken',
-    '- commands run locally',
-    '- unresolved gaps, if any',
-  ].join('\n');
 }
 
 // Agents still running when the extension host exits are terminated with their children.
@@ -3110,7 +2734,6 @@ module.exports = {
   buildHarperBody,
   techConstraintsDecided,
   replacePlanStatusSections,
-  extractUserMessages,
   defaultCoreForPhase,
   collectClikeCapabilityCoreBlobs,
   collectBmadVendorSkillCoreBlobs,
@@ -3124,7 +2747,6 @@ module.exports = {
   saveGateCommand,
   saveEvalCommand,
   getProjectId,
-  resolveLatestReq,
   resolveProfilePath,
   preIndexRag,
   readTextFile,
@@ -3132,20 +2754,12 @@ module.exports = {
   runPromotionFlow,
   copyTreeWithConflicts,
   getProjectNameFromWorkspace,
-  normalizeAttachment,
-  safeLog,
   readWorkspaceTextFile,
-  getFileSizeBytes,
-  normalizeChangedFiles,
   sanitize,
   logCurrentTimeStandard,
   httpPostJsonLong,
   ensureReqIdInPlan,
-  buildAgentKitPrompt,
   collectReqCandidateFiles,
-  buildAgentExecutionContext,
-  writeAgentExecutionContext,
-  buildAgentEvalPrompt,
   collectReqCandidateFileArtifacts,
   collectFinalizeCandidateFiles,
   collectFinalizeCandidateFileArtifacts,
