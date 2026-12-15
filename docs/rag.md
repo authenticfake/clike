@@ -34,15 +34,17 @@ Relevant files:
 **Documents are kept whole.** Every indexed document is stored as it is, in one SQLite file in CLike's
 state directory (`CLIKE_STATE_DIR/rag/documents.sqlite`; `CLIKE_RAG_DB` moves it). A read by path — a
 dependency's sources for a KIT, the attachments of a phase — returns the document exactly as indexed.
-Search is by keywords (SQLite full-text search, ranked with BM25): it needs no embeddings, no model
-provider and no extra service, so it works with any provider key, or none. A document whose text did not
-change is not written again.
+A document whose text did not change is not written again.
 
-**Semantic search is optional.** With `CLIKE_VECTOR_STORE=qdrant` (root `.env`) and the stack started with
-`--profile qdrant`, documents are also chunked and embedded through the gateway into Qdrant, and searches
-(the chat context, the Memory panel) are semantic. Reads by path still come from the documents; a path
-indexed only in Qdrant (before the documents existed) is rebuilt from its chunks with their overlaps kept
-once. Embedding is batched and incremental (`RAG_EMBED_BATCH_SIZE`, default 64, `RAG_EMBED_CONCURRENCY` 4
+**Semantic search with Qdrant.** The stack runs Qdrant: documents are also chunked and embedded through
+the gateway, and searches (the chat context, the Memory panel) are semantic. Reads by path always come from
+the documents; a path indexed only in Qdrant (before the documents existed) is rebuilt from its chunks with
+their overlaps kept once. If embedding fails (the vector store down, no embedding model for the configured
+provider) the documents are stored anyway and the index answer says why semantic search lacks them.
+
+**Without Qdrant.** `CLIKE_VECTOR_STORE=local` (root `.env`) turns the vector store off: search is by
+keywords (SQLite full-text search, ranked with BM25), with no embeddings and no provider key. CLike outside
+the stack (no `QDRANT_URL`) works this way too. Embedding is batched and incremental (`RAG_EMBED_BATCH_SIZE`, default 64, `RAG_EMBED_CONCURRENCY` 4
 calls at a time; unchanged files are skipped).
 
 ### Gateway

@@ -39,7 +39,7 @@ Providers / infra
   ├─ OpenAI
   ├─ Anthropic
   ├─ OpenAI-compatible endpoints (Ollama, ...)
-  └─ Qdrant (optional vector store for semantic search, used by the orchestrator)
+  └─ Qdrant (vector store for semantic search, used by the orchestrator)
 ```
 
 ## Component responsibilities
@@ -201,8 +201,8 @@ overrides, promotion choices or Git.
 
 ## RAG position in architecture
 
-RAG spans extension, orchestrator and gateway. The orchestrator keeps the documents whole (path reads,
-keyword search); Qdrant, when enabled, adds semantic search.
+RAG spans extension, orchestrator, gateway and Qdrant. The orchestrator keeps the documents whole (path
+reads); Qdrant adds semantic search (`CLIKE_VECTOR_STORE=local`: keyword search instead).
 
 ### Extension
 - chooses inline vs RAG attachment strategy

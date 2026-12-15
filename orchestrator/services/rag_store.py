@@ -125,8 +125,9 @@ class EmbeddingClient:
     Fail fast on provider failure or dimension mismatch.
     """
 
-    def __init__(self, gateway_base: str = "http://gateway:8000/v1"):
-        self.base = gateway_base.rstrip("/")
+    def __init__(self, gateway_base: Optional[str] = None):
+        # the gateway the orchestrator is configured with (GATEWAY_URL), as every other gateway call
+        self.base = (gateway_base or f"{os.getenv('GATEWAY_URL', 'http://gateway:8000').rstrip('/')}/v1").rstrip("/")
         self.model_name = (os.getenv("RAG_EMBED_MODEL") or "").strip()
 
     async def _embed_one_gateway(self, text: str) -> List[float]:
@@ -519,16 +520,17 @@ class QdrantStore:
         return {"ok": True, "purged_paths": len(wanted)}
 
     async def purge(self, path_prefix: Optional[str]=None) -> Dict[str,Any]:
-        await self.ensure()
-        # delete by filter
-        payload_filter = {}
-        if path_prefix:
-            payload_filter = {"must": [{"key":"path","match":{"value":path_prefix}}]}
+        """Every chunk of the project (the collection is dropped; ensure recreates it), or of the paths under a
+        prefix. An empty filter was refused by Qdrant (400) and a prefix matched one exact path only."""
         try:
+            if path_prefix:
+                prefix = _norm_path(path_prefix)
+                paths = [s["path"] for s in (await self.sources()).get("sources", []) if s["path"].startswith(prefix)]
+                return await self.purge_paths(paths) if paths else {"ok": True, "purged_paths": 0}
             async with httpx.AsyncClient(timeout=20) as client:
-                body = {"filter": payload_filter} if payload_filter else {}
-                r = await client.post(f"{self.q}/collections/{self.c}/points/delete", json=body)
-                r.raise_for_status()
+                r = await client.delete(f"{self.q}/collections/{self.c}")
+                if r.status_code not in (200, 404):
+                    r.raise_for_status()
             return {"ok": True}
         except Exception as e:
             log.error("RAG purge failed: %s", e)
@@ -691,9 +693,13 @@ class QdrantStore:
             return []
 
 def vector_store_enabled() -> bool:
-    """CLIKE_VECTOR_STORE=qdrant adds the vector store (semantic search, embeddings through the gateway);
-    by default CLike keeps the documents whole on disk and searches them by keywords (services/doc_store.py)."""
-    return os.getenv("CLIKE_VECTOR_STORE", "local").strip().lower() == "qdrant"
+    """The vector store (semantic search, embeddings through the gateway) runs with the stack, which names it
+    (QDRANT_URL); CLIKE_VECTOR_STORE=local turns it off (documents only, keyword search) and =qdrant turns it on.
+    The documents are kept whole either way (services/doc_store.py)."""
+    choice = os.getenv("CLIKE_VECTOR_STORE", "").strip().lower()
+    if choice in {"local", "qdrant"}:
+        return choice == "qdrant"
+    return bool(os.getenv("QDRANT_URL", "").strip())
 
 
 _DOCS = None
@@ -728,15 +734,23 @@ class RagStore:
         out: Dict[str, Any] = {"ok": True, "indexed_paths": stored["indexed"], "unchanged_paths": stored["unchanged"],
                                "upserts": 0, "store": "qdrant" if self.vectors else "local"}
         if self.vectors:
-            vec = await self.vectors.index_texts(items)
-            out.update({"upserts": vec.get("upserts", 0), "ok": bool(vec.get("ok", True))})
+            # the documents are stored whatever happens here: a vector store down or no embedding model
+            # (e.g. no provider key for it) leaves semantic search behind, never the path reads
+            try:
+                vec = await self.vectors.index_texts(items)
+            except Exception as e:  # noqa: BLE001 - reported, the documents are kept
+                vec = {"ok": False, "error": f"{type(e).__name__}: {e}"[:500]}
+            out["upserts"] = vec.get("upserts", 0)
             if not vec.get("ok", True):
-                out["error"] = vec.get("error", "vector index failed")
+                out["vector_error"] = vec.get("error", "vector index failed")
         return out
 
     async def search(self, query: str, top_k: int = TOP_K) -> List[Dict[str, Any]]:
         if self.vectors:
-            return await self.vectors.search(query, top_k=top_k)
+            try:
+                return await self.vectors.search(query, top_k=top_k)
+            except Exception as e:  # noqa: BLE001 - the keyword search answers instead
+                log.warning("RAG semantic search failed (%s: %s): keyword search instead", type(e).__name__, str(e)[:200])
         return await asyncio.to_thread(self.docs.search, self.project_id, query, top_k)
 
     async def sources(self, max_points: int = 200_000) -> Dict[str, Any]:
@@ -748,16 +762,21 @@ class RagStore:
         return {"sources": ordered, "total_chunks": sum(int(s.get("chunks") or 0) for s in ordered)}
 
     async def purge_paths(self, paths: List[str]) -> Dict[str, Any]:
-        n = await asyncio.to_thread(self.docs.purge_paths, self.project_id, paths)
+        out: Dict[str, Any] = {"ok": True, "purged_paths": await asyncio.to_thread(self.docs.purge_paths, self.project_id, paths)}
         if self.vectors:
-            await self.vectors.purge_paths(paths)
-        return {"ok": True, "purged_paths": n}
+            try:
+                await self.vectors.purge_paths(paths)
+            except Exception as e:  # noqa: BLE001 - the documents are gone; semantic search may still list them
+                out["vector_error"] = f"{type(e).__name__}: {e}"[:500]
+        return out
 
     async def purge(self, path_prefix: Optional[str] = None) -> Dict[str, Any]:
-        await asyncio.to_thread(self.docs.purge, self.project_id, path_prefix)
+        out: Dict[str, Any] = {"ok": True, "purged_paths": await asyncio.to_thread(self.docs.purge, self.project_id, path_prefix)}
         if self.vectors:
-            return await self.vectors.purge(path_prefix)
-        return {"ok": True}
+            vec = await self.vectors.purge(path_prefix)
+            if not vec.get("ok", True):
+                out["vector_error"] = vec.get("error", "vector purge failed")
+        return out
 
     async def fetch_docs_by_paths(self, paths: List[str], *, max_chars_per_doc: int = 4000,
                                   limit_points: int = 2000) -> List[Dict[str, Any]]:

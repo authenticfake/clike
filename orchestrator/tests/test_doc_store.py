@@ -75,8 +75,22 @@ def test_projects_are_isolated_and_purge_removes_what_it_names(docs):
     assert docs.sources("p1") == [] and docs.get("p2", ["a.md"])[0]["text"] == "other project"
 
 
-def test_the_route_store_needs_no_vector_store_by_default(tmp_path, monkeypatch):
+def test_the_vector_store_runs_with_the_stack_and_local_turns_it_off(monkeypatch):
     monkeypatch.delenv("CLIKE_VECTOR_STORE", raising=False)
+    monkeypatch.setenv("QDRANT_URL", "http://qdrant:6333")
+    assert rag_store.vector_store_enabled() is True, "the stack names Qdrant: on, as always"
+    monkeypatch.setenv("CLIKE_VECTOR_STORE", "local")
+    assert rag_store.vector_store_enabled() is False
+    monkeypatch.delenv("QDRANT_URL")
+    monkeypatch.setenv("CLIKE_VECTOR_STORE", "qdrant")
+    assert rag_store.vector_store_enabled() is True
+    monkeypatch.delenv("CLIKE_VECTOR_STORE")
+    assert rag_store.vector_store_enabled() is False, "no stack, no vector store named: documents only"
+
+
+def test_without_a_vector_store_nothing_goes_to_the_network(tmp_path, monkeypatch):
+    monkeypatch.delenv("CLIKE_VECTOR_STORE", raising=False)
+    monkeypatch.delenv("QDRANT_URL", raising=False)
     monkeypatch.setattr(rag_store, "_DOCS", DocStore(tmp_path / "d.sqlite"))
 
     def no_network(*a, **k):
@@ -123,6 +137,27 @@ def test_with_the_vector_store_documents_still_come_from_disk_and_old_ones_from_
     assert asyncio.run(store.search("x"))[0]["path"] == "semantic.md"
 
 
+def test_a_vector_store_that_fails_never_loses_the_documents(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIKE_VECTOR_STORE", "qdrant")
+    monkeypatch.setattr(rag_store, "_DOCS", DocStore(tmp_path / "d.sqlite"))
+
+    class DownVectors:
+        def __init__(self, pid):
+            pass
+
+        async def index_texts(self, items):
+            raise RuntimeError("no embedding model for the configured provider")
+
+        async def fetch_docs_by_paths(self, paths, **k):
+            return []
+
+    monkeypatch.setattr(rag_store, "QdrantStore", DownVectors)
+    store = rag_store.RagStore("p")
+    out = asyncio.run(store.index_texts([{"path": "docs/inputs/r2.md", "text": "Release 2"}]))
+    assert out["ok"] is True and out["indexed_paths"] == 1 and "no embedding model" in out["vector_error"]
+    assert asyncio.run(store.fetch_docs_by_paths(["docs/inputs/r2.md"]))[0]["text"] == "Release 2"
+
+
 def test_old_vector_chunks_are_rebuilt_without_their_overlaps():
     text = _text(20_000, seed=3)
     parts = [{"chunk": i, "text": c.strip()} for i, c in enumerate(rag_store._split_chunks(text))]
@@ -140,7 +175,7 @@ def test_the_rag_routes_work_end_to_end_without_a_vector_store(tmp_path, monkeyp
 
     token = "r" * 48
     monkeypatch.setenv("CLIKE_API_TOKEN", token)
-    monkeypatch.delenv("CLIKE_VECTOR_STORE", raising=False)
+    monkeypatch.setenv("CLIKE_VECTOR_STORE", "local")
     monkeypatch.setattr(rag_store, "_DOCS", DocStore(tmp_path / "routes.sqlite"))
     from app import app
 
@@ -165,3 +200,80 @@ def test_the_rag_routes_work_end_to_end_without_a_vector_store(tmp_path, monkeyp
     assert client.post("/v1/rag/search", headers=auth, json={"project_id": "p", "query": "OIDC"}).json()["hits"] == []
     assert client.post("/v1/rag/sources", json={"project_id": "p"}).status_code == 401, "the service token is still required"
     assert os.path.exists(tmp_path / "routes.sqlite")
+
+
+def test_embeddings_go_to_the_configured_gateway(monkeypatch):
+    monkeypatch.setenv("GATEWAY_URL", "http://127.0.0.1:8000/")
+    assert rag_store.EmbeddingClient().base == "http://127.0.0.1:8000/v1"
+    monkeypatch.delenv("GATEWAY_URL")
+    assert rag_store.EmbeddingClient().base == "http://gateway:8000/v1"
+
+
+def test_qdrant_purge_drops_the_project_or_exactly_the_paths_under_a_prefix(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def delete(self, url):
+            calls.append(("delete", url))
+
+            class R:
+                status_code = 200
+
+                def raise_for_status(self):
+                    return None
+            return R()
+
+    monkeypatch.setattr(rag_store.httpx, "AsyncClient", FakeClient)
+    store = rag_store.QdrantStore("p")
+    assert asyncio.run(store.purge())["ok"] is True
+    assert calls == [("delete", f"{store.q}/collections/{store.c}")], "the whole project: its collection (no empty filter)"
+
+    async def sources(max_points=200_000):
+        return {"sources": [{"path": "dir/a.md"}, {"path": "dir/b.md"}, {"path": "dirx/c.md"}]}
+
+    async def purge_paths(paths):
+        calls.append(("paths", sorted(paths)))
+        return {"ok": True, "purged_paths": len(paths)}
+
+    monkeypatch.setattr(store, "sources", sources)
+    monkeypatch.setattr(store, "purge_paths", purge_paths)
+    assert asyncio.run(store.purge("dir/"))["purged_paths"] == 2
+    assert calls[-1] == ("paths", ["dir/a.md", "dir/b.md"])
+
+
+def test_semantic_search_down_answers_by_keywords_and_purge_reports_the_vector_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIKE_VECTOR_STORE", "qdrant")
+    monkeypatch.setattr(rag_store, "_DOCS", DocStore(tmp_path / "d.sqlite"))
+
+    class DownVectors:
+        def __init__(self, pid):
+            pass
+
+        async def index_texts(self, items):
+            return {"ok": True, "upserts": 1}
+
+        async def search(self, q, top_k=8):
+            raise RuntimeError("embedding failed")
+
+        async def purge_paths(self, paths):
+            raise RuntimeError("qdrant down")
+
+        async def purge(self, prefix=None):
+            return {"ok": False, "error": "qdrant down"}
+
+    monkeypatch.setattr(rag_store, "QdrantStore", DownVectors)
+    store = rag_store.RagStore("p")
+    asyncio.run(store.index_texts([{"path": "docs/auth.md", "text": "single sign-on with the identity provider"}]))
+    assert asyncio.run(store.search("identity provider"))[0]["path"] == "docs/auth.md"
+    out = asyncio.run(store.purge_paths(["docs/auth.md"]))
+    assert out["purged_paths"] == 1 and "qdrant down" in out["vector_error"]
+    assert asyncio.run(store.purge())["vector_error"] == "qdrant down"

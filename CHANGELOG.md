@@ -132,12 +132,11 @@ fast as before.
 
 ### Changed
 
-- **Project documents kept whole; semantic search optional.** The orchestrator now keeps every indexed document
-  as it is, in one SQLite file in CLike's state directory, and searches it by keywords: reads by path (a
-  dependency's sources for a KIT, the attachments of a phase) return the document exactly, and indexing needs
-  no embeddings, no provider key and no extra service. Qdrant becomes optional (`CLIKE_VECTOR_STORE=qdrant`,
-  `--profile qdrant`) for semantic search in the chat context and the Memory panel; an existing Qdrant volume
-  is still read for documents indexed before. The stack starts without it.
+- **Project documents kept whole.** The orchestrator now keeps every indexed document as it is, in one SQLite
+  file in CLike's state directory: reads by path (a dependency's sources for a KIT, the attachments of a phase)
+  return the document exactly. Qdrant still starts with the stack for semantic search; when it cannot embed (it
+  is down, or no embedding model for the configured provider) the documents are stored anyway. With
+  `CLIKE_VECTOR_STORE=local` CLike runs without Qdrant and searches by keywords, with no embeddings.
 
 - **The local agents are declared once.** Their ids, chat aliases, labels, badges, setting keys, default commands
   and install and login commands live in one registry the executor module, the chat commands and their

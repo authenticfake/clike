@@ -6,7 +6,7 @@ The inspected `docker/docker-compose.yml` defines these services:
 
 - `gateway` on `127.0.0.1:8000`
 - `orchestrator` on `127.0.0.1:8080`
-- `qdrant` on `127.0.0.1:6333` — optional, only with `--profile qdrant` (semantic search, see below)
+- `qdrant` on `127.0.0.1:6333` — semantic search (see below)
 - `eval-sandbox` — not published; executes eval/gate commands (see below)
 - `eval-tools` — not published; installs native tools of the eval tools catalog into the volume the sandbox mounts read-only
 - `ollama` on `127.0.0.1:11434` — optional, only with `--profile ollama`
@@ -76,11 +76,11 @@ Gate integrity state (acceptance locks, override audit log) lives in `docker/run
 Started only with `podman-compose --profile ollama up -d`; an init container ensures `nomic-embed-text` is present.
 
 ### Documents and Qdrant
-The orchestrator keeps the indexed documents whole in `CLIKE_STATE_DIR/rag/documents.sqlite` (keyword
-search, nothing to run). Qdrant is the optional vector store for semantic search: set
-`CLIKE_VECTOR_STORE=qdrant` in the root `.env` and start with `podman-compose --profile qdrant up -d`;
-embeddings then go through the gateway's embedding model. An existing Qdrant volume is kept and read for
-documents indexed before.
+The orchestrator keeps the indexed documents whole in `CLIKE_STATE_DIR/rag/documents.sqlite`: reads by
+path come from there, exactly as indexed. Qdrant is the vector store for semantic search (embeddings
+through the gateway's embedding model); it starts with the stack, and its existing volume is kept and read
+for documents indexed before. `CLIKE_VECTOR_STORE=local` in the root `.env` turns it off (keyword search,
+no embeddings).
 
 ## Main environment variables
 
@@ -342,8 +342,8 @@ Useful runtime checks:
 
 A normal local startup sequence is:
 1. configure `.env` (provider keys, `CLIKE_API_TOKEN`) and `docker/.env` (`CLIKE_PROJECTS_DIR`)
-2. `cd docker && podman-compose up -d --build` (gateway, then orchestrator once the gateway is healthy;
-   add `--profile qdrant` for semantic search, `--profile ollama` for local models)
+2. `cd docker && podman-compose up -d --build` (Qdrant, gateway, then orchestrator once the gateway
+   is healthy; add `--profile ollama` for local models)
 3. in VS Code run *CLike: Set Service Token*
 4. open the CLike chat, fetch models and verify health from the extension
 5. initialize or switch the Harper project if needed
