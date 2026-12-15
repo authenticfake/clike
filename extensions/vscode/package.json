@@ -425,7 +425,12 @@
         },
         "clike.plan.capacityProfile": {
           "type": "string",
-          "enum": ["auto", "C1", "C2", "C3"],
+          "enum": [
+            "auto",
+            "C1",
+            "C2",
+            "C3"
+          ],
           "default": "C2",
           "enumDescriptions": [
             "From the executor of the run: C2 with a local agent, C1 in the cloud.",
@@ -529,13 +534,26 @@
         },
         "clike.localAgent.codex.reasoningEffort": {
           "type": "string",
-          "enum": ["", "low", "medium", "high", "xhigh"],
+          "enum": [
+            "",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
           "default": "high",
           "description": "Reasoning effort of Codex on Harper phases (-c model_reasoning_effort): high by default, since a KIT and its repairs must pass locked tests. Empty = the Codex CLI default."
         },
         "clike.claudeCode.effort": {
           "type": "string",
-          "enum": ["", "low", "medium", "high", "xhigh", "max"],
+          "enum": [
+            "",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
           "default": "",
           "description": "Effort of Claude Code on Harper phases (--effort). Empty = the Claude Code default (already a deep effort for coding)."
         },
@@ -719,6 +737,7 @@
     "@types/vscode": "1.85.0",
     "@vscode/vsce": "4.0.0",
     "eslint": "9.39.5",
+    "espree": "10.4.0",
     "globals": "15.15.0"
   },
   "overrides": {
