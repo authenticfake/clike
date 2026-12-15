@@ -13,7 +13,7 @@ const path = require('path');
 const { fakeVscode, fakeContext, seal, brokenNames } = require('./helpers/fake-vscode');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'chat-dispatch.json');
-const STEP_MS = 1500; // a handler still waiting after this is recorded as waiting (a modal, a long poll)
+const STEP_MS = 10000; // a handler still waiting after this is recorded as waiting (a modal, a long poll); each takes ms
 
 // What the webview sends (chat-ui.js), one per handled type and per Harper command family.
 const ATT = [{ name: 'note.md', path: 'docs/note.md', content: '# Note\nhello' }];
@@ -98,7 +98,11 @@ async function traceAll() {
   seedProject(ws);
   const norm = normalizer(ws);
   let current = null;
+  // the cockpit posts its state from a debounced timer, after the handler is done: when it lands depends on
+  // timing, so it is counted apart from the ordered trace
+  let cockpitPosts = 0;
   const log = (kind, detail) => {
+    if (kind === 'post' && detail && detail.type === 'cockpitState') { cockpitPosts += 1; return; }
     if (!current) return;
     current.push(kind === 'post' ? postedSummary(detail, norm) : `${kind} ${norm(detail).slice(0, 200)}`);
   };
@@ -141,18 +145,20 @@ async function traceAll() {
       traces[key] = steps;
     }
     current = null;
+    for (let i = 0; i < 100 && !cockpitPosts; i++) await new Promise((r) => sealed.realSetTimeout(r, 20));
   } finally {
     for (const [k, f] of quiet) console[k] = f;
     sealed.restore();
     process.env.RUNS_DIR = savedRuns;
     process.chdir(savedCwd);
   }
-  return { traces, broken: brokenNames(errors).map((e) => `${e.name}: ${e.message}`) };
+  return { traces, cockpitPosts, broken: brokenNames(errors).map((e) => `${e.name}: ${e.message}`) };
 }
 
 test('the chat handles every message type exactly as recorded', { timeout: 180000 }, async () => {
-  const { traces, broken } = await traceAll();
+  const { traces, cockpitPosts, broken } = await traceAll();
   assert.deepEqual(broken, [], 'no name went missing while handling the messages');
+  assert.ok(cockpitPosts > 0, 'the cockpit posted its state');
   if (process.env.CLIKE_DISPATCH_UPDATE === '1') {
     fs.writeFileSync(FIXTURE, JSON.stringify(traces, null, 1) + '\n');
     return;

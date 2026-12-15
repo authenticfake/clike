@@ -11,7 +11,6 @@
   "post hydrateSession{messages}",
   "post models{models,providers}",
   "post busy{on=false}",
-  "post cockpitState{state}",
   "= done"
  ],
  "echo": [
