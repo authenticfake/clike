@@ -6,7 +6,7 @@ The inspected `docker/docker-compose.yml` defines these services:
 
 - `gateway` on `127.0.0.1:8000`
 - `orchestrator` on `127.0.0.1:8080`
-- `qdrant` on `127.0.0.1:6333`
+- `qdrant` on `127.0.0.1:6333` — semantic search (see below)
 - `eval-sandbox` — not published; executes eval/gate commands (see below)
 - `eval-tools` — not published; installs native tools of the eval tools catalog into the volume the sandbox mounts read-only
 - `ollama` on `127.0.0.1:11434` — optional, only with `--profile ollama`
@@ -75,8 +75,12 @@ Gate integrity state (acceptance locks, override audit log) lives in `docker/run
 ### Ollama (optional)
 Started only with `podman-compose --profile ollama up -d`; an init container ensures `nomic-embed-text` is present.
 
-### Qdrant
-Runs as the vector store backing RAG persistence.
+### Documents and Qdrant
+The orchestrator keeps the indexed documents whole in `CLIKE_STATE_DIR/rag/documents.sqlite`: reads by
+path come from there, exactly as indexed. Qdrant is the vector store for semantic search (embeddings
+through the gateway's embedding model); it starts with the stack, and its existing volume is kept and read
+for documents indexed before. `CLIKE_VECTOR_STORE=local` in the root `.env` turns it off (keyword search,
+no embeddings).
 
 ## Main environment variables
 

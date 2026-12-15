@@ -132,6 +132,12 @@ fast as before.
 
 ### Changed
 
+- **Project documents kept whole.** The orchestrator now keeps every indexed document as it is, in one SQLite
+  file in CLike's state directory: reads by path (a dependency's sources for a KIT, the attachments of a phase)
+  return the document exactly. Qdrant still starts with the stack for semantic search; when it cannot embed (it
+  is down, or no embedding model for the configured provider) the documents are stored anyway. With
+  `CLIKE_VECTOR_STORE=local` CLike runs without Qdrant and searches by keywords, with no embeddings.
+
 - **The local agents are declared once.** Their ids, chat aliases, labels, badges, setting keys, default commands
   and install and login commands live in one registry the executor module, the chat commands and their
   completion, the Cockpit, the autopilot and the messages read; a test fails when a setting, the orchestrator's
@@ -162,6 +168,10 @@ fast as before.
   15 s → 13 s), with the same verdicts in the same order.
 
 ### Fixed
+
+- **A document read from the vector store is no longer longer than the original.** Rebuilt from its chunks, it
+  repeated every overlap (about 10% more text, duplicated lines in a dependency's sources given to a KIT); the
+  overlaps are now kept once, and new documents are read whole anyway.
 
 - **One Harper run at a time, also when two start at once.** An MCP call and the autopilot checked that no
   phase was running, then awaited before taking the run, so two of them could both start; they now claim it in
