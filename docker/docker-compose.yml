@@ -20,7 +20,6 @@ services:
       - HARPER_TELEMETRY_DIR=/workspace/telemetry
       # Telemetry retention in days (unset/0 = keep everything)
       - CLIKE_TELEMETRY_RETENTION_DAYS=${CLIKE_TELEMETRY_RETENTION_DAYS:-0}
-      - HARPER_STUB_DIR=/workspace/gateway/stub
       - GATEWAY_DUMP_DIR=/app/runs/gateway_dumps
       - RAG_TOP_K=12
       - TIMEOUT=700.0
@@ -35,7 +34,6 @@ services:
     volumes:
       - ../configs:/workspace/configs:ro
       - ../telemetry:/workspace/telemetry
-      - ../gateway/stub:/workspace/gateway/stub:ro
       - ${CLIKE_PROJECTS_DIR}:${CLIKE_PROJECTS_DIR}:ro
     ports: ["127.0.0.1:8000:8000"]
     healthcheck:

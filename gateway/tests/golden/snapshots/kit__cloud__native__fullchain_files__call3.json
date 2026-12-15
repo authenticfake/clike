@@ -4,7 +4,6 @@
       "gen": {
         "api": "responses",
         "max_tokens": 18000,
-        "stop": "`PLAN_END`",
         "temperature": 0.1
       },
       "messages": [

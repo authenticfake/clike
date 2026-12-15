@@ -143,6 +143,12 @@ fast as before.
   completion, the Cockpit, the autopilot and the messages read; a test fails when a setting, the orchestrator's
   executor list, the benchmark's choices or the autopilot scripts drift from it. Codex is shown as GPT Codex
   everywhere, as documented (some menus said Codex), and the agents are offered in one order.
+- **Dead code removed (about 600 lines).** In the gateway: the plan.json-from-markdown fallback, unreachable since
+  a plan without plan.json fails, with its helpers; a stop sequence that was set but never sent; an unused stub
+  loader and the `gateway/stub` folder of old sample dumps (`HARPER_STUB_DIR` and its compose mount are gone). In
+  the extension: thirteen functions nothing called, among them an old copy of the agent context and prompts the
+  orchestrator now builds. Requests to the providers are unchanged (the golden snapshots differ only by that
+  stop field).
 
 - **Every ecosystem's packages and static checks, not only Python's.** Go, Maven, Gradle, NuGet and Cargo kept
   their caches under the sandbox's `HOME`, a 1 GB memory-backed folder lost at every restart and too small for a

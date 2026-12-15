@@ -56,13 +56,13 @@ node --test extensions/vscode/test/harper-write-guard.test.js
 Run prompt-debug verification after a cloud BMAD run:
 
 ```text
-rg -n "Active Output Contract|BMAD Companion Artifact Inventory|BMAD Companion Artifact Contract|BMAD Quality Contract|SPEC_UX_APPENDIX.md" .telemetry gateway/stub runs
+rg -n "Active Output Contract|BMAD Companion Artifact Inventory|BMAD Companion Artifact Contract|BMAD Quality Contract|SPEC_UX_APPENDIX.md" .telemetry runs
 rg -n "Active Output Contract|BMAD Companion Artifact Contract|docs/harper/bmad/idea/BRIEF.md|docs/harper/bmad/idea/PRFAQ_NOTES.md|docs/harper/bmad/idea/ASSUMPTIONS.md|docs/harper/bmad/idea/RESEARCH_QUESTIONS.md" telemetry/prompt_debug gateway/runs runs .clike
-rg -n "BMAD Skill Reference Context|selected_skill_ids|prd-shaping|epic-framing|acceptance-modeling" telemetry/prompt_debug gateway/stub runs
-rg -n "BMAD Skill Reference Context|selected_skill_references|dev-story-execution|story-readiness" telemetry/prompt_debug gateway/stub runs
-rg -n "CLike Selected Capability Context|context_envelope|selected_clike_capabilities|CLIKE_SELECTED_CAPABILITY_CONTEXT" telemetry/prompt_debug gateway/stub runs
-rg -n "CLIKE_SELECTED_CAPABILITIES_MISSING|BMAD_SELECTED_SKILLS_MISSING" telemetry/prompt_debug gateway/stub runs
-rg -n "Namespace Materialization|coffeebuddy/runtime|Do not create `src/coffeebuddy.runtime`" telemetry/prompt_debug gateway/stub runs
+rg -n "BMAD Skill Reference Context|selected_skill_ids|prd-shaping|epic-framing|acceptance-modeling" telemetry/prompt_debug runs
+rg -n "BMAD Skill Reference Context|selected_skill_references|dev-story-execution|story-readiness" telemetry/prompt_debug runs
+rg -n "CLike Selected Capability Context|context_envelope|selected_clike_capabilities|CLIKE_SELECTED_CAPABILITY_CONTEXT" telemetry/prompt_debug runs
+rg -n "CLIKE_SELECTED_CAPABILITIES_MISSING|BMAD_SELECTED_SKILLS_MISSING" telemetry/prompt_debug runs
+rg -n "Namespace Materialization|coffeebuddy/runtime|Do not create `src/coffeebuddy.runtime`" telemetry/prompt_debug runs
 ```
 
 Run local-agent package verification after BMAD KIT and EVAL local-agent runs:

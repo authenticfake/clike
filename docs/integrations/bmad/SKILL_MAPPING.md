@@ -82,8 +82,8 @@ Native local-agent packages omit BMAD skill fields.
 Cloud verification after a BMAD run:
 
 ```text
-rg -n "BMAD Skill Reference Context|selected_skill_ids" telemetry/prompt_debug gateway/stub runs
-rg -n "selected_skill_references|dev-story-execution|story-readiness" telemetry/prompt_debug gateway/stub runs
+rg -n "BMAD Skill Reference Context|selected_skill_ids" telemetry/prompt_debug runs
+rg -n "selected_skill_references|dev-story-execution|story-readiness" telemetry/prompt_debug runs
 ```
 
 Local-agent verification after BMAD KIT or EVAL:

@@ -37,8 +37,7 @@ Both run as the non-root user `clike` (uid 1000).
 - orchestrator: the CLike repo read-only at `/workspace` (including `.git`), writable only
   `src/` and `tests/` (generated code), `docker/runs` at `/app/runs`, configs read-only,
   the projects dir read-only at its host path.
-- gateway: `configs` read-only, `telemetry` read-write, `gateway/stub` read-only, the
-  projects dir read-only.
+- gateway: `configs` read-only, `telemetry` read-write, the projects dir read-only.
 There is no `--reload` in containers: rebuild the images after code changes.
 
 ### Eval sandbox
@@ -143,7 +142,6 @@ Important environment variables in compose:
   `0` keeps them.
 - OpenAI Responses calls are sent with `store: false`: the provider does not keep the request and its
   answer for later retrieval (CLike never reuses a stored response).
-- `HARPER_STUB_DIR=/workspace/gateway/stub`
 - `GATEWAY_DUMP_DIR=/app/runs/gateway_dumps`
 - `RAG_BASE_URL=http://orchestrator:8080/v1/rag`
 - `RAG_TOP_K=12`

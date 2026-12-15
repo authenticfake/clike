@@ -8,7 +8,6 @@
           "effort": "high"
         },
         "reasoning_effort": "high",
-        "stop": "`PLAN_END`",
         "temperature": 0.1
       },
       "messages": [

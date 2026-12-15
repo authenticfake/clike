@@ -13,7 +13,7 @@ VS Code -> Orchestrator -> methodology resolver -> Gateway -> cloud LLM prompt
 After a BMAD cloud run, inspect Gateway prompt-debug output. The exact path depends on the configured telemetry directory and run ID; search from the repository root:
 
 ```text
-rg -n "BMAD Companion Artifact Inventory|BMAD Companion Artifact Contract|BMAD Quality Contract|Governed Methodology Profile" .telemetry gateway/stub runs
+rg -n "BMAD Companion Artifact Inventory|BMAD Companion Artifact Contract|BMAD Quality Contract|Governed Methodology Profile" .telemetry runs
 ```
 
 Expected prompt-debug markers for BMAD runs:

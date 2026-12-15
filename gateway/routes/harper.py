@@ -58,7 +58,6 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 SPEC_TEMPLATE_PATH = os.getenv("SPEC_TEMPLATE_PATH", "/app/templates/SPEC_TEMPLATE.md")
 
 TELEMETRY_DIR = os.getenv("HARPER_TELEMETRY_DIR", "/workspace/telemetry")  # .jsonl files are written here
-STUB_DIR = os.getenv("HARPER_STUB_DIR", "/workspace/gateway/stub")  # .jsonl files are written here
 
 
 _KIT_FILE_HEADER_RE = re.compile(
@@ -246,131 +245,6 @@ def _canonicalize_path(p: str) -> str:
 
 def get_model_params(phase: str) -> dict:
     return PHASE_MODEL_PARAMS.get((phase or "").lower(), {"max_tokens": 6000, "temperature": 0.25, "top_p": 1.0})
-
-
-def _extract_req_table_md(plan_md: str) -> str | None:
-    """
-    Estrae la sezione '## REQ-IDs Table' come markdown table (header + sep + rows).
-    Ritorna la table come stringa o None.
-    """
-    if not plan_md:
-        return None
-    # Match from the section up to the next section (##) or end of text
-    sec_rx = re.compile(r'(##\s*REQ-IDs Table)([\s\S]*?)(?=^##\s|\Z)', re.MULTILINE)
-    m = sec_rx.search(plan_md)
-    if not m:
-        return None
-    block = m.group(2).strip()
-    # look for the markdown table (header | sep | rows)
-    # very permissive: first line with |, second line with ---
-    lines = [ln.rstrip() for ln in block.splitlines() if ln.strip()]
-    if len(lines) < 2 or '|' not in lines[0]:
-        return None
-    return "\n".join(lines)
-
-def _parse_md_table(md_table: str) -> list[dict]:
-    """
-    Parsifica una markdown table GitHub-style in array di dict.
-    Richiede header + sep + rows. Gestisce celle con contenuto semplice (pipe-split).
-    """
-    rows = [ln.strip() for ln in md_table.splitlines() if ln.strip()]
-    if len(rows) < 2:
-        return []
-    header = [c.strip() for c in rows[0].strip('|').split('|')]
-    # skip the separator line
-    data_rows = []
-    for ln in rows[2:]:
-        if '|' not in ln:
-            continue
-        cols = [c.strip() for c in ln.strip('|').split('|')]
-        # normalize lengths
-        while len(cols) < len(header):
-            cols.append('')
-        item = { header[i]: cols[i] for i in range(len(header)) }
-        data_rows.append(item)
-    return data_rows
-
-def _norm_list(val: str) -> list[str]:
-    """
-    Converte una cella tipo 'REQ-001,REQ-002' -> ['REQ-001','REQ-002'].
-    Supporta <br> come separatore multiplo.
-    """
-    if not val:
-        return []
-    # replace any <br> inserted in Acceptance
-    parts = re.split(r'(?:<br>|,)', val)
-    return [p.strip() for p in parts if p and p.strip()]
-
-def _derive_plan_json_from_md(plan_md: str) -> dict | None:
-    """
-    Deriva un plan.json con forma:
-    {
-      "reqs":[
-        {"id":"REQ-001","title":"...","acceptance":["..."],"dependsOn":["REQ-002"],"track":"App","status":"open"},
-        ...
-      ],
-      "snapshot":{"total":N,"open":n1,"in_progress":n2,"done":n3,"deferred":n4,"progressPct":...}
-    }
-    """
-    table_md = _extract_req_table_md(plan_md)
-    if not table_md:
-        return None
-    rows = _parse_md_table(table_md)
-    if not rows:
-        return None
-
-    # mapping robusto by column names (case-insensitive)
-    def _get(row: dict, name: str) -> str:
-        for k, v in row.items():
-            if k.strip().lower() == name:
-                return v or ''
-        return ''
-
-    reqs = []
-    for r in rows:
-        rid       = _get(r, 'id')
-        title     = _get(r, 'title')
-        acc_cell  = _get(r, 'acceptance (bullets)')
-        deps_cell = _get(r, 'dependson')
-        track     = _get(r, 'track (app|infra)') or _get(r, 'track') or 'App'
-        status    = _get(r, 'status (open|done|deferred)') or _get(r, 'status') or 'open'
-
-        # acceptance: each bullet may be separated by <br> or already-merged newlines
-        # Remove any "• " prefixes inserted in the table
-        acceptance = [re.sub(r'^[\-\*\u2022]\s*', '', x).strip() for x in _norm_list(acc_cell)]
-
-        depends = [x for x in _norm_list(deps_cell) if x]
-
-        if rid:
-            reqs.append({
-                "id": rid,
-                "title": title,
-                "acceptance": acceptance,
-                "dependsOn": depends,
-                "track": track if track in ("App","Infra") else "App",
-                "status": status if status in ("open","done","deferred","in_progress") else "open"
-            })
-
-    # snapshot
-    total = len(reqs)
-    cnt = {"open":0,"done":0,"deferred":0,"in_progress":0}
-    for r in reqs:
-        st = r["status"]
-        if st in cnt:
-            cnt[st] += 1
-    progress = round((cnt["done"]/total)*100) if total else 0
-
-    return {
-        "reqs": reqs,
-        "snapshot": {
-            "total": total,
-            "open": cnt["open"],
-            "in_progress": cnt["in_progress"],
-            "done": cnt["done"],
-            "deferred": cnt["deferred"],
-            "progressPct": progress
-        }
-    }
 
 
 def _load_plan_json(core_blobs: dict | None) -> dict | None:
@@ -1810,41 +1684,6 @@ def normalize_context_from_body(req: HarperRunRequest) -> tuple[list[dict], list
 
     return inline_files, rag_files, attachments
 
-def load_anthropic_stub_from_file(path: str = "stub/anthropic_stub.json") -> dict:
-    """
-    Load a local stub response for Anthropics so we can test the VS Code
-    extension without calling the real API.
-    The file must contain a single JSON object with the same shape as
-    the real Anthropic response (keys: ok, text, files, usage, ...).
-    """
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        if not isinstance(data, dict):
-            raise ValueError("Anthropic stub must be a JSON object at top level")
-
-        return data
-
-    except FileNotFoundError:
-        log.error("harper.gateway anthropic stub file not found at %s", path)
-        raise HTTPException(
-            status_code=500,
-            detail="Anthropic stub file not found. Please create docs/harper/anthropic_stub.json",
-        )
-    except json.JSONDecodeError as e:
-        log.error("harper.gateway anthropic stub JSON decode error: %s", e)
-        raise HTTPException(
-            status_code=500,
-            detail="Anthropic stub JSON invalid, cannot be parsed",
-        )
-    except Exception as e:
-        log.error("harper.gateway anthropic stub unexpected error: %s", e)
-        raise HTTPException(
-            status_code=500,
-            detail="Anthropic stub load failed",
-        )
-
 async def loadAttachments(rag_enabled: bool, project_id: str, phase: str, messages: list[dict], inline_files: list[str], rag_files: list[dict], attachments: list[dict], model_route_label: str, runId: str) -> dict:
     appended = []   # <--- avoids UnboundLocalError
     if rag_enabled and (len(rag_files) > 0 or len(inline_files) > 0):
@@ -2054,11 +1893,6 @@ async def run(req: HarperRunRequest,  request: Request):
             g = req.gen or {}
             if not g.get("response_format"):
                 g["response_format"] = {"type": "text"}
-            # if not g.get("reasoning"):
-            #     g["reasoning"] = {"effort": "low"}
-            #     g.setdefault("reasoning", {"effort": "low"})
-            # if not g.get("stop"):
-            #     g["stop"] = ["PLAN_END"]  
             
             # Hint for reasoning models (if supported by the provider)
             
@@ -2089,14 +1923,12 @@ async def run(req: HarperRunRequest,  request: Request):
         req.gen["reasoning_effort"] = "xhigh" if effort == "max" else effort  # OpenAI tops at xhigh
         req.gen["output_config"] = {"effort": effort}
     # req.gen["top_p"] = default_params_reasoning.get("top_p") or req.gen.get("top_p")
-    req.gen["stop"] = req.gen.get("stop") or "`PLAN_END`"
     # If gen["api"] == "responses" use /v1/responses, otherwise /v1/chat/completions.
     req.gen["api"] = req.gen.get("api") or "responses"
 
     gen_temperature = req.gen.get("temperature", 0.2)
     gen_max_tokens = req.gen.get("max_tokens", 6500)
     gen_top_p = default_params_reasoning.get("top_p") or req.gen.get("top_p")
-    gen_stop = req.gen.get("stop")
     gen_presence_penalty = req.gen.get("presence_penalty")
     gen_frequency_penalty = g.get("frequency_penalty")
     gen_seed = g.get("seed")
@@ -2479,16 +2311,6 @@ async def run(req: HarperRunRequest,  request: Request):
                 response_format=gen_response_format,
                 output_config=(req.gen or {}).get("output_config"),
                 timeout=timeout_sec)
-            # llm_text = load_anthropic_stub_from_file()
-            # log.info(
-            #     "harper.gateway anthropic stub loaded ok=%s text_len=%s files=%s",
-            #     llm_text.get("ok"),
-            #     len(llm_text.get("text") or ""),
-            #     len(llm_text.get("files") or []),
-            # )
-            # log.info("harper_plan_debug: start")
-            # await asyncio.sleep(30)  # 400 seconds
-            # log.info("harper_plan_debug: end")
         else:
             raise HTTPException(400, f"unsupported provider for chat: {provider} for model '{req.model}")
 
@@ -2913,7 +2735,7 @@ async def run(req: HarperRunRequest,  request: Request):
         if active_output_contract.get("strict_missing_required_outputs") and not is_repair:
             raise HTTPException(502, detail)
 
-    # --- plan.json derivation from PLAN.md (only for phase=plan) ---
+    # --- plan: PLAN.md and plan.json are both required (plan.json is never derived from the markdown) ---
     if phase == "plan":
         has_plan_md = any((f.get("path") or "").endswith("/PLAN.md") for f in files)
         has_plan_json = any((f.get("path") or "").endswith("/plan.json") for f in files)
@@ -2926,44 +2748,7 @@ async def run(req: HarperRunRequest,  request: Request):
                 502,
                 "plan phase did not emit docs/harper/plan.json; markdown-derived fallback is disabled for promotion-grade planning"
             )
-        # Expected path
-        plan_doc_path = f"{req.docRoot or 'docs/harper'}/PLAN.md"
-        plan_json_path = f"{req.docRoot or 'docs/harper'}/plan.json"
 
-        # 1) Find the PLAN.md content
-        plan_md_text = None
-        for f in files:
-            p = (f.get("path") or "").strip()
-            if p.endswith("/PLAN.md") or p == plan_doc_path:
-                plan_md_text = f.get("content") or ""
-                break
-
-        if plan_md_text is None and not gen_files:
-            # no file blocks: use the whole phase text
-            plan_md_text = system_md_txt or ""
-
-        # 2) Promotion-grade rule:
-        # Never replace an emitted plan.json with a markdown-derived fallback.
-        # The fallback is structurally lossy and can destroy REQ implementation directives
-        # such as paths, ownership, mandatory tests, and downstream guarantees.
-        #
-        # At most, derive a fallback for diagnostics when the emitted JSON is missing,
-        # but this branch should not happen because we already fail hard above.
-        if plan_md_text and not has_plan_json:
-            try:
-                plan_json = _derive_plan_json_from_md(plan_md_text)
-            except Exception as e:
-                plan_json = None
-                warnings.append(f"plan_json_derivation_error: {e}")
-
-            if plan_json is not None:
-                files.append({
-                    "path": plan_json_path,
-                    "content": json.dumps(plan_json, indent=2, ensure_ascii=False),
-                    "mime": "application/json",
-                    "encoding": "utf-8",
-                })
-    
     if (phase or "").lower() == "kit" and not files:
         preview = (system_md_txt or "")[:2000]
         log.error("KIT 422: no valid file blocks. raw_preview=%s", preview)
