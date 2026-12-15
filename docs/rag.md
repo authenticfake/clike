@@ -27,12 +27,23 @@ The orchestrator exposes RAG APIs under `/v1/rag/*`.
 
 Relevant files:
 - `orchestrator/routes/rag.py`
-- `orchestrator/services/rag_store.py` (Qdrant store, embeddings through the gateway)
+- `orchestrator/services/doc_store.py` (the documents, kept whole; keyword search)
+- `orchestrator/services/rag_store.py` (the store the routes use; the optional vector store)
 - `orchestrator/services/document_text.py` (office/PDF text extraction, shared with the context sources)
 
-Indexing is batched and incremental: chunks are embedded in batches (`RAG_EMBED_BATCH_SIZE`,
-default 64, `RAG_EMBED_CONCURRENCY` 4 calls at a time) and files whose content is already indexed
-are skipped (point ids derive from path + content).
+**Documents are kept whole.** Every indexed document is stored as it is, in one SQLite file in CLike's
+state directory (`CLIKE_STATE_DIR/rag/documents.sqlite`; `CLIKE_RAG_DB` moves it). A read by path — a
+dependency's sources for a KIT, the attachments of a phase — returns the document exactly as indexed.
+Search is by keywords (SQLite full-text search, ranked with BM25): it needs no embeddings, no model
+provider and no extra service, so it works with any provider key, or none. A document whose text did not
+change is not written again.
+
+**Semantic search is optional.** With `CLIKE_VECTOR_STORE=qdrant` (root `.env`) and the stack started with
+`--profile qdrant`, documents are also chunked and embedded through the gateway into Qdrant, and searches
+(the chat context, the Memory panel) are semantic. Reads by path still come from the documents; a path
+indexed only in Qdrant (before the documents existed) is rebuilt from its chunks with their overlaps kept
+once. Embedding is batched and incremental (`RAG_EMBED_BATCH_SIZE`, default 64, `RAG_EMBED_CONCURRENCY` 4
+calls at a time; unchanged files are skipped).
 
 ### Gateway
 The gateway can consume RAG materials during Harper execution. It is a client of the orchestrator

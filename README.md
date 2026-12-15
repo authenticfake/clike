@@ -130,10 +130,10 @@ Details: [docs/agent-operating-model.md](docs/agent-operating-model.md).
               │                          │ evalnet               │
               ▼                          ▼                       ▼
 ┌───────────────────────────┐      ┌─────────────────────────┐  ┌──────────────┐
-│ LOCAL CODING AGENTS       │      │ EVAL SANDBOX            │  │ Qdrant       │
-│ Claude Code · Codex CLI · │      │ runs LTC checks;        │  │ vector store │
-│ OpenCode; own CLI session │      │ no secrets, non-root,   │  └──────────────┘
-│ write roots from contract │      │ read-only, isolated net │
+│ LOCAL CODING AGENTS       │      │ EVAL SANDBOX            │  │ Qdrant (opt.)│
+│ Claude Code · Codex CLI · │      │ runs LTC checks;        │  │ semantic     │
+│ OpenCode; own CLI session │      │ no secrets, non-root,   │  │ search       │
+│ write roots from contract │      │ read-only, isolated net │  └──────────────┘
 └───────────────────────────┘      └─────────────────────────┘
 ```
 

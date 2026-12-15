@@ -84,7 +84,7 @@ Everything runs locally with Podman or Docker:
 - **Eval sandbox** — runs the checks with PostgreSQL, services and browsers; installs native tools
   from a catalog on request (`/tools`); shares installs; no network to providers, no secrets.
 - **Orchestrator and gateway** — phase prompts and contracts, local-agent packages, providers and
-  model routing, RAG on Qdrant; service token, localhost only, state the agents cannot write.
+  model routing, project documents kept whole (semantic search on Qdrant optional); service token, localhost only, state the agents cannot write.
 - **Memory panel** — the project's RAG memory and CLike's own guide, queried in any language next
   to the chat; the memory follows the KITs (files removed from a KIT leave it).
 - **Release from `/finalize`** — a passing finalize checks the local start on the developer's
