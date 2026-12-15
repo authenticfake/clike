@@ -1,5 +1,5 @@
 'use strict';
-// Native agent chat (H1): the CLike chat talks to Claude Code / Codex as one continuous session per
+// Native agent chat (H1): the CLike chat talks to Claude Code / Codex / OpenCode as one continuous session per
 // (mode, agent): the first message starts a session, the next ones resume it, and the agent's
 // events are streamed into the chat. CLike keeps the governance: the mode decides what the agent may
 // do (free: read-only; coding and harper: writes under the generated root).
@@ -9,7 +9,7 @@ function sessionKey(mode, executorId) {
   return `${String(mode || 'free').toLowerCase()}:${String(executorId || '')}`;
 }
 
-/** A new session descriptor (Claude: we choose the id; Codex: the id comes from thread.started). */
+/** A new session descriptor (Claude: we choose the id; Codex and OpenCode: the id comes from their first event). */
 function newSession(executorId) {
   return executorId === 'claude_code'
     ? { id: crypto.randomUUID(), started: false }
@@ -30,8 +30,15 @@ function codexSandbox(mode) {
  * Claude: -p, streamed JSON events with partial text, --session-id on the first turn, --resume after.
  * Codex: exec --json with the mode's sandbox; resume via `exec resume <id> -` (prompt on stdin).
  * With approvals (Coding) Claude asks for edits; Codex runs through app-server instead (agent-approvals.js).
+ * OpenCode: run --format json, prompt on stdin, --session <id> after the first turn; what it may do in each
+ * mode is its permission configuration (opencode-catalog.js opencodeModePermission), not a flag.
  */
 function buildAgentChatArgs({ executorId, mode, executorConfig = {}, modelArgs = [], session = null, approvals = false }) {
+  if (executorId === 'opencode') {
+    const args = ['run', '--format', 'json', ...modelArgs];
+    if (session && session.started && session.id) args.push('--session', session.id);
+    return args;
+  }
   if (executorId === 'claude_code') {
     const args = [executorConfig.printModeFlag || '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...modelArgs];
     // with approvals the edits are asked (--permission-prompt-tool, see agent-approvals.js)

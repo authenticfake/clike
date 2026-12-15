@@ -21,11 +21,11 @@ const RUN = [
 
 const SETTINGS = { localAgentEnabled: true, opencodeEnabled: true, opencodeModel: 'local/qwen3-coder', opencodeVariant: 'high' };
 
-test('OpenCode runs every Harper phase, not the free chat yet', () => {
-  for (const phase of ['idea', 'spec', 'plan', 'kit', 'eval', 'finalize', 'extend']) {
+test('OpenCode runs every Harper phase and the Free and Coding chat, as the other agents', () => {
+  for (const phase of ['idea', 'spec', 'plan', 'kit', 'eval', 'finalize', 'extend', 'free', 'coding']) {
     assert.equal(ex.localAgentSupportsPhase('opencode', phase), true, phase);
   }
-  assert.equal(ex.localAgentSupportsPhase('opencode', 'free'), false);
+  assert.deepEqual(ex.CHAT_EXECUTORS, ['claude_code', 'gpt_codex', 'opencode']);
   assert.equal(ex.normalizeLocalAgentExecutor('OpenCode'), 'opencode');
   assert.deepEqual(ex.HARPER_EXECUTORS, ['claude_code', 'gpt_codex', 'opencode']);
 });

@@ -50,9 +50,9 @@ function createSlashCompleter(bmadRoles) {
     '/finalize': { group: 'Harper phases', harper: true, phase: 'finalize', desc: 'The promoted solution running and configured',
       sig: [{ t: '[--methodology bmad', key: 'flag:--methodology' }, { t: '[--agent tech-writer]]', key: 'flag:--agent' }] },
     '/agent-session': { group: 'Agents', desc: 'Agent chat sessions; new starts a new one', sig: [{ t: '[new | new all]', key: 'sub' }] },
-    '/agent-model': { group: 'Agents', desc: 'Show or set the model of Claude Code / Codex',
-      sig: [{ t: '[list | claude|codex', key: 'sub' }, { t: '[model]]', key: 'model' }] },
-    '/agent-default': { group: 'Agents', desc: 'Preferred local agent', sig: [{ t: 'codex|claude|auto', key: 'sub' }] },
+    '/agent-model': { group: 'Agents', desc: 'Show or set the model of Claude Code / Codex / OpenCode',
+      sig: [{ t: '[list | claude|codex|opencode', key: 'sub' }, { t: '[model]]', key: 'model' }] },
+    '/agent-default': { group: 'Agents', desc: 'Preferred local agent', sig: [{ t: 'codex|claude|opencode|auto', key: 'sub' }] },
     '/rag': { group: 'RAG', desc: 'Search the RAG; +N attaches a result', sig: [{ t: '<query> | +N | list | clear', key: 'sub' }] },
     '/ragIndex': { group: 'RAG', desc: 'Index files into the RAG', sig: [{ t: '[glob]', key: 'text' }] },
     '/ragSearch': { group: 'RAG', desc: 'Search the RAG', sig: [{ t: '<query>', key: 'text' }] },
@@ -113,8 +113,8 @@ function createSlashCompleter(bmadRoles) {
     '/autopilot': [['stop', 'stop after the current step'], ['status', 'where it is, promoted and parked REQs']],
     '/tools': [['search', 'search the catalog'], ['add', 'install and approve for this project'], ['update', 'rebuild at the latest versions'], ['remove', 'withdraw the approval']],
     '/agent-session': [['new', 'new conversation in this mode'], ['new all', 'new conversation in every mode']],
-    '/agent-model': [['list', 'models you can set'], ['claude', 'model of Claude Code'], ['codex', 'model of Codex']],
-    '/agent-default': [['codex', 'GPT Codex'], ['claude', 'Claude Code'], ['auto', 'CLike chooses']],
+    '/agent-model': [['list', 'models you can set'], ['claude', 'model of Claude Code'], ['codex', 'model of Codex'], ['opencode', 'model of OpenCode']],
+    '/agent-default': [['codex', 'GPT Codex'], ['claude', 'Claude Code'], ['opencode', 'OpenCode'], ['auto', 'CLike chooses']],
     '/rag': [['list', 'current attachments'], ['clear', 'clear the attachments'], ['+1', 'attach result #1 of the last search']],
   };
   const KIT_PHASES = ['integrity_eval', 'promotion_hardener', 'promotion_eval'];
@@ -182,7 +182,7 @@ function createSlashCompleter(bmadRoles) {
       const rules = ROLES[phaseOf(cmd, tokens)] || {};
       return list((rules.allowedAgents || []).map((a) => [a, a === rules.defaultAgent ? 'default for this phase' : '']));
     }
-    if (kind === 'executor') return list([['cloud', 'the cloud model'], ['codex', 'GPT Codex'], ['claude', 'Claude Code']]);
+    if (kind === 'executor') return list([['cloud', 'the cloud model'], ['codex', 'GPT Codex'], ['claude', 'Claude Code'], ['opencode', 'OpenCode']]);
     if (kind === 'from') return list([['attachment', 'the files attached to this command']]);
     if (kind === 'release') return list((ctx.releases || []).map((r) => [r, 'docs/inputs/' + r]));
     if (kind === 'req') return reqItems('/extend', ctx.reqs, typed);
@@ -292,9 +292,9 @@ function createSlashCompleter(bmadRoles) {
       } else if (c === '/tools' && ['add', 'update', 'remove'].includes(lower(args[0]))) {
         items = (ctx.tools || []).filter((n) => (!current || lower(n).startsWith(lower(current))) && !args.includes(n))
           .slice(0, 10).map((n) => ({ label: n, insert: n, detail: 'eval sandbox tool', kind: 'value' }));
-      } else if (c === '/agent-model' && ['claude', 'codex'].includes(lower(args[0])) && args.length === 1) {
+      } else if (c === '/agent-model' && ['claude', 'codex', 'opencode'].includes(lower(args[0])) && args.length === 1) {
         items = ((ctx.models || {})[lower(args[0])] || []).filter((m) => !current || lower(m).startsWith(lower(current)))
-          .slice(0, 10).map((m) => ({ label: m, insert: m, detail: `model of ${lower(args[0]) === 'claude' ? 'Claude Code' : 'Codex'}`, kind: 'value' }));
+          .slice(0, 10).map((m) => ({ label: m, insert: m, detail: `model of ${{ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }[lower(args[0])]}`, kind: 'value' }));
       } else if (spec.sig.some((p) => p.key === 'req') && !args.some((x) => /^req-\d+/i.test(x)) && !args.some((x) => x.startsWith('--'))
         && (!current || /^r(e(q(-\d*)?)?)?$/i.test(current) || /^\d+$/.test(current))) {
         items = reqItems(cmd, ctx.reqs, current);

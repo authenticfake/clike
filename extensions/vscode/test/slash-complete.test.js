@@ -70,7 +70,7 @@ test('values: methodology, BMAD roles of the phase, executor, release, phases, t
   assert.deepEqual(labels(complete('/kit REQ-002 --phases=integrity_eval,pro')), ['--phases=integrity_eval,promotion_hardener', '--phases=integrity_eval,promotion_eval']);
   assert.deepEqual(labels(complete('/tools add ku')), ['kubectl']);
   assert.deepEqual(labels(complete('/agent-model claude ')), ['opus', 'sonnet']);
-  assert.deepEqual(labels(complete('/agent-model ')), ['list', 'claude', 'codex']);
+  assert.deepEqual(labels(complete('/agent-model ')), ['list', 'claude', 'codex', 'opencode']);
   assert.deepEqual(labels(complete('/autopilot s')), ['stop', 'status']);
 });
 
