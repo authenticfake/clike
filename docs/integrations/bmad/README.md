@@ -8,7 +8,7 @@ Method code is included. Reference version: BMad Method v6.12.4. BMad™, BMad M
 
 The integration exists because methodology and execution are different concerns. A methodology can tell the system how to reason about a phase: an analyst can frame the idea, a product manager can tighten acceptance criteria, an architect can make implementation slices more precise, a developer can focus a candidate KIT run, and QA can explain likely repair paths. None of those roles become executors, and none of them receive governance authority.
 
-CLike remains responsible for canonical Harper artifacts, orchestration and phase state, eval, gate, telemetry, audit, promotion, cloud/local execution policy, candidate-first isolation, allowed write roots, and forbidden paths. BMAD contributes methodology identity with `--methodology bmad`, role identity with `--agent <role>`, phase-to-role defaults, cloud prompt guidance when Gateway is used, local-agent guidance when Claude Code or Codex CLI is used, and QA advisory guidance after canonical eval.
+CLike remains responsible for canonical Harper artifacts, orchestration and phase state, eval, gate, telemetry, audit, promotion, cloud/local execution policy, candidate-first isolation, allowed write roots, and forbidden paths. BMAD contributes methodology identity with `--methodology bmad`, role identity with `--agent <role>`, phase-to-role defaults, cloud prompt guidance when Gateway is used, local-agent guidance when Claude Code, Codex CLI or OpenCode is used, and QA advisory guidance after canonical eval.
 
 BMAD is not a hard dependency. CLike does not invoke the official BMAD package-runner command, does not vendor BMAD code, and does not create a parallel BMAD pipeline.
 
@@ -37,10 +37,10 @@ For cloud Harper runs, the orchestrator resolves the methodology context and sen
 VS Code -> Orchestrator -> methodology resolver -> Gateway -> cloud LLM prompt
 ```
 
-For local-agent runs, the orchestrator resolves the same methodology context and injects it into the local-agent package. The package is the boundary that creates `AGENT_*_CONTEXT.json` and `AGENT_*_PROMPT.md` for Claude Code or Codex CLI. Local-agent prompt construction is not routed through Gateway.
+For local-agent runs, the orchestrator resolves the same methodology context and injects it into the local-agent package. The package is the boundary that creates `AGENT_*_CONTEXT.json` and `AGENT_*_PROMPT.md` for Claude Code, Codex CLI or OpenCode. Local-agent prompt construction is not routed through Gateway.
 
 ```text
-VS Code -> Orchestrator -> methodology resolver -> local_agent_package -> AGENT_*_CONTEXT / AGENT_*_PROMPT -> Claude Code or Codex CLI
+VS Code -> Orchestrator -> methodology resolver -> local_agent_package -> AGENT_*_CONTEXT / AGENT_*_PROMPT -> Claude Code, Codex CLI or OpenCode
 ```
 
 EvalRunner remains authoritative for eval. BMAD QA can attach operational advisory guidance after canonical eval, but it cannot decide pass/fail, change promotability, promote code, or affect gate. Gate is CLike-only and does not accept methodology authority in the current MVP.

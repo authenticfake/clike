@@ -8,7 +8,7 @@ welcome. This page explains how to take part; by participating you agree to the
 
 - **Questions and ideas** — open a [Discussion](https://github.com/authenticfake/clike/discussions).
 - **Bugs** — open an [issue](https://github.com/authenticfake/clike/issues/new/choose) with the
-  *Bug report* form: CLike version, executor (cloud model, Claude Code, Codex), the command, what
+  *Bug report* form: CLike version, executor (cloud model, Claude Code, Codex, OpenCode), the command, what
   happened and what you expected. Remove secrets, tokens and private project content from logs.
 - **Feature requests** — the *Feature request* form; describe the problem before the solution.
 - **Security problems** — never in public: see [SECURITY.md](SECURITY.md).
@@ -52,8 +52,10 @@ chmod +x .git/hooks/pre-commit
 
 ### Principles a change must respect
 
-- **Executor parity** — cloud models, Claude Code and Codex must behave the same: same context,
-  same contracts, same write rules. A fix for one executor is a fix for all of them.
+- **Executor parity** — cloud models, Claude Code, Codex and OpenCode must behave the same: same context,
+  same contracts, same write rules. A fix for one executor is a fix for all of them. A local agent's identity
+  (alias, label, settings, hints) is one entry of `extensions/vscode/agent-registry.js`: never list the agents
+  by hand elsewhere.
 - **Generic, not project-specific** — CLike is multi-language and stack-agnostic; no rules tied to
   one stack or one project.
 - **Governance stays with CLike** — locked acceptance tests, regression of delivered REQs, gate

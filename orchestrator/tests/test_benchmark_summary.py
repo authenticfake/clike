@@ -35,3 +35,40 @@ def test_models_side_by_side():
     table = rb.render_comparison([a, b], "T")
     assert "| `model-a` | 1 | 1 | 1 | 1 | 0 | 0 | 10 | 5 |" in table
     assert "| `model-b` | 1 | 1 | 1 | 1 | 0 | 0 | 20 | 10 |" in table
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+
+class _Http:
+    def __init__(self, resp):
+        self.resp, self.urls = resp, []
+
+    def get(self, url):
+        self.urls.append(url)
+        return self.resp
+
+
+class _Client:
+    def __init__(self, resp):
+        self.http = _Http(resp)
+
+
+def test_opencode_gets_the_catalog_local_models_as_the_extension_does():
+    import json
+
+    provider = {"clike": {"options": {"baseURL": "http://127.0.0.1:8100/v1"}, "models": {"local-coder": {"id": "m"}}}}
+    client = _Client(_Resp(200, {"config": {"provider": provider}, "models": ["clike/local-coder"]}))
+    env = rb.opencode_env(client, {})
+    assert client.http.urls[-1].endswith("/v1/agents/opencode/config")
+    assert json.loads(env["OPENCODE_CONFIG_CONTENT"]) == {"provider": provider}
+    mine = {"theme": "x", "provider": {"clike": {"options": {"baseURL": "http://mine"}}}}
+    merged = json.loads(rb.opencode_env(client, {"OPENCODE_CONFIG_CONTENT": json.dumps(mine)})["OPENCODE_CONFIG_CONTENT"])
+    assert merged["theme"] == "x" and merged["provider"]["clike"] == mine["provider"]["clike"]
+    assert rb.opencode_env(client, {"OPENCODE_CONFIG_CONTENT": "{bad"}) == {}
+    assert rb.opencode_env(_Client(_Resp(502, {})), {}) == {}

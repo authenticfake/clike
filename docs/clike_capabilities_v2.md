@@ -95,7 +95,8 @@ The extension physically executes local agents.
 Supported executor families:
 
 - Claude Code;
-- GPT Codex / Codex CLI-style workflows.
+- GPT Codex / Codex CLI-style workflows;
+- OpenCode (any model its configuration lists, a local one included).
 
 The extension handles:
 
@@ -343,7 +344,7 @@ Cloud frontier:
 Extension → Orchestrator → Gateway → OpenAI/Anthropic
 
 Local frontier:
-Extension → Orchestrator → Agent package → Extension actuator → Claude/Codex
+Extension → Orchestrator → Agent package → Extension actuator → Claude/Codex/OpenCode
 ```
 
 The gateway owns the cloud frontier. The extension owns the local actuator frontier.
@@ -404,6 +405,12 @@ GPT Codex can execute the same local packages, typically through a non-interacti
 (`codex exec`; the agent chat with approvals uses `codex app-server`).
 
 It may receive prompts through stdin or another configured prompt transport.
+
+### OpenCode
+
+OpenCode can execute the same local packages (`opencode run --format json`, prompt on stdin) on any
+model its configuration lists, CLike's local catalog models included, and answers the Free and Coding
+chat with each mode's permissions (no per-edit approvals: it is refused outside the output root).
 
 ### Agent Restrictions
 

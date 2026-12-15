@@ -44,8 +44,8 @@ Models and agents execute.  Eval and Gate decide.
 - **Release after release** — `/idea --extend` evolves a delivered project: new needs in
   `docs/inputs/vN/` merged into IDEA and SPEC, new REQs typed ADDED / MODIFIED / REMOVED,
   delivered REQs protected by the regression.
-- **Any executor, same rules** — cloud models, Claude Code and Codex receive the same context and
-  the same contracts; BMAD roles can guide each phase.
+- **Any executor, same rules** — cloud models, Claude Code, Codex and OpenCode receive the same
+  context and the same contracts; BMAD roles can guide each phase.
 - **Governance that cannot be bypassed** — locked acceptance tests, regression of delivered REQs,
   evidence-based gate, 3-way promotion, audit; repairs from the real failures (`/eval --fix`).
 - **Drivable by agents** — through MCP, Claude Code and Codex can run a whole project from `/init`
@@ -105,7 +105,7 @@ Candidates live under `runs/kit/<REQ>/` and are promoted into canonical source r
 ### Two agent operating models
 
 - **Developer → CLike → agent.** The developer runs a phase; the orchestrator builds an execution
-  package; the extension runs Claude Code or Codex CLI locally; results are normalized and continue
+  package; the extension runs Claude Code, Codex CLI or OpenCode locally; results are normalized and continue
   through eval and gate. Free Q&A and Coding chat modes can run the same way.
 - **Agent → CLike.** An external agent operates CLike through MCP, dispatching the same commands a
   developer would type, so it inherits the same governance.
@@ -131,9 +131,9 @@ Details: [docs/agent-operating-model.md](docs/agent-operating-model.md).
               ▼                          ▼                       ▼
 ┌───────────────────────────┐      ┌─────────────────────────┐  ┌──────────────┐
 │ LOCAL CODING AGENTS       │      │ EVAL SANDBOX            │  │ Qdrant       │
-│ Claude Code · Codex CLI   │      │ runs LTC checks;        │  │ vector store │
-│ own CLI session; write    │      │ no secrets, non-root,   │  └──────────────┘
-│ roots from the contract   │      │ read-only, isolated net │
+│ Claude Code · Codex CLI · │      │ runs LTC checks;        │  │ semantic     │
+│ OpenCode; own CLI session │      │ no secrets, non-root,   │  │ search       │
+│ write roots from contract │      │ read-only, isolated net │  └──────────────┘
 └───────────────────────────┘      └─────────────────────────┘
 ```
 
@@ -174,7 +174,7 @@ See [SECURITY.md](SECURITY.md) for the threat model, current limitations and how
 ## Install
 
 Requirements: VS Code 1.85+, Podman 5 with `podman-compose` (or Docker Compose v2) and a container
-VM with at least 4 GB, provider API keys for cloud models, optionally the Claude Code or Codex CLI.
+VM with at least 4 GB, provider API keys for cloud models, optionally the Claude Code, Codex or OpenCode CLI.
 
 ```bash
 cp .env.example .env                      # provider keys + CLIKE_API_TOKEN=$(openssl rand -hex 32)
@@ -207,7 +207,7 @@ interruption ([commands](docs/commands.md#autopilot)).
 
 ![/autopilot](docs/images/autopilot.svg)
 
-With execution = agent the chat is a continuing conversation with Claude Code or Codex
+With execution = agent the chat is a continuing conversation with Claude Code, Codex or OpenCode
 (`/agent-model`, `/agent-session`), and Claude Code / Codex can drive CLike through MCP.
 Walkthrough, options and troubleshooting: **[docs/GET_STARTED.md](docs/GET_STARTED.md)**.
 

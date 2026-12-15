@@ -73,7 +73,7 @@ The following are implemented in the inspected sources:
 - Harper phases and slash-command entrypoints
 - Candidate artifact generation under `runs/kit/<REQ-ID>/...`
 - RAG index/search/fetch APIs
-- Local agent integration with **Claude Code** and **GPT Codex**
+- Local agent integration with **Claude Code**, **GPT Codex** and **OpenCode**
 - `AGENT_EXECUTION_CONTEXT.json`
 - Eval pre-pass support for local agents
 - `/eval --fix` / `/gate --fix` repair loops, regression of promoted REQs, gate auto-merge promotion, merge-on-gate
@@ -113,8 +113,9 @@ Current normalized execution preference values are:
 Current supported local executors are:
 - `claude_code`
 - `gpt_codex`
+- `opencode`
 
-Both are exposed as local agent executors behind the same extension workflow.
+All three are exposed as local agent executors behind the same extension workflow.
 
 ## Recommended reading order
 

@@ -10,9 +10,9 @@ The extension currently exposes three main chat modes:
 The webview keeps separate attachment buckets per mode.
 
 All three modes can run via the cloud or via a local agent (Claude Code / Codex
-CLI), selected with the Execution preference (see below). In `free`, the local
+CLI / OpenCode), selected with the Execution preference (see below). In `free`, the local
 agent answers read-only and the reply is badged with the agent used
-(`agent-claude` / `agent-codex`); in `coding`, the local agent writes the
+(`agent-claude` / `agent-codex` / `agent-opencode`); in `coding`, the local agent writes the
 generated files under `generated/<id>/` in the workspace root.
 
 ## Slash commands
@@ -34,8 +34,8 @@ The current webview parser supports the following slash commands.
 - `/spec`
 - `/plan`
 - `/kit`
-- `/agent-model list` — list the models you can set: Codex from your Codex login (`~/.codex/models_cache.json`), Claude Code the aliases opus/sonnet/haiku and the Claude ids of the catalog; `(cloud too)` marks a model the cloud selector has as well. The cloud model is chosen separately, in the chat model selector
-- `/agent-model [claude|codex|opencode] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`); applies to chat and Harper phases, saved in the workspace settings
+- `/agent-model list` — list the models you can set: Codex from your Codex login (`~/.codex/models_cache.json`), Claude Code the aliases opus/sonnet/haiku and the Claude ids of the catalog, OpenCode those it lists (the catalog's local models as `clike/<name>`) or why it cannot run; `(cloud too)` marks a model the cloud selector has as well. The cloud model is chosen separately, in the chat model selector
+- `/agent-model [claude|codex|opencode] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`, `/agent-model opencode clike/local-coder`); applies to chat and Harper phases, saved in the workspace settings. OpenCode's models are those `opencode models` lists, the catalog's local models included (`clike/<name>`)
 - `/eval <REQ-ID>`
 - `/eval <REQ-ID> --fix ["hint"]` — auto-eval: repair from the real failures and re-evaluate (see `auto-eval.md`)
 - `/gate <REQ-ID>`
@@ -58,6 +58,7 @@ The current webview parser supports the following slash commands.
 - `/agent-default auto` — let CLike choose the local executor
 - `/agent-default claude` — prefer Claude Code
 - `/agent-default codex` — prefer Codex CLI
+- `/agent-default opencode` — prefer OpenCode
 
 Optional governed methodology flags are supported on Harper phase commands:
 - `--methodology bmad`
@@ -321,8 +322,8 @@ files the candidate replaced names those files, with a short diff, for the repai
 ![/autopilot](images/autopilot.svg)
 
 The REQs of the plan one after the other, unattended, in dependency order: `/kit`, `/eval --fix`,
-`/gate` for each, through the same chat handlers — same executor (cloud model, Codex or Claude
-Code, as configured), same locks, gate, promotion and audit as when you type them. No model decides
+`/gate` for each, through the same chat handlers — same executor (cloud model, Codex, Claude
+Code or OpenCode, as configured), same locks, gate, promotion and audit as when you type them. No model decides
 the loop: a fixed rule picks the next REQ (`harper_next_action`: an in-progress REQ first, then the
 first open REQ whose dependencies are done).
 
@@ -397,7 +398,7 @@ When it fails, `/finalize` runs again with all its errors (same loop rules as `/
 `clike.finalize.verifyMaxCycles`, default 3, plus extra cycles while the failures decrease). The
 repair looks for the cause in order: configuration (variables, URLs, ports, services, migrations),
 missing native tools, wiring, then code; a missing variable is provisioned and documented, never
-hardcoded. A local agent (Codex, Claude Code) re-runs the profile's checks in the sandbox itself
+hardcoded. A local agent (Codex, Claude Code, OpenCode) re-runs the profile's checks in the sandbox itself
 while it works (`node .clike/bin/eval-check.mjs`) and runs `scripts/check_solution_local.sh` /
 `.ps1` on your machine. A repair cycle that cannot run says so and stops.
 
@@ -652,5 +653,6 @@ Current executor choices:
 - `auto`
 - `claude_code`
 - `gpt_codex`
+- `opencode`
 
-There is no current slash command in the inspected sources that changes the default local executor from chat. Executor choice is currently configuration-driven and state-driven, not command-driven.
+`/agent-default codex|claude|opencode|auto` (or the Agent selector of the Cockpit) sets the default local executor; `/autopilot --executor` overrides it for one run.

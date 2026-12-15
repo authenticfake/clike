@@ -65,7 +65,7 @@ Before you start, make sure you already have:
 
 If you want to use the **agentic local execution path**, also make sure you have:
 
-- **Claude Code** and/or **GPT Codex** installed locally
+- **Claude Code**, **GPT Codex** and/or **OpenCode** installed locally
 - local agent execution correctly configured in your environment
 
 Recommended preparation:
@@ -366,7 +366,7 @@ This phase supports two execution scenarios.
 
 ### Scenario A — Agentic path
 
-Use the local-agent path when you want implementation to be executed through **Claude Code** or **GPT Codex**.
+Use the local-agent path when you want implementation to be executed through **Claude Code**, **GPT Codex** or **OpenCode**.
 
 #### First select the default local agent
 
@@ -378,6 +378,12 @@ or
 
 ```text
 /agent-default claude
+```
+
+or
+
+```text
+/agent-default opencode
 ```
 
 or
@@ -399,6 +405,7 @@ You must already have installed at least one supported local agent:
 
 * Claude Code
 * GPT Codex
+* OpenCode
 
 #### What happens here
 
@@ -429,7 +436,7 @@ Select:
 
 * the build is generated through the cloud path
 * candidate outputs still follow the Harper artifact model
-* no local Claude Code or Codex executor is required
+* no local Claude Code, Codex or OpenCode executor is required
 
 #### Best when
 

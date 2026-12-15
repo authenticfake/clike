@@ -159,11 +159,14 @@ const {
   normalizeLocalAgentExecutor,
   executionPreferenceRequestsLocalAgent,
   resolveSelectedLocalAgentExecutor,
+  describeLocalAgentUnavailability,
+  localAgentSupportsPhase,
   detectLocalAgentAvailability,
   reconcileExecutionPreference,
   getExecutorConfig,
   resolveLocalAgentTimeoutMinutes,
   timeoutSettingKey,
+  enabledSettingKey,
   buildLocalAgentModelArgs,
   buildLocalAgentEffortArgs,
   parseLocalAgentRun,
@@ -242,6 +245,12 @@ const { copyTemplateTree, mergeGitignore, teamProcessRedirect, PROPOSALS_DIR } =
 const { buildAgentChatArgs, createAgentStreamParser, newSession, sessionKey } = require('./agent-chat');
 const { createApprovalGate, createCodexAppServerTurn, startClaudeApprovalServer } = require('./agent-approvals');
 const { agentModelListMessage, CLAUDE_ALIASES, readCodexModelSlugs, validateAgentModel } = require('./agent-model-validation');
+const { fetchOpencodeConfig, opencodeEnv, opencodeModePermission, listOpencodeModels, opencodeProblem } = require('./opencode-catalog');
+const { augmentPathFromLoginShell } = require('./login-path');
+const { AGENTS, AGENT_ALIASES, findAgent } = require('./agent-registry');
+const { createRunLock, createMessageTaps, releasingOnOutermostExit } = require('./run-control');
+// settled once the login shell's PATH has been added (activate); agent lookups wait for it
+let loginPathReady = Promise.resolve();
 
 const {
   buildCodexArgsForLocalAgent,
@@ -321,7 +330,12 @@ let clikeRunChatMessage = null;
 // MCP runs (H2): run_id -> { status, phase, req_id, started_at, result }
 const mcpRuns = new Map();
 let clikeExtensionContext = null;
-let clikeHarperBlockingRun = false;
+// the chat handler's Harper run (released at the latest when the outermost handler call ends), and the run an
+// MCP client or the autopilot claims before it starts (run-control.js)
+const harperRun = createRunLock();
+const externalRun = createRunLock();
+// listeners of what the chat says (an MCP run's transcript, the autopilot's step reasons)
+const chatTaps = createMessageTaps();
 let extensionMcpServer = null;
 let extensionMcpState = {
   started: false,
@@ -606,11 +620,9 @@ function getDefaultLocalAgentExecutor() {
 
 function normalizeAgentDefaultInput(value) {
   const raw = String(value || '').trim().toLowerCase();
-  if (raw === 'codex') return 'gpt_codex';
-  if (raw === 'claude') return 'claude_code';
-  if (raw === 'opencode') return 'opencode';
   if (raw === 'auto') return 'auto';
-  return '';
+  const agent = findAgent(raw);
+  return agent ? agent.id : '';
 }
 
 
@@ -1103,6 +1115,18 @@ function assertAgentModelValid(executorId, executorConfig) {
   throw error;
 }
 
+// OpenCode with CLike's catalog: the environment that makes the catalog's local models OpenCode models
+// (clike/<name>), the models OpenCode then accepts, and the reason when it cannot be used.
+async function opencodeState({ force = false } = {}) {
+  await loginPathReady;
+  const { settings: { command: key }, defaults } = findAgent('opencode');
+  const command = vscode.workspace.getConfiguration('clike').get(key, defaults.command) || defaults.command;
+  const doc = await fetchOpencodeConfig(fetchJson, serviceBaseUrls().orchestrator, { force });
+  const env = opencodeEnv(doc);
+  const listed = await listOpencodeModels({ command, env, force });
+  return { doc, env, models: listed.models || null, problem: opencodeProblem(listed, command) };
+}
+
 // Machine-scoped CLike settings (binaries, agent permissions, service URLs, Git commit/push)
 // are read by VS Code only from User settings, so an opened project cannot turn them on. A value
 // put in the project's .vscode/settings.json is silently ignored: say so, and offer to apply it
@@ -1147,7 +1171,7 @@ function reportIgnoredWorkspaceSettings() {
 function reportInvalidAgentModels() {
   const c = vscode.workspace.getConfiguration('clike');
   const codexModels = readCodexModelSlugs();
-  for (const [executorId, key] of [['gpt_codex', 'localAgent.codex.model'], ['claude_code', 'claudeCode.model'], ['opencode', 'opencode.model']]) {
+  for (const { id: executorId, settings: { model: key } } of AGENTS) {
     const check = validateAgentModel({ executorId, model: c.get(key, ''), codexModels });
     if (check.ok) continue;
     out.appendLine(`[CLike][agent-model] ${check.message}`);
@@ -1209,16 +1233,33 @@ async function executeLocalAgentPackage({
 
   const executorConfig = getExecutorConfig(selectedExecutor, settings);
   const executorLabel = buildLocalAgentDisplayLabel(selectedExecutor);
+  await loginPathReady;
   const availability = detectLocalAgentAvailability(settings);
   const executorAvailable = !!availability?.[selectedExecutor]?.available;
 
   if (!executorConfig || !executorConfig.enabled || !executorAvailable) {
+    const why = !executorConfig || !executorConfig.enabled
+      ? `it is turned off in the settings (${enabledSettingKey(selectedExecutor, settings)})`
+      : `${executorConfig.command} is not on the PATH`;
     throw new Error(
-      `Orchestrator selected ${selectedExecutor}, but the local actuator cannot execute it. ` +
+      `${executorLabel} cannot run this phase: ${why}. Install it or choose another agent (/agent-default). ` +
       `availability=${JSON.stringify(availability?.[selectedExecutor] || {})}`
     );
   }
   assertAgentModelValid(selectedExecutor, executorConfig);
+  // OpenCode: the catalog's local models are its models too (clike/<name>), and its model is checked
+  // against the list it really accepts, before the run
+  let agentEnv = {};
+  if (selectedExecutor === 'opencode') {
+    const oc = await opencodeState();
+    agentEnv = oc.env;
+    const check = validateAgentModel({ executorId: 'opencode', model: executorConfig.model, opencodeModels: oc.models });
+    if (!check.ok) {
+      const error = new Error(`${check.code}: ${check.message}`);
+      error.code = check.code;
+      throw error;
+    }
+  }
 
   // only the flags CLike knows pass from the package; a wider permission only from the developer's settings
   const { args: invocationArgs, dropped: droppedArgs } = sanitizeInvocationArgs(selectedExecutor, invocation.args, settings);
@@ -1339,7 +1380,7 @@ async function executeLocalAgentPackage({
       prompt: promptContent,
       executorId: selectedExecutor,
       // during /eval the CLike guard hook refuses writes to the REQ's tests and CI
-      extraEnv: lockedRootsEnv(phaseForAgent, reqForAgent),
+      extraEnv: { ...agentEnv, ...lockedRootsEnv(phaseForAgent, reqForAgent) },
       // E1: what the agent wrote anywhere: sensitive paths fail the run, others outside the phase are reported
       guardWrites: true,
       allowedRoots: agentWriteScope(phaseForAgent, reqForAgent),
@@ -1638,7 +1679,7 @@ function cfgChat() {
 // Badge shown next to a local-agent answer (mirrors how the cloud path shows
 // the model name). The user requested 'agent-claude' / 'agent-codex'.
 function localAgentBadge(executorId) {
-  return normalizeLocalAgentExecutor(executorId) === 'gpt_codex' ? 'agent-codex' : 'agent-claude';
+  return (findAgent(executorId) || AGENTS[0]).badge;
 }
 
 // List the files the agent generated under <wsroot>/<relRoot>. The files are
@@ -1714,7 +1755,20 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   // With approvals each edit/command of the agent is asked (agent-approvals.js).
   // Coding and Harper write under pkg.output_root; Free stays read-only.
   const writable = (mode === 'coding' || mode === 'harper') && !!pkg.output_root;
-  const approvals = writable && settings.agentChatApprovals === 'ask' && typeof askApproval === 'function';
+  // OpenCode's governance is its permission configuration (below): edits only under the output root
+  const approvals = writable && settings.agentChatApprovals === 'ask' && typeof askApproval === 'function' && executorId !== 'opencode';
+  // OpenCode: the catalog's local models, the mode's permissions, and its model checked before the run
+  let agentEnv = {};
+  if (executorId === 'opencode') {
+    const oc = await opencodeState();
+    const check = validateAgentModel({ executorId, model: executorConfig.model, opencodeModels: oc.models });
+    if (!check.ok) {
+      const error = new Error(`${check.code}: ${check.message}`);
+      error.code = check.code;
+      throw error;
+    }
+    agentEnv = opencodeEnv(oc.doc, process.env, { permission: opencodeModePermission(mode, writable ? pkg.output_root : '') });
+  }
   let approvalServer = null;
   let codexTurn = null;
   let argsBeforePrompt = buildAgentChatArgs({
@@ -1762,6 +1816,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
       argsBeforePrompt,
       timeoutMinutes,
       out,
+      extraEnv: agentEnv,
       onSpawn: (child) => {
         agentChild = child;
         if (typeof onSpawn === 'function') onSpawn(child);
@@ -2442,73 +2497,77 @@ function summarizeEvalReport(report) {
  * lock/gate/write policy) and wait for it up to waitSeconds; longer runs keep going and are read
  * with harper_run_status(run_id).
  */
-let mcpRunInFlight = null;
 
 async function runHarperPhaseForMcp({ phase, reqId = '', fix = null, waitSeconds = 50, options = {} }) {
   await ensureClikeChatPanelForAgent();
   if (typeof clikeRunChatMessage !== 'function') throw new Error('CLike chat is not ready.');
   // one phase at a time: set here, before the chat handler takes its own lock
   if (autopilotRun) throw new Error('CLike autopilot is running: read it with harper_autopilot {action: "status"}, stop it with {action: "stop"}.');
-  if (clikeHarperBlockingRun || mcpRunInFlight) {
-    throw new Error(`CLike is running another Harper phase${mcpRunInFlight ? ` (${mcpRunInFlight})` : ''}; retry when it ends (see harper_run_status).`);
-  }
-  const isEdd = phase === 'eval' || phase === 'gate';
-  // an MCP run has nobody in front of the modals: it confirms with confirm=true or stops with a reason
-  const attachments = options.attachments && options.attachments.length ? await mcpWorkspaceAttachments(options.attachments) : [];
-  const common = { attachments, __fromMcp: true, confirm: !!options.confirm };
-  const msg = isEdd
-    ? { type: 'harperEDD', cmd: phase, targets: [reqId], targetReqId: reqId, ...common, ...(fix ? { fix } : {}) }
-    : {
-        type: 'harperRun', cmd: phase, targets: reqId ? [reqId] : null, targetReqId: reqId || null, ...common,
-        ...(options.methodology ? { methodology: options.methodology } : {}),
-        ...(options.agent ? { agent: options.agent } : {}),
-        ...(options.text ? { rawInput: options.text } : {}),
-        ...(phase === 'idea' && options.extend ? {
-          cmd: 'extend', extendMode: 'cascade', fromAttachment: attachments.length > 0, dryRun: !!options.dry_run,
-          release: String(options.release || ''),
-        } : {}),
-      };
   const runId = `mcp-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
-  const run = { run_id: runId, status: 'running', phase: msg.cmd, req_id: reqId || null, started_at: new Date().toISOString(), result: null };
-  mcpRuns.set(runId, run);
-  extensionMcp.pruneRuns(mcpRuns);
-  mcpRunInFlight = runId;
-  // what the chat says during the run: the reason when a phase stops early
-  const transcript = [];
-  const webview = clikeChatPanel?.webview;
-  const originalPost = webview?.postMessage;
+  // claimed in the same step as the check: two MCP calls cannot both start
+  const releaseRun = harperRun.busy ? null : externalRun.tryAcquire('mcp', runId);
+  if (!releaseRun) {
+    throw new Error(`CLike is running another Harper phase${externalRun.busy ? ` (${externalRun.describe()})` : ''}; retry when it ends (see harper_run_status).`);
+  }
+  let untap = () => {};
+  let started = false;
   try {
-    if (webview && originalPost) {
-      webview.postMessage = (m) => {
-        if (m && (m.type === 'error' || m.type === 'echo') && m.message) transcript.push(String(m.message));
-        return originalPost.call(webview, m);
-      };
-    }
-    webview?.postMessage({ type: 'echo', message: `▶ MCP ${msg.cmd.toUpperCase()}${reqId ? ' ' + reqId : ''} (requested by an external agent)` });
-  } catch { /* the chat only mirrors the run */ }
-  const finish = () => {
-    if (mcpRunInFlight === runId) mcpRunInFlight = null;
-    try { if (webview && originalPost) webview.postMessage = originalPost; } catch { /* keep going */ }
-  };
-  const done = Promise.resolve(clikeRunChatMessage(msg)).then(() => {
-    run.status = 'done';
-    const base = isEdd
-      ? { ok: !!msg.__report && msg.__report.status !== 'FAIL' && msg.__report.gate !== 'FAIL', ...(msg.__report || {}) }
-      : { ok: msg.__result === 'ok', ...(msg.__outcome || {}), failed: msg.__result === 'failed' };
-    if (!msg.__report && !msg.__result) {
-      // stopped before running: say why (needs confirmation, missing input, blocked…)
-      base.ok = false;
-      base.reason = (msg.__outcome && msg.__outcome.error) || transcript.filter((t) => /not run|✖|blocked|cannot|required|missing/i.test(t)).slice(-3).join(' | ') || 'the phase did not run';
-    }
-    base.messages = transcript.slice(-8);
-    run.result = base;
-  }).catch((err) => {
-    run.status = 'failed';
-    run.result = { ok: false, error: String(err?.message || err), messages: transcript.slice(-8) };
-  }).finally(finish);
-  const waitMs = Math.max(0, Math.min(Number(waitSeconds) || 0, 600)) * 1000;
-  await Promise.race([done, new Promise(resolve => setTimeout(resolve, waitMs))]);
-  return { ...run };
+    const isEdd = phase === 'eval' || phase === 'gate';
+    // an MCP run has nobody in front of the modals: it confirms with confirm=true or stops with a reason
+    const attachments = options.attachments && options.attachments.length ? await mcpWorkspaceAttachments(options.attachments) : [];
+    const common = { attachments, __fromMcp: true, confirm: !!options.confirm };
+    const msg = isEdd
+      ? { type: 'harperEDD', cmd: phase, targets: [reqId], targetReqId: reqId, ...common, ...(fix ? { fix } : {}) }
+      : {
+          type: 'harperRun', cmd: phase, targets: reqId ? [reqId] : null, targetReqId: reqId || null, ...common,
+          ...(options.methodology ? { methodology: options.methodology } : {}),
+          ...(options.agent ? { agent: options.agent } : {}),
+          ...(options.text ? { rawInput: options.text } : {}),
+          ...(phase === 'idea' && options.extend ? {
+            cmd: 'extend', extendMode: 'cascade', fromAttachment: attachments.length > 0, dryRun: !!options.dry_run,
+            release: String(options.release || ''),
+          } : {}),
+        };
+    const run = { run_id: runId, status: 'running', phase: msg.cmd, req_id: reqId || null, started_at: new Date().toISOString(), result: null };
+    mcpRuns.set(runId, run);
+    extensionMcp.pruneRuns(mcpRuns);
+    // what the chat says during the run: the reason when a phase stops early
+    const transcript = [];
+    untap = chatTaps.add((m) => {
+      if (m && (m.type === 'error' || m.type === 'echo') && m.message) transcript.push(String(m.message));
+    });
+    try {
+      clikeChatPanel?.webview.postMessage({ type: 'echo', message: `▶ MCP ${msg.cmd.toUpperCase()}${reqId ? ' ' + reqId : ''} (requested by an external agent)` });
+    } catch { /* the chat only mirrors the run */ }
+    const finish = () => {
+      untap();
+      releaseRun();
+    };
+    const done = Promise.resolve(clikeRunChatMessage(msg)).then(() => {
+      run.status = 'done';
+      const base = isEdd
+        ? { ok: !!msg.__report && msg.__report.status !== 'FAIL' && msg.__report.gate !== 'FAIL', ...(msg.__report || {}) }
+        : { ok: msg.__result === 'ok', ...(msg.__outcome || {}), failed: msg.__result === 'failed' };
+      if (!msg.__report && !msg.__result) {
+        // stopped before running: say why (needs confirmation, missing input, blocked…)
+        base.ok = false;
+        base.reason = (msg.__outcome && msg.__outcome.error) || transcript.filter((t) => /not run|✖|blocked|cannot|required|missing/i.test(t)).slice(-3).join(' | ') || 'the phase did not run';
+      }
+      base.messages = transcript.slice(-8);
+      run.result = base;
+    }).catch((err) => {
+      run.status = 'failed';
+      run.result = { ok: false, error: String(err?.message || err), messages: transcript.slice(-8) };
+    }).finally(finish);
+    started = true;
+    const waitMs = Math.max(0, Math.min(Number(waitSeconds) || 0, 600)) * 1000;
+    await Promise.race([done, new Promise(resolve => setTimeout(resolve, waitMs))]);
+    return { ...run };
+  } catch (err) {
+    // stopped before the phase started (attachments, the chat not ready): free the run here
+    if (!started) { untap(); releaseRun(); }
+    throw err;
+  }
 }
 
 /** Workspace files given to an MCP run as attachments (as the chat's Attach → Workspace files). */
@@ -2650,7 +2709,7 @@ async function runExtensionMcpTool(name, args = {}) {
     const root = getWorkspaceRoot();
     if (!root) throw new Error('No VS Code workspace is open: open the (empty) project folder first.');
     await ensureClikeChatPanelForAgent();
-    if (clikeHarperBlockingRun || mcpRunInFlight) throw new Error('CLike is running another Harper phase; retry when it ends.');
+    if (harperRun.busy || externalRun.busy) throw new Error('CLike is running another Harper phase; retry when it ends.');
     const name = path.basename(root.fsPath);
     const msg = { type: 'harperInit', name, path: path.dirname(root.fsPath), force: true, __inPlace: true, __fromMcp: true };
     await clikeRunChatMessage(msg);
@@ -2885,7 +2944,7 @@ function extensionMcpToolsList() {
         properties: {
           action: { type: 'string', enum: ['start', 'status', 'stop'] },
           max_reqs: { type: 'number', description: 'with start: stop after this many promoted REQs (0 = all)' },
-          executor: { type: 'string', enum: ['cloud', 'codex', 'claude', 'opencode'], description: 'with start: the KIT/repair executor for this run (default: as configured in VS Code; restored at the end)' },
+          executor: { type: 'string', enum: ['cloud', ...AGENT_ALIASES], description: 'with start: the KIT/repair executor for this run (default: as configured in VS Code; restored at the end)' },
           methodology: { type: 'string', enum: ['bmad'], description: 'with start: BMAD developer for the KIT, QA advisory for the eval' },
         },
         required: ['action'],
@@ -3917,6 +3976,10 @@ function activate(context) {
   const reg = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, () => fn(context)));
   //out.appendLine(`activate ${context}`);
   clikeExtensionContext = context;
+  // the agents the terminal finds are found by CLike too, however VS Code was started (nvm, ~/.local/bin…)
+  loginPathReady = augmentPathFromLoginShell()
+    .then((added) => { if (added.length) out.appendLine(`[CLike] PATH: added from the login shell ${added.join(', ')}`); })
+    .catch((err) => out.appendLine(`[CLike] PATH: login shell not read (${err?.message || err})`));
   reportInvalidAgentModels();
   reportIgnoredWorkspaceSettings();
   const serviceAuthReady = initServiceAuth(context).catch((err) =>
@@ -4069,6 +4132,7 @@ async function memoryAsk(prompt) {
   let effectivePref = pref;
   let executor = null;
   if (executionPreferenceRequestsLocalAgent(pref)) {
+    await loginPathReady;
     executor = resolveSelectedLocalAgentExecutor(settings, cur.localAgentExecutor || 'auto', 'free');
     if (!executor) {
       if (pref === 'local_agent_only') throw new Error('no local agent is available and Execution is "agent only"');
@@ -4146,7 +4210,7 @@ function createRunFeed(panel, context, post) {
     const exec = normalizeExecutionPreference(st.executionPreference || getDefaultExecutionPreference());
     if (exec === 'cloud_only') return `cloud · ${st.model || 'auto'}`;
     const ex = normalizeLocalAgentExecutor(st.localAgentExecutor || getDefaultLocalAgentExecutor());
-    return ex === 'claude_code' ? 'Claude Code' : ex === 'gpt_codex' ? 'Codex' : 'agent';
+    return ex === 'auto' ? 'agent' : buildLocalAgentDisplayLabel(ex);
   };
   const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -4283,7 +4347,7 @@ function createCockpitFeed(panel, context, runs = null) {
   let timer = null;
   let inflight = 0;
   let pendingTheme = false;
-  let catalog = { at: 0, tools: [], anthropic: [] };
+  let catalog = { at: 0, tools: [], anthropic: [], opencode: { models: null, problem: '' } };
   const disposables = [];
 
   const prefs = () => {
@@ -4314,15 +4378,17 @@ function createCockpitFeed(panel, context, runs = null) {
     return {
       executor: normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor()),
       execution: state.executionPreference || getDefaultExecutionPreference(),
-      claude_model: c.get('claudeCode.model', 'opus') || '',
-      codex_model: c.get('localAgent.codex.model', 'gpt-5.5') || '',
-      opencode_model: c.get('opencode.model', '') || '',
+      // the model each agent runs with, by alias (agent-registry.js)
+      model_of: Object.fromEntries(AGENTS.map((a) => [a.alias, c.get(a.settings.model, a.defaults.model) || ''])),
       // the models each CLI accepts (as /agent-model list): Codex those of its login, never the cloud
       // catalog's API ids (Codex refuses them); Claude the tier aliases and the catalog's ids
       models: {
         claude: [...new Set([...CLAUDE_ALIASES.filter((a) => a !== 'default'), ...catalog.anthropic.filter((n) => /^claude-/.test(n) && !/\d{8}$/.test(n))])],
         codex: readCodexModelSlugs() || [],
+        // what `opencode models` lists with the catalog's local models (clike/<name>) first
+        opencode: catalog.opencode.models || [],
       },
+      opencode_problem: catalog.opencode.problem || '',
     };
   }
 
@@ -4334,6 +4400,14 @@ function createCockpitFeed(panel, context, runs = null) {
       try { project = buildCockpitState(ws.fsPath, { methodology: prefs().methodology }); } catch (err) { log(`[cockpit] state: ${err?.message || err}`); }
     }
     await refreshCatalog();
+    // OpenCode's models only when it is the agent (a CLI call, cached for a minute)
+    const executorNow = normalizeLocalAgentExecutor((context.workspaceState.get('clike.uiState') || {}).localAgentExecutor || getDefaultLocalAgentExecutor());
+    if (executorNow === 'opencode') {
+      try {
+        const oc = await opencodeState();
+        catalog.opencode = { models: oc.models, problem: oc.problem };
+      } catch (err) { log(`[cockpit] opencode models: ${err?.message || err}`); }
+    }
     panel.webview.postMessage({
       type: 'cockpitState',
       state: { project, agent: agentInfo(), prefs: prefs(), tools: catalog.tools, theme: getChatTheme(), running: inflight > 0, history: history() },
@@ -4365,7 +4439,7 @@ function createCockpitFeed(panel, context, runs = null) {
 
   // a new layout: the webview is rebuilt (cronology and state come back with webview_ready)
   function reloadTheme() {
-    if (inflight > 0 || clikeHarperBlockingRun || autopilotRun) { pendingTheme = true; return; }
+    if (inflight > 0 || harperRun.busy || autopilotRun) { pendingTheme = true; return; }
     pendingTheme = false;
     panel.webview.html = getWebviewHtml(serviceBaseUrls().orchestrator, getChatTheme());
   }
@@ -4402,7 +4476,7 @@ function createCockpitFeed(panel, context, runs = null) {
     if (msg.type === 'showChanges') return vscode.commands.executeCommand('workbench.view.scm');
     // history of conversations: never while a command runs (the webview disables it too)
     if (['historyNew', 'historyOpen', 'historyDelete'].includes(msg.type)) {
-      if (inflight > 0 || clikeHarperBlockingRun || autopilotRun) return undefined;
+      if (inflight > 0 || harperRun.busy || autopilotRun) return undefined;
       const dir = sessionsDirUri().fsPath;
       const mode = currentMode();
       try {
@@ -4487,7 +4561,9 @@ async function cmdOpenChat(context) {
   const originalPostMessage = panelPost(panel);
   // the run card's "now" line: what the handlers say while a command runs
   let feedReady = false;
+  // the only replacement of this panel's postMessage: listeners register in chatTaps instead
   panel.webview.postMessage = (message, ...args) => {
+    chatTaps.emit(message);
     // the run's card follows its echoes, also those of a run started in a chat closed since
     try { const feed = feedReady && activeRunFeed(); if (feed) feed.observe(message); } catch { /* best effort */ }
     try {
@@ -4495,7 +4571,7 @@ async function cmdOpenChat(context) {
         message &&
         message.type === 'busy' &&
         message.on === false &&
-        (clikeHarperBlockingRun || orphanRunActive()) &&
+        (harperRun.busy || orphanRunActive()) &&
         message.force !== true
       ) {
         out.appendLine('[CLike][busy] suppressed premature busy=false during Harper blocking run');
@@ -5011,7 +5087,7 @@ async function cmdOpenChat(context) {
             `⏹ /${phase}${target} cancelled: the response was discarded, nothing was written or committed` +
             (phase === 'kit' ? ` (files a local agent wrote before the stop stay in runs/kit/, uncommitted).` : '.') });
           msg.__result = 'cancelled';
-          clikeHarperBlockingRun = false;
+          harperRun.release();
           panel.webview.postMessage({ type: 'busy', on: false, force: true });
         };
         try {
@@ -5097,7 +5173,7 @@ async function cmdOpenChat(context) {
             await appendSessionJSONL(activeMode, { ts: Date.now(), role: 'user', content: '▶ FINALIZE --verify (no agent run)', model: 'auto', attachments: [] });
             panel.webview.postMessage({ type: 'echo', message: '▶ /finalize --verify: the solution verification again, no new agent run.' });
             msg.__result = 'ok';
-            clikeHarperBlockingRun = false;
+            harperRun.release();
             panel.webview.postMessage({ type: 'busy', on: false });
             if (cfg().finalizeVerify) await continueFinalizeVerify(msg);
             else recordFinalizeOutcome('ok', 'solution verification off (clike.finalize.verify)');
@@ -5150,13 +5226,12 @@ async function cmdOpenChat(context) {
           }
 
           if (String(cmd || '').trim().toLowerCase() === 'agent-model') {
-            // /agent-model [claude|codex] [model]: show or set the model the local agent runs with
-            // (clike.claudeCode.model / clike.localAgent.codex.model, workspace scope).
+            // /agent-model [claude|codex|opencode] [model]: show or set the model the local agent runs with
+            // (clike.claudeCode.model / clike.localAgent.codex.model / clike.opencode.model, workspace scope).
             const c = vscode.workspace.getConfiguration('clike');
-            const keys = { claude: 'claudeCode.model', codex: 'localAgent.codex.model', opencode: 'opencode.model' };
-            const executorOf = { claude: 'claude_code', codex: 'gpt_codex', opencode: 'opencode' };
-            const labelOf = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
             const agent = String(msg.agentName || '').trim().toLowerCase();
+            const target = agent === 'list' ? null : findAgent(agent);
+            const aliases = AGENT_ALIASES.join('|');
             const model = String(msg.agentModel || '').trim();
             let message;
             let modelCheck;
@@ -5170,28 +5245,28 @@ async function cmdOpenChat(context) {
               } catch (err) {
                 log(`[agent-model] catalog unavailable: ${err?.message || err}`);
               }
-              message = agentModelListMessage({ codexModels: readCodexModelSlugs(), catalog });
+              const oc = await opencodeState({ force: true });
+              message = agentModelListMessage({ codexModels: readCodexModelSlugs(), catalog, opencode: oc });
             } else if (!agent) {
               const executor = normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor());
-              const executorLabel = executor === 'claude_code' ? 'Claude Code' : executor === 'gpt_codex' ? 'Codex' : executor === 'opencode' ? 'OpenCode' : 'auto';
               const execution = normalizeExecutionPreference(state.executionPreference || getDefaultExecutionPreference());
+              const models = AGENTS.map((a) => `${a.label}: ${c.get(a.settings.model, a.defaults.model) || 'CLI default'}`).join(', ');
               message =
-                `ℹ Execution: ${execution} · default agent: ${executorLabel} (/agent-default) · ` +
-                `models — Claude Code: ${c.get('claudeCode.model', 'opus') || 'CLI default'}, ` +
-                `Codex: ${c.get('localAgent.codex.model', 'gpt-5.5') || 'CLI default'}, ` +
-                `OpenCode: ${c.get('opencode.model', '') || 'CLI default'} (/agent-model claude|codex|opencode <model>). ` +
+                `ℹ Execution: ${execution} · default agent: ${executor === 'auto' ? 'auto' : buildLocalAgentDisplayLabel(executor)} (/agent-default) · ` +
+                `models — ${models} (/agent-model ${aliases} <model>). ` +
                 `Cloud model: ${state.model || 'auto'} (model selector).`;
-            } else if (!keys[agent] || !model || !/^[A-Za-z0-9._:[\]/@+-]+$/.test(model)) {
-              message = '⚠ Usage: /agent-model [claude|codex|opencode] [model], e.g. /agent-model claude sonnet';
+            } else if (!target || !model || !/^[A-Za-z0-9._:[\]/@+-]+$/.test(model)) {
+              message = `⚠ Usage: /agent-model [${aliases}] [model], e.g. /agent-model claude sonnet`;
             } else if (!(modelCheck = validateAgentModel({
-              executorId: executorOf[agent],
+              executorId: target.id,
               model,
               codexModels: readCodexModelSlugs(),
+              opencodeModels: target.id === 'opencode' ? (await opencodeState()).models : null,
             })).ok) {
               message = `⚠ ${modelCheck.message}`;
             } else {
-              await c.update(keys[agent], model, vscode.ConfigurationTarget.Workspace);
-              message = `✔ AGENT-MODEL ${labelOf[agent]} → ${model} (${agent === 'opencode' ? 'Harper phases' : 'chat and Harper phases'})`;
+              await c.update(target.settings.model, model, vscode.ConfigurationTarget.Workspace);
+              message = `✔ AGENT-MODEL ${target.label} → ${model} (chat and Harper phases)`;
             }
             await appendSessionJSONL(state.mode || 'harper', { role: 'system', content: message, model: state.model || 'auto' });
             panel.webview.postMessage({ type: 'echo', message });
@@ -5207,7 +5282,7 @@ async function cmdOpenChat(context) {
             log(`[harperRun][agent-default] normalized=${JSON.stringify(requested)}`);
 
             if (!requested) {
-              const usage = 'Usage: /agent-default codex|claude|opencode|auto';
+              const usage = `Usage: /agent-default ${AGENT_ALIASES.join('|')}|auto`;
               log(`[harperRun][agent-default] invalid value=${JSON.stringify(rawValue)}`);
 
               panel.webview.postMessage({
@@ -5231,24 +5306,22 @@ async function cmdOpenChat(context) {
             await context.workspaceState.update('clike.uiState', nextState);
             await persistLocalAgentDefault(nextExecutor);
 
-            const label =
-              nextExecutor === 'gpt_codex'
-                ? 'GPT Codex'
-                : nextExecutor === 'claude_code'
-                  ? 'Claude Code'
-                  : nextExecutor === 'opencode' ? 'OpenCode' : 'auto';
+            const label = nextExecutor === 'auto' ? 'auto' : buildLocalAgentDisplayLabel(nextExecutor);
 
             log(`[harperRun][agent-default] updated localAgentExecutor=${nextExecutor} mode=${currentUiMode}`);
+            // OpenCode: say now what keeps it from running, not at the first phase
+            const ocProblem = nextExecutor === 'opencode' ? (await opencodeState({ force: true })).problem : '';
+            const defaultMessage = `✔ AGENT-DEFAULT ${label}` + (ocProblem ? `\n⚠ ${ocProblem}` : '');
 
             await appendSessionJSONL(currentUiMode, {
               role: 'system',
-              content: `✔ AGENT-DEFAULT ${label}`,
+              content: defaultMessage,
               model: state.model || 'auto',
             });
 
             panel.webview.postMessage({
               type: 'echo',
-              message: `✔ AGENT-DEFAULT ${label}`
+              message: defaultMessage
             });
 
             panel.webview.postMessage({
@@ -5527,7 +5600,7 @@ async function cmdOpenChat(context) {
               msg.acceptanceFirst = true;
               msg.__acceptanceBefore = snapshotAcceptanceSurface(wsroot.fsPath, targetReqId);
               panel.webview.postMessage({ type: 'echo', message: `▶ ACCEPTANCE-FIRST ${targetReqId} — stage 2/2: code against the locked tests` });
-              clikeHarperBlockingRun = true;
+              harperRun.hold();
             }
 
             if (requestedKitPhases && requestedKitPhases.length) {
@@ -5613,6 +5686,7 @@ async function cmdOpenChat(context) {
           });
           
           const settings = cfg();
+          await loginPathReady;
           const localAgentAvailability = detectLocalAgentAvailability(settings);
           log(`[harperRun][agent][settings] ${JSON.stringify({
             localAgentEnabled: settings.localAgentEnabled,
@@ -5790,7 +5864,7 @@ async function cmdOpenChat(context) {
           if (activeProvider) _headers["X-CLike-Provider"] = activeProvider
           // the gateway gives /idea and a KIT up to 30 minutes per model call: never give up before it
           const harperTimeout = Math.max(Number(cfg().harperTimeout) || 25, ['idea', 'kit', 'acceptance'].includes(String(cmd)) ? 32 : 0);
-          clikeHarperBlockingRun = true;
+          harperRun.hold();
           panel.webview.postMessage({ type: 'busy', on: true });
           let outGateway = await callHarper(cmd, body, _headers, { timeoutMs: 1000 * 60 * harperTimeout, signal: harperSignal() });
           if (harperCancelled()) return discardCancelledRun();
@@ -5831,7 +5905,7 @@ async function cmdOpenChat(context) {
               if (harperCancelled()) return discardCancelledRun();
 
               if (executionPreference === 'local_agent_only') {
-                clikeHarperBlockingRun = false;
+                harperRun.release();
                 if (phase === 'finalize') recordFinalizeOutcome('failed', err?.message || String(err));
                 panel.webview.postMessage({ type: 'busy', on: false, force: true });
                 panel.webview.postMessage({ type: 'error', message: failMsg });
@@ -5842,7 +5916,7 @@ async function cmdOpenChat(context) {
               const rejectedByNormalizer = /^Orchestrator rejected local-agent result:/i.test(errText);
 
               if (phase === 'finalize' && rejectedByNormalizer) {
-                clikeHarperBlockingRun = false;
+                harperRun.release();
                 recordFinalizeOutcome('failed', errText);
                 panel.webview.postMessage({ type: 'busy', on: false, force: true });
                 panel.webview.postMessage({
@@ -5916,7 +5990,7 @@ async function cmdOpenChat(context) {
               model: state.model || 'auto',
               attachments: Array.isArray(msg.attachments) ? msg.attachments : []
             });
-            clikeHarperBlockingRun = false;
+            harperRun.release();
             panel.webview.postMessage({ type: 'busy', on: false, force: true });
             return;
           }
@@ -6011,7 +6085,7 @@ async function cmdOpenChat(context) {
                 (verdict.kept ? `\nThe documents of this run are kept in ${verdict.kept}/ (compare them, or run the command again).` : '');
               panel.webview.postMessage({ type: 'echo', message });
               await appendSessionJSONL(activeMode, { ts: Date.now(), role: 'system', content: message, model: state.model || 'auto', attachments: [] });
-              clikeHarperBlockingRun = false;
+              harperRun.release();
               panel.webview.postMessage({ type: 'busy', on: false, force: true });
               return;
             }
@@ -6281,7 +6355,7 @@ async function cmdOpenChat(context) {
           if (harperCancelled() && ((phase === 'finalize' && cfg().finalizeVerify) || (phase === 'kit' && cfg().autoEvalAfterKit))) {
             panel.webview.postMessage({ type: 'echo', message: `⏹ /${phase} cancelled: the next step (${phase === 'finalize' ? 'solution verification' : 'auto-eval'}) does not start.` });
           } else if (phase === 'finalize' && cfg().finalizeVerify) {
-            clikeHarperBlockingRun = false;
+            harperRun.release();
             await continueFinalizeVerify(msg);
           } else if (phase === 'finalize') {
             recordFinalizeOutcome('ok', 'solution verification off (clike.finalize.verify)');
@@ -6291,7 +6365,7 @@ async function cmdOpenChat(context) {
             panel.webview.postMessage({ type: 'echo', message: `⏸ /kit ${targetReqId}: stopped after the KIT, as you asked; the auto-eval does not start (/eval ${targetReqId} --fix).` });
           } else if (afterKitEval && !harperCancelled()) {
             panel.webview.postMessage({ type: 'echo', message: `↻ AUTO-EVAL ${targetReqId} (clike.autoEval.afterKit)` });
-            clikeHarperBlockingRun = false;
+            harperRun.release();
             await handleWebviewMessage({
               type: 'harperEDD', cmd: 'eval', targets: [targetReqId], targetReqId, attachments: [], fix: { hint: '' },
             });
@@ -6310,7 +6384,7 @@ async function cmdOpenChat(context) {
               `The verification stopped: run /finalize again to continue from the current state. Evidence: ${finalizeVerify.EVIDENCE_PATH}` });
           }
         }
-        clikeHarperBlockingRun = false;
+        harperRun.release();
         panel.webview.postMessage({ type: 'busy', on: false, force: true });
       }
       //Harper Evals
@@ -6425,13 +6499,14 @@ async function cmdOpenChat(context) {
         }
         var report = {}
 
-        clikeHarperBlockingRun = true;
+        harperRun.hold();
         panel.webview.postMessage({ type: 'busy', on: true });
         try {
 
         var files_git = []
         let callGit =true;
         const settings = cfg();
+        await loginPathReady;
         const localAgentAvailability = detectLocalAgentAvailability(settings);
         log(`[harperEDD][agent][availability] ${JSON.stringify(localAgentAvailability)}`);
         const selectedLocalExecutor = resolveSelectedLocalAgentExecutor(
@@ -6674,7 +6749,7 @@ async function cmdOpenChat(context) {
               if (!reason) {
                 panel.webview.postMessage({ type: 'echo', message: `Gate override for ${targets} cancelled.` });
                 panel.webview.postMessage({ type: 'busy', on: false });
-                clikeHarperBlockingRun = false;
+                harperRun.release();
                 return;
               }
               let author = '';
@@ -6809,7 +6884,7 @@ async function cmdOpenChat(context) {
         panel.webview.postMessage({ type: 'echo', message: `${summaryIcon} ${report.summary}` } );
         } finally {
           // Every exit (cancel, error, early return) releases the run: MCP and /autopilot check it.
-          clikeHarperBlockingRun = false;
+          harperRun.release();
         }
         panel.webview.postMessage({ type: 'busy', on: false, force: true });
         if (phase === 'eval' && msg.fix && !isManual) {
@@ -7322,6 +7397,7 @@ async function cmdOpenChat(context) {
         let effectivePref = executionPreference;
         let selectedLocalExecutor = null;
         if (executionPreferenceRequestsLocalAgent(executionPreference)) {
+          await loginPathReady;
           selectedLocalExecutor = resolveSelectedLocalAgentExecutor(
             settingsLA, cur.localAgentExecutor || 'auto', localPhase
           );
@@ -7329,7 +7405,7 @@ async function cmdOpenChat(context) {
             if (executionPreference === 'local_agent_only') {
               panel.webview.postMessage({
                 type: 'error',
-                message: 'No local agent (codex/claude) is available. Install or enable the claude/codex CLI, or switch Execution away from "agent only".',
+                message: describeLocalAgentUnavailability(settingsLA, localPhase),
               });
               panel.webview.postMessage({ type: 'busy', on: false, force: true });
               inflightController = null;
@@ -7337,6 +7413,15 @@ async function cmdOpenChat(context) {
             }
             // prefer_local_agent with no installed agent: fall back to cloud.
             effectivePref = 'cloud_only';
+          }
+          // the chosen agent does not serve this chat (off, not found): say who answers instead
+          const chosen = normalizeLocalAgentExecutor(cur.localAgentExecutor || 'auto');
+          if (chosen !== 'auto' && chosen !== selectedLocalExecutor && !localAgentSupportsPhase(chosen, localPhase, settingsLA)) {
+            const instead = selectedLocalExecutor ? buildLocalAgentDisplayLabel(selectedLocalExecutor) : `the cloud model (${cur.model || 'auto'})`;
+            panel.webview.postMessage({
+              type: 'echo',
+              message: `ℹ ${buildLocalAgentDisplayLabel(chosen)} runs the Harper phases; the ${localPhase === 'coding' ? 'Coding' : 'Free'} chat is answered by ${instead}.`,
+            });
           }
         }
 
@@ -7681,9 +7766,7 @@ async function cmdOpenChat(context) {
       }
 
     } catch (err) {
-      if (clikeHarperBlockingRun) {
-        clikeHarperBlockingRun = false;
-      }
+      harperRun.release();
 
       panel.webview.postMessage({ type: 'error', message: formatHarperError(err) });
       panel.webview.postMessage({ type: 'busy', on: false, force: true });
@@ -7701,11 +7784,12 @@ async function cmdOpenChat(context) {
   });
   // runs nobody watches (MCP, autopilot): never a modal question
   let unattendedRuns = 0;
-  const handleWebviewMessage = (msg) => {
+  // the handler's Harper run flag is released when the outermost call ends, whatever path it took
+  const handleWebviewMessage = releasingOnOutermostExit((msg) => {
     if (!(msg && (msg.__fromMcp || msg.__unattended))) return runs.around(msg, () => handleWebviewMessageCore(msg));
     unattendedRuns += 1;
     return Promise.resolve(runs.around(msg, () => handleWebviewMessageCore(msg))).finally(() => { unattendedRuns -= 1; });
-  };
+  }, harperRun);
 
   // Cockpit (side panel of the cockpit layout, autocompletion in every layout): its messages never
   // touch the busy state, a run in progress stays as it is.
@@ -8079,7 +8163,17 @@ async function cmdOpenChat(context) {
     }
     const refuse = (text) => { msg.__refused = text; say(text); };
     if (autopilotRun) return refuse('Autopilot is already running (/autopilot status, /autopilot stop).');
-    if (clikeHarperBlockingRun || mcpRunInFlight) return refuse('A Harper phase is running: start /autopilot when it ends.');
+    // claimed in the same step as the check (the start awaits before the run exists); freed however it ends
+    const releaseRun = harperRun.busy ? null : externalRun.tryAcquire('autopilot');
+    if (!releaseRun) return refuse('A Harper phase is running: start /autopilot when it ends.');
+    try {
+      return await startAutopilot(msg, say, refuse);
+    } finally {
+      releaseRun();
+    }
+  }
+
+  async function startAutopilot(msg, say, refuse) {
     const ws = getWorkspaceRoot();
     if (!ws) return refuse('No workspace open.');
     if (String(vscode.workspace.getConfiguration('clike').get('gate.autoPromote', 'merge')) === 'ask') {
@@ -8161,12 +8255,9 @@ async function cmdOpenChat(context) {
     // one step through the chat handler; what the chat says is kept for the reason of a failure
     const runStep = async (reqId, step) => {
       const transcript = [];
-      const webview = panel.webview;
-      const originalPost = webview.postMessage;
-      webview.postMessage = (m) => {
+      const untap = chatTaps.add((m) => {
         if (m && (m.type === 'error' || m.type === 'echo') && m.message) transcript.push(String(m.message).split('\n')[0].slice(0, 300));
-        return originalPost.call(webview, m);
-      };
+      });
       const stepMsg = step === 'kit'
         ? { type: 'harperRun', cmd: 'kit', targets: [reqId], targetReqId: reqId, attachments: [], __autopilot: true, __unattended: true,
           ...autopilot.methodologyFields(methodology, 'kit') }
@@ -8178,7 +8269,7 @@ async function cmdOpenChat(context) {
       } catch (err) {
         transcript.push(String(err?.message || err));
       } finally {
-        webview.postMessage = originalPost;
+        untap();
       }
       const cancelled = harperCancelled();
       return { outcome: autopilot.stepOutcome(step, stepMsg), transcript, cancelled };

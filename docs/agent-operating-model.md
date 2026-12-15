@@ -14,7 +14,7 @@ validation differ.
 Developer
 → VS Code extension
 → Orchestrator builds an execution package (prompt, contract, write roots, expected outputs)
-→ Extension runs the local agent (Claude Code, Codex CLI, …)
+→ Extension runs the local agent (Claude Code, Codex CLI or OpenCode)
 → Orchestrator normalizes the result
 → RAG / Git / Eval / Gate continue through CLike
 ```
@@ -47,8 +47,8 @@ The same execution-agent path serves the standalone chat modes. The **Execution*
 request run via the local agent instead of the cloud:
 
 - **Free chat (Q&A)** runs the local agent read-only and renders its answer as a chat bubble,
-  badged with the agent used (`agent-claude` / `agent-codex`). A short execution synthesis is shown
-  in the **Text** panel.
+  badged with the agent used (`agent-claude` / `agent-codex` / `agent-opencode`). A short execution
+  synthesis is shown in the **Text** panel.
 - **Coding** lets the local agent write the requested artifacts under a `generated/<id>/` folder in
   the workspace root, mirroring the cloud generation layout. Generated files are listed and
   clickable in the **Files** tab.

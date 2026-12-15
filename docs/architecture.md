@@ -39,7 +39,7 @@ Providers / infra
   ├─ OpenAI
   ├─ Anthropic
   ├─ OpenAI-compatible endpoints (Ollama, ...)
-  └─ Qdrant (RAG store, used by the orchestrator)
+  └─ Qdrant (vector store for semantic search, used by the orchestrator)
 ```
 
 ## Component responsibilities
@@ -168,9 +168,16 @@ The current architecture supports two execution paths for compatible Harper work
 - canonical path for Harper workflow execution
 - canonical authority for eval/gate outcomes (the eval always runs in the CLike sandbox)
 
+### One run at a time
+- `run-control.js`: an MCP run and the autopilot claim the run in the same step as the check (never across an
+  await); the chat handler's run flag is released at the latest when its outermost call ends (the nested calls
+  of a `--fix` loop are the same run); listeners of the chat's messages (an MCP run's transcript, the
+  autopilot's step reasons) register in `chatTaps` instead of replacing the panel's `postMessage`
+
 ### Local agent path
-- extension builds `AGENT_EXECUTION_CONTEXT.json`
-- extension invokes a local executor (`claude_code` or `gpt_codex`)
+- the orchestrator's package carries `AGENT_EXECUTION_CONTEXT.json` and the prompt; the extension writes them
+  in the KIT tree
+- extension invokes a local executor (`claude_code`, `gpt_codex` or `opencode`)
 - local executor writes within the write roots of its phase: Harper documents for IDEA … PLAN and
   EXTEND, candidate files under `runs/kit/<REQ-ID>/...` for KIT, the solution for FINALIZE
 - extension may still fall back to cloud path if local execution is unavailable or restricted
@@ -194,7 +201,8 @@ overrides, promotion choices or Git.
 
 ## RAG position in architecture
 
-RAG spans extension, orchestrator, gateway, and Qdrant-backed storage.
+RAG spans extension, orchestrator, gateway and Qdrant. The orchestrator keeps the documents whole (path
+reads); Qdrant adds semantic search (`CLIKE_VECTOR_STORE=local`: keyword search instead).
 
 ### Extension
 - chooses inline vs RAG attachment strategy

@@ -34,6 +34,7 @@ LOCAL = {
     "id": "vllm:local-coder", "name": "local-coder", "provider": "vllm",
     "base_url": "http://vllm:8000/v1", "remote_name": "local-coder", "modality": "chat",
     "enabled": True, "local": True,
+    "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "repetition_penalty": 1.05},
 }
 TEMPLATE = {**REMOTE, "id": "acme:template", "name": "template", "remote_name": "template-v1", "enabled": False}
 OPENAI = {
@@ -105,6 +106,14 @@ class EndpointRulesTests(unittest.TestCase):
         with self.assertRaises(endpoints.EndpointError) as missing:
             endpoints.resolve_endpoint(REMOTE, env={})
         self.assertEqual(missing.exception.missing_key, "ACME_API_KEY")
+
+    def test_sampling_is_numbers_from_a_closed_list(self):
+        self.assertEqual(endpoints.endpoint_problems(LOCAL), [])
+        self.assertEqual(endpoints.resolve_endpoint(LOCAL, env={}).sampling, LOCAL["sampling"])
+        for bad in [{"logit_bias": {"1": 100}}, {"top_k": "20"}, {"temperature": True}, ["top_k", 20],
+                    {"model": 1}, {"stream": 1}]:
+            with self.subTest(bad):
+                self.assertTrue(endpoints.endpoint_problems({**LOCAL, "sampling": bad}))
 
     def test_a_local_server_without_a_key_gets_the_placeholder(self):
         ep = endpoints.resolve_endpoint(LOCAL, env={})
@@ -231,6 +240,15 @@ class ChatRouteTests(RouteTestBase):
         self.assertNotIn("response_format", body)
         self.assertEqual(body["temperature"], 0.4, "open-weight servers get the caller's temperature")
 
+    def test_chat_sends_the_catalog_sampling(self):
+        rec = self.use(Recorder())
+        r = self.post("vllm:local-coder", temperature=0.1)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(str(rec.requests[-1].url), "http://vllm:8000/v1/chat/completions")
+        body = rec.body()
+        for key, value in LOCAL["sampling"].items():
+            self.assertEqual(body[key], value, key)
+
     def test_an_entry_without_enabled_is_off_as_on_the_harper_path(self):
         unset = {k: v for k, v in REMOTE.items() if k != "enabled"}
         self.assertFalse(endpoints.availability(unset, env={"ACME_API_KEY": "k"})["available"])
@@ -348,6 +366,14 @@ class HarperRouteTests(RouteTestBase):
         self.assertNotIn("response_format", body)
         self.assertGreater(body["max_tokens"], 9, "the phase budget, not a stray token key from gen")
         self.assertLessEqual(body["max_tokens"], REMOTE["max_output_tokens"])
+
+    def test_the_catalog_sampling_replaces_the_phase_temperature(self):
+        rec = self.use(Recorder())
+        r = self.run_spec("vllm:local-coder", gen={"max_tokens": 4000, "temperature": 0.1})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = rec.body()
+        for key, value in LOCAL["sampling"].items():
+            self.assertEqual(body[key], value, key)
 
     def test_the_reasoning_block_never_reaches_the_files(self):
         draft = "BEGIN_FILE docs/harper/DRAFT.md\nnot the answer\nEND_FILE\n"

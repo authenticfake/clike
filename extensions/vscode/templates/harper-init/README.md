@@ -136,8 +136,8 @@ ${project.name}/
 | `/idea --extend [--from attachment] [--release vN] [--dry-run]` | next release of a delivered project |
 | `/extend` | appends REQs to the plan (plan only) |
 | `/tools` | native tools of the eval sandbox (list, search, add, update, remove) |
-| `/agent-default auto\|codex\|claude` | which local agent runs the phases |
-| `/agent-model codex <model>` | model of the local agent |
+| `/agent-default auto\|codex\|claude\|opencode` | which local agent runs the phases |
+| `/agent-model codex\|claude\|opencode <model>` | model of the local agent |
 | `/rag <query>`, `/ragIndex [glob]` | search and index project context |
 | `/status`, `/where`, `/help` | project state, paths, all commands |
 
@@ -146,7 +146,7 @@ ${project.name}/
 ## Cloud or local agent
 
 Every phase can run on a **cloud model** (through the CLike gateway) or on a **local coding agent**
-(Codex or Claude Code, run by the extension in this workspace). CLike owns the workflow either way:
+(Codex, Claude Code or OpenCode, run by the extension in this workspace). CLike owns the workflow either way:
 it prepares the context, validates the output, runs eval and gate.
 
 - Choose the agent with `/agent-default` and its model with `/agent-model`; an invalid model name
@@ -214,8 +214,8 @@ http://127.0.0.1:8000/v1/metrics/harper/ui
 - Select the project `${project.id}`: totals, cost per phase/model/day, the most expensive runs and
   the raw records.
 - Cloud runs show the provider cost. Local-agent runs show the **API-equivalent** cost (what the
-  same tokens would cost on the API; subscriptions are not billed per token): Claude Code reports
-  it, for Codex it is estimated from the model prices in `configs/models.yaml` (`estimated`).
+  same tokens would cost on the API; subscriptions are not billed per token): Claude Code and
+  OpenCode report it (a local model costs nothing), for Codex it is estimated from the model prices in `configs/models.yaml` (`estimated`).
 - A run with a wrong model name has no price and shows a zero cost.
 
 ---

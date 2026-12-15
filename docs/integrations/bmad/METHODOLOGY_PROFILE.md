@@ -105,7 +105,7 @@ Methodology identity is separate from:
 - `profileHint`
 - cloud model routing
 - `localAgentExecutor`
-- Claude Code or Codex CLI selection
+- Claude Code, Codex CLI or OpenCode selection
 - eval/gate verdicts
 
 BMAD enriches the work style for a phase. It does not decide where execution runs, what model is used, what files can be written, or whether a REQ is promotable.

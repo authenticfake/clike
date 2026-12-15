@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const { buildBrowserSlashParserSource } = require('./slash-parser');
 const { buildBrowserSlashCompleteSource } = require('./slash-complete');
+const { agentChoices } = require('./agent-registry');
 
 const CHAT_THEMES = ['classic', 'pro', 'studio', 'paper', 'cockpit'];
 
@@ -827,11 +828,11 @@ var HELP_COMMANDS = [
   {cmd:'/plan --methodology bmad --agent pm', desc:'Plans with BMAD product slicing and acceptance guidance'},
   {cmd:'/spec --methodology bmad --agent ux', desc:'Builds SPEC guidance with UX journeys, states, and accessibility focus'},
   {cmd:'/agent-session [new|new all]', desc:'Agent chat sessions: shows them; new starts a new conversation with the agent in the current mode (new all: every mode)'},
-  {cmd:'/agent-model list', desc:'Lists the models you can set: Codex from your Codex login, Claude Code its aliases (opus, sonnet, haiku) and the Claude ids of the catalog; (cloud too) marks a model the cloud selector has as well. The cloud model is chosen in the chat model selector, separately'},
-  {cmd:'/agent-model [claude|codex|opencode] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id; opencode: provider/model as "opencode models" lists them). Applies to chat and Harper phases (OpenCode: Harper phases); saved in the workspace settings'},
-  {cmd:'/agent-default codex|claude|opencode|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode; OpenCode runs the Harper phases)'},
+  {cmd:'/agent-model list', desc:'Lists the models you can set: Codex from your Codex login, Claude Code its aliases (opus, sonnet, haiku) and the Claude ids of the catalog, OpenCode the models it lists (the local models of the CLike catalog as clike/<name>); (cloud too) marks a model the cloud selector has as well. The cloud model is chosen in the chat model selector, separately'},
+  {cmd:'/agent-model [claude|codex|opencode] [model]', desc:'Without arguments: shows the execution (cloud/agent), the default agent and the models in use. With arguments: sets the model of the local agent (claude: opus, sonnet, haiku or an exact id; codex: a model id; opencode: provider/model as "opencode models" lists them; the local models of the CLike catalog are clike/<name>, configured by CLike). Applies to chat and Harper phases; saved in the workspace settings'},
+  {cmd:'/agent-default codex|claude|opencode|auto', desc:'Sets the preferred local agent executor (works in Free, Coding and Harper; does not change mode)'},
   {cmd:'Agent chat (execution = agent)', desc:'Free: questions only, nothing is written. Coding and Harper free text: the agent can also create files, only under generated/<id>/ (Harper artifacts change only through /spec, /plan, /kit, ...)'},
-  {cmd:'Settings (agent chat)', desc:'clike.agentChat.approvals: ask (default) — in Coding and Harper every edit/command of Claude Code or Codex waits for Allow / Allow all this turn / Deny, writes outside generated/ are denied; auto — no questions'},
+  {cmd:'Settings (agent chat)', desc:'clike.agentChat.approvals: ask (default) — in Coding and Harper every edit/command of Claude Code or Codex waits for Allow / Allow all this turn / Deny, writes outside generated/ are denied; auto — no questions. OpenCode does not ask: it writes only under generated/ and runs no command'},
   {cmd:'Settings (eval tools)', desc:'clike.evalTools.install: ask (default) — before an eval or gate CLike finds the native tools the REQ needs (environment.tools in ci/LTC.json, programs the code runs, a check that stopped on a missing program) and asks Install / Always for this project / No; always installs from the catalog without asking; never does not install. .clike/eval-tools.yaml: tools approved for the project (installed without asking) and custom conda-forge entries — see docs/auto-eval.md'},
   {cmd:'Settings (auto-eval)', desc:'clike.autoEval.maxCycles (2), clike.autoEval.extraCyclesOnProgress (3), clike.autoEval.afterKit, clike.autoEval.agentEvalChecks (8: re-runs of failed checks a local agent may do in the sandbox while it repairs), clike.eval.regression (on), clike.gate.strictWarnings, clike.kit.acceptanceFirst — see docs/auto-eval.md'},
   {cmd:'/finalize', desc:'Brings the promoted solution to running and configured (asks first if some REQs are not promoted). The REQ tests are not run again (the gates did): CLike installs, builds, configures, starts and smoke-checks the solution in the sandbox, repairing until it passes. Writes docs/harper/FINALIZE_REPORT.md (how to start and see it, configuration, missing information, what changed and why), scripts/setup_local + start_solution_local, docs/harper/SOLUTION_EVAL.md; then offers to configure and start it locally'},
@@ -1283,6 +1284,12 @@ function updateBotBadge() {
 // --- Slash commands: parsed by the shared slash-parser.js (injected below) ---
 ${buildBrowserSlashParserSource()}
 ${buildBrowserSlashCompleteSource()}
+// the local agents, from agent-registry.js ({ id, alias, label })
+var CLIKE_AGENTS = ${JSON.stringify(agentChoices())};
+function ckAgent(id) {
+  for (var i = 0; i < CLIKE_AGENTS.length; i++) if (CLIKE_AGENTS[i].id === id || CLIKE_AGENTS[i].alias === id) return CLIKE_AGENTS[i];
+  return null;
+}
 
 function getHelpItems() {
   var fallback = HELP_COMMANDS;
@@ -3102,11 +3109,11 @@ function ckBuild() {
   ckRow(form, 'Cloud model', [model, btnRefresh]);
   var agentSel = ckEl('select', 'ck-ctl');
   agentSel.id = 'ckAgent';
-  [['gpt_codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['auto', 'auto']].forEach(function (o) {
+  CLIKE_AGENTS.map(function (x) { return [x.id, x.label]; }).concat([['auto', 'auto']]).forEach(function (o) {
     var opt = ckEl('option', '', o[1]); opt.value = o[0]; agentSel.appendChild(opt);
   });
   agentSel.addEventListener('change', function () {
-    var v = { gpt_codex: 'codex', claude_code: 'claude', opencode: 'opencode', auto: 'auto' }[agentSel.value];
+    var v = agentSel.value === 'auto' ? 'auto' : (ckAgent(agentSel.value) || {}).alias;
     post('harperRun', { cmd: 'agent-default', value: v, attachments: [] });
   });
   ckRow(form, 'Agent', [agentSel]);
@@ -3244,9 +3251,8 @@ function ckRenderHead() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? ('☁ ' + (model.value || 'auto'))
-    : ('🤖 ' + ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode' }[a.executor] || 'agent') +
-       (a.executor === 'gpt_codex' && a.codex_model ? ' · ' + a.codex_model : a.executor === 'claude_code' && a.claude_model ? ' · ' + a.claude_model
-         : a.executor === 'opencode' && a.opencode_model ? ' · ' + a.opencode_model : ''));
+    : ('🤖 ' + (ckAgent(a.executor) ? ckAgent(a.executor).label : 'agent') +
+       (ckAgent(a.executor) && (a.model_of || {})[ckAgent(a.executor).alias] ? ' · ' + a.model_of[ckAgent(a.executor).alias] : ''));
   var c1 = ckEl('button', 'ck-chip', who); c1.title = 'Execution and agent';
   c1.addEventListener('click', function () { ckFocusSection('ckSecCfg'); });
   chips.appendChild(c1);
@@ -3271,11 +3277,13 @@ function ckRenderConfig() {
   var am = el('ckAgentModel');
   var amText = el('ckAgentModelText');
   if (am && document.activeElement !== am && document.activeElement !== amText) {
-    var who = a.executor === 'claude_code' ? 'claude' : a.executor === 'opencode' ? 'opencode' : 'codex';
-    var current = who === 'claude' ? (a.claude_model || '') : who === 'opencode' ? (a.opencode_model || '') : (a.codex_model || '');
+    // auto: the model menu of the default agent of the settings (the first one with a known model list)
+    var ag = ckAgent(a.executor) || ckAgent('gpt_codex') || CLIKE_AGENTS[0];
+    var who = ag.alias;
+    var current = (a.model_of || {})[who] || '';
     var list = ((a.models || {})[who]) || [];
     am.dataset.agent = who;
-    am.title = 'Model of ' + ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode (provider/model)' }[who]) + ' (/agent-model ' + who + ' <model>)';
+    am.title = 'Model of ' + ag.label + (who === 'opencode' ? ' (its own models and the local catalog models, clike/<name>)' : '') + ' (/agent-model ' + who + ' <model>)';
     am.innerHTML = '';
     if (list.length) {
       if (current && list.indexOf(current) < 0) {
@@ -3288,11 +3296,21 @@ function ckRenderConfig() {
       am.value = current;
       am.style.display = '';
       amText.style.display = 'none';
+    } else if (who === 'opencode' && a.opencode_problem) {
+      // OpenCode cannot be used: the menu says why (and how to fix it) instead of an empty field
+      var why = ckEl('option', '', '⚠ ' + a.opencode_problem);
+      why.value = current;
+      am.appendChild(why);
+      am.value = current;
+      am.title = a.opencode_problem;
+      am.style.display = '';
+      amText.style.display = 'none';
     } else {
       am.style.display = 'none';
       amText.style.display = '';
       amText.value = current;
-      amText.title = who === 'codex' ? 'The models of the Codex login appear after a first Codex run (~/.codex/models_cache.json)' : '';
+      amText.title = who === 'codex' ? 'The models of the Codex login appear after a first Codex run (~/.codex/models_cache.json)'
+        : who === 'opencode' ? 'OpenCode lists no model yet: enable a local model in the CLike catalog, or add a provider to OpenCode' : '';
     }
   }
   var cloudOnly = currentExecution() === 'cloud_only';
@@ -3488,8 +3506,8 @@ function ckRenderAgent() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? 'cloud · ' + (model.value || 'auto')
-    : ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', auto: 'auto' }[a.executor] || 'agent') +
-      ' · ' + (a.executor === 'claude_code' ? a.claude_model : a.executor === 'opencode' ? (a.opencode_model || '') : a.codex_model || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
+    : (a.executor === 'auto' ? 'auto' : ckAgent(a.executor) ? ckAgent(a.executor).label : 'agent') +
+      ' · ' + ((ckAgent(a.executor) && (a.model_of || {})[ckAgent(a.executor).alias]) || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
   var w = ckEl('div', 'ck-kv');
   w.appendChild(document.createTextNode('Writes: '));
   w.appendChild(ckEl('b', '', who));

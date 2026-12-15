@@ -55,6 +55,32 @@ def _split_chunks(text: str, tokens:int=CHUNK_TOKENS, overlap:int=CHUNK_OVERLAP)
     return out
 
 
+def _assemble_chunks(parts: List[Dict[str, Any]], max_chars: int) -> tuple:
+    """A document rebuilt from its chunks (sorted by index): consecutive chunks overlap by about
+    CHUNK_OVERLAP tokens, and the overlap is kept once (it was repeated, up to 9% more text and duplicated
+    lines in a dependency's sources). Cut at max_chars; returns (text, chunks used)."""
+    text = ""
+    prev_idx = None
+    used = 0
+    for item in parts:
+        piece = item["text"]
+        if text and prev_idx is not None and item["chunk"] == prev_idx + 1:
+            # the longest start of this chunk that ends the text so far (chunk texts were stripped)
+            for k in range(min(len(text), len(piece), max(256, CHUNK_OVERLAP * 4) + 16), 15, -1):
+                if text.endswith(piece[:k]):
+                    piece = piece[k:]
+                    break
+            joined = text + piece
+        else:
+            joined = text + ("\n" if text else "") + piece
+        prev_idx = item["chunk"]
+        used += 1
+        if len(joined) >= max_chars:
+            return joined[:max_chars].strip(), used
+        text = joined
+    return text.strip(), used
+
+
 _TRANSIENT_HTTPX_ERRORS = (
     httpx.ReadError,
     httpx.RemoteProtocolError,
@@ -99,8 +125,9 @@ class EmbeddingClient:
     Fail fast on provider failure or dimension mismatch.
     """
 
-    def __init__(self, gateway_base: str = "http://gateway:8000/v1"):
-        self.base = gateway_base.rstrip("/")
+    def __init__(self, gateway_base: Optional[str] = None):
+        # the gateway the orchestrator is configured with (GATEWAY_URL), as every other gateway call
+        self.base = (gateway_base or f"{os.getenv('GATEWAY_URL', 'http://gateway:8000').rstrip('/')}/v1").rstrip("/")
         self.model_name = (os.getenv("RAG_EMBED_MODEL") or "").strip()
 
     async def _embed_one_gateway(self, text: str) -> List[float]:
@@ -170,7 +197,9 @@ class EmbeddingClient:
         return [vec for part in parts for vec in part]
 
 
-class RagStore:
+class QdrantStore:
+    """The vector store (CLIKE_VECTOR_STORE=qdrant): chunks embedded through the gateway, semantic search."""
+
     def __init__(self, project_id: str):
         # project_id → namespace: multiple projects in the same Qdrant
         self.project_id = (project_id or "default")
@@ -491,16 +520,17 @@ class RagStore:
         return {"ok": True, "purged_paths": len(wanted)}
 
     async def purge(self, path_prefix: Optional[str]=None) -> Dict[str,Any]:
-        await self.ensure()
-        # delete by filter
-        payload_filter = {}
-        if path_prefix:
-            payload_filter = {"must": [{"key":"path","match":{"value":path_prefix}}]}
+        """Every chunk of the project (the collection is dropped; ensure recreates it), or of the paths under a
+        prefix. An empty filter was refused by Qdrant (400) and a prefix matched one exact path only."""
         try:
+            if path_prefix:
+                prefix = _norm_path(path_prefix)
+                paths = [s["path"] for s in (await self.sources()).get("sources", []) if s["path"].startswith(prefix)]
+                return await self.purge_paths(paths) if paths else {"ok": True, "purged_paths": 0}
             async with httpx.AsyncClient(timeout=20) as client:
-                body = {"filter": payload_filter} if payload_filter else {}
-                r = await client.post(f"{self.q}/collections/{self.c}/points/delete", json=body)
-                r.raise_for_status()
+                r = await client.delete(f"{self.q}/collections/{self.c}")
+                if r.status_code not in (200, 404):
+                    r.raise_for_status()
             return {"ok": True}
         except Exception as e:
             log.error("RAG purge failed: %s", e)
@@ -579,27 +609,7 @@ class RagStore:
                 if not parts:
                     continue
 
-                acc: List[str] = []
-                used = 0
-                chunks = 0
-                for item in parts:
-                    piece = item["text"]
-                    add_len = len(piece) + (1 if acc else 0)
-                    if used + add_len > max_chars_per_doc:
-                        remaining = max_chars_per_doc - used
-                        if remaining > 0:
-                            trimmed = piece[:remaining]
-                            if trimmed:
-                                acc.append(trimmed)
-                                used += len(trimmed)
-                                chunks += 1
-                        break
-
-                    acc.append(piece)
-                    used += add_len
-                    chunks += 1
-
-                text = "\n".join(acc).strip()
+                text, chunks = _assemble_chunks(parts, max_chars_per_doc)
                 if text:
                     out.append({"path": path, "text": text, "chunks": chunks})
 
@@ -673,27 +683,7 @@ class RagStore:
                 if not parts:
                     continue
 
-                acc: List[str] = []
-                used = 0
-                chunks = 0
-                for item in parts:
-                    piece = item["text"]
-                    add_len = len(piece) + (1 if acc else 0)
-                    if used + add_len > max_chars_per_doc:
-                        remaining = max_chars_per_doc - used
-                        if remaining > 0:
-                            trimmed = piece[:remaining]
-                            if trimmed:
-                                acc.append(trimmed)
-                                used += len(trimmed)
-                                chunks += 1
-                        break
-
-                    acc.append(piece)
-                    used += add_len
-                    chunks += 1
-
-                text = "\n".join(acc).strip()
+                text, chunks = _assemble_chunks(parts, max_chars_per_doc)
                 if text:
                     out.append({"path": p, "text": text, "chunks": chunks})
 
@@ -701,3 +691,109 @@ class RagStore:
         except Exception as e:
             log.error("RAG fetch_docs_by_paths failed: %s", e)
             return []
+
+def vector_store_enabled() -> bool:
+    """The vector store (semantic search, embeddings through the gateway) runs with the stack, which names it
+    (QDRANT_URL); CLIKE_VECTOR_STORE=local turns it off (documents only, keyword search) and =qdrant turns it on.
+    The documents are kept whole either way (services/doc_store.py)."""
+    choice = os.getenv("CLIKE_VECTOR_STORE", "").strip().lower()
+    if choice in {"local", "qdrant"}:
+        return choice == "qdrant"
+    return bool(os.getenv("QDRANT_URL", "").strip())
+
+
+_DOCS = None
+
+
+def _doc_store():
+    global _DOCS
+    if _DOCS is None:
+        from services.doc_store import DocStore
+
+        _DOCS = DocStore()
+    return _DOCS
+
+
+class RagStore:
+    """What the routes, the MCP server and the chat use. Documents are always kept whole (path reads return
+    them exactly as indexed); the vector store, when enabled, also gets their chunks and answers searches.
+    A path the documents lack (indexed before they existed) is read from the vector store, rebuilt without
+    the chunk overlaps."""
+
+    def __init__(self, project_id: str):
+        self.project_id = project_id or "default"
+        self.docs = _doc_store()
+        self.vectors = QdrantStore(self.project_id) if vector_store_enabled() else None
+
+    async def ensure(self) -> None:
+        if self.vectors:
+            await self.vectors.ensure()
+
+    async def index_texts(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        stored = await asyncio.to_thread(self.docs.put, self.project_id, items)
+        out: Dict[str, Any] = {"ok": True, "indexed_paths": stored["indexed"], "unchanged_paths": stored["unchanged"],
+                               "upserts": 0, "store": "qdrant" if self.vectors else "local"}
+        if self.vectors:
+            # the documents are stored whatever happens here: a vector store down or no embedding model
+            # (e.g. no provider key for it) leaves semantic search behind, never the path reads
+            try:
+                vec = await self.vectors.index_texts(items)
+            except Exception as e:  # noqa: BLE001 - reported, the documents are kept
+                vec = {"ok": False, "error": f"{type(e).__name__}: {e}"[:500]}
+            out["upserts"] = vec.get("upserts", 0)
+            if not vec.get("ok", True):
+                out["vector_error"] = vec.get("error", "vector index failed")
+        return out
+
+    async def search(self, query: str, top_k: int = TOP_K) -> List[Dict[str, Any]]:
+        if self.vectors:
+            try:
+                return await self.vectors.search(query, top_k=top_k)
+            except Exception as e:  # noqa: BLE001 - the keyword search answers instead
+                log.warning("RAG semantic search failed (%s: %s): keyword search instead", type(e).__name__, str(e)[:200])
+        return await asyncio.to_thread(self.docs.search, self.project_id, query, top_k)
+
+    async def sources(self, max_points: int = 200_000) -> Dict[str, Any]:
+        items = {s["path"]: s for s in await asyncio.to_thread(self.docs.sources, self.project_id)}
+        if self.vectors:
+            for s in (await self.vectors.sources(max_points)).get("sources", []):
+                items.setdefault(s["path"], s)
+        ordered = [items[p] for p in sorted(items)]
+        return {"sources": ordered, "total_chunks": sum(int(s.get("chunks") or 0) for s in ordered)}
+
+    async def purge_paths(self, paths: List[str]) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"ok": True, "purged_paths": await asyncio.to_thread(self.docs.purge_paths, self.project_id, paths)}
+        if self.vectors:
+            try:
+                await self.vectors.purge_paths(paths)
+            except Exception as e:  # noqa: BLE001 - the documents are gone; semantic search may still list them
+                out["vector_error"] = f"{type(e).__name__}: {e}"[:500]
+        return out
+
+    async def purge(self, path_prefix: Optional[str] = None) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"ok": True, "purged_paths": await asyncio.to_thread(self.docs.purge, self.project_id, path_prefix)}
+        if self.vectors:
+            vec = await self.vectors.purge(path_prefix)
+            if not vec.get("ok", True):
+                out["vector_error"] = vec.get("error", "vector purge failed")
+        return out
+
+    async def fetch_docs_by_paths(self, paths: List[str], *, max_chars_per_doc: int = 4000,
+                                  limit_points: int = 2000) -> List[Dict[str, Any]]:
+        found = {d["path"]: d for d in await asyncio.to_thread(self.docs.get, self.project_id, paths, max_chars_per_doc)}
+        wanted = [p for p in dict.fromkeys(_norm_path(p) for p in paths or []) if p]
+        missing = [p for p in wanted if p not in found]
+        if missing and self.vectors:
+            for d in await self.vectors.fetch_docs_by_paths(missing, max_chars_per_doc=max_chars_per_doc, limit_points=limit_points):
+                found.setdefault(d["path"], d)
+        return [found[p] for p in wanted if p in found]
+
+    async def fetch_docs_by_prefix(self, path_prefix: str, *, max_chars_per_doc: int = 4000, limit_points: int = 2000,
+                                   limit_docs: int = 100) -> List[Dict[str, Any]]:
+        docs = {d["path"]: d for d in await asyncio.to_thread(
+            self.docs.by_prefix, self.project_id, path_prefix, max_chars_per_doc, limit_docs)}
+        if self.vectors:
+            for d in await self.vectors.fetch_docs_by_prefix(path_prefix, max_chars_per_doc=max_chars_per_doc,
+                                                             limit_points=limit_points, limit_docs=limit_docs):
+                docs.setdefault(d["path"], d)
+        return [docs[p] for p in sorted(docs)][: max(1, int(limit_docs))]

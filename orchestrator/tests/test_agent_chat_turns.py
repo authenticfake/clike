@@ -68,6 +68,34 @@ class LocalChatPackageTests(unittest.TestCase):
         self.assertIn(f"under the directory '{pkg['output_root']}/'", pkg["prompt"])
         self.assertIn("create factorial.py", pkg["prompt"])
 
+    def test_every_agent_prompt_asks_for_the_language_of_the_user(self):
+        from routes.v1 import LANGUAGE_REMINDER, REPLY_LANGUAGE
+
+        for mode in ["free", "harper"]:
+            prompt = self._chat(mode)["prompt"]
+            self.assertIn(REPLY_LANGUAGE, prompt, mode)
+            # "create factorial.py" does not make its language clear: the generic reminder, after the turn
+            self.assertTrue(prompt.endswith(LANGUAGE_REMINDER), mode)
+            self.assertLess(prompt.index("create factorial.py"), prompt.index(LANGUAGE_REMINDER), "after the user's turn")
+        r = self.client.post("/v1/generate", json={
+            "mode": "coding", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",
+            "localAgentExecutor": "codex", "messages": [{"role": "user", "content": "crea factorial.py"}],
+        }, headers={"Authorization": f"Bearer {self.TOKEN}"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(REPLY_LANGUAGE, r.json()["prompt"])
+        self.assertTrue(r.json()["prompt"].endswith(LANGUAGE_REMINDER))
+
+    def test_the_language_of_the_latest_message_is_named_whatever_came_before(self):
+        body = {"mode": "free", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",
+                "localAgentExecutor": "opencode", "messages": [
+                    {"role": "user", "content": "ciao, come stai?"},
+                    {"role": "assistant", "content": "Ciao! Come posso aiutarti?"},
+                    {"role": "user", "content": "Thanks. In one sentence: what can you do for me?"}]}
+        for resume in [False, True]:
+            r = self.client.post("/v1/chat", json={**body, "agentSessionResume": resume}, headers={"Authorization": f"Bearer {self.TOKEN}"})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertTrue(r.json()["prompt"].endswith("(The user's latest message is in English: reply in English.)"), resume)
+
 
 if __name__ == "__main__":
     unittest.main()

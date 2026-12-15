@@ -223,7 +223,7 @@ def _check_cloud_budget(payload: Dict[str, Any], composed: List[Dict[str, Any]])
         raise GatewayUpstreamError(
             413,
             f"the {phase} context is {prompt_chars} chars (~{prompt_chars // 4} tokens), over the cloud budget of "
-            f"{max_prompt} chars: run it with a local agent (Codex / Claude Code), which reads the workspace "
+            f"{max_prompt} chars: run it with a local agent (Codex / Claude Code / OpenCode), which reads the workspace "
             "instead of receiving it, or raise CLIKE_CLOUD_MAX_PROMPT_CHARS for a model with a larger context.",
             "cloud_context_too_large",
         )

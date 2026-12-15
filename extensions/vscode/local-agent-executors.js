@@ -1,5 +1,6 @@
 const cp = require('child_process');
 const fs = require('fs');
+const { AGENTS, AGENT_IDS, findAgent, agentLabels } = require('./agent-registry');
 
 function normalizeExecutionPreference(value) {
   const raw = String(value || '').trim().toLowerCase();
@@ -21,20 +22,10 @@ function normalizeExecutionPreference(value) {
   return allowed.has(raw) ? raw : 'cloud_only';
 }
 
+// An agent id or alias (agent-registry.js) as its id; anything else is 'auto'.
 function normalizeLocalAgentExecutor(value) {
-  const raw = String(value || '').trim().toLowerCase();
-
-  if (raw === 'claude') return 'claude_code';
-  if (raw === 'codex') return 'gpt_codex';
-
-  const allowed = new Set([
-    'auto',
-    'claude_code',
-    'gpt_codex',
-    'opencode',
-  ]);
-
-  return allowed.has(raw) ? raw : 'auto';
+  const agent = findAgent(value);
+  return agent ? agent.id : 'auto';
 }
 
 // Reconcile a persisted execution preference against the canonical set. Canonical
@@ -62,9 +53,9 @@ function executionPreferenceRequestsLocalAgent(pref) {
 // The local agents CLike runs for the Harper phases. Each one is an entry of the same contract:
 // a package in, files written in the workspace, a machine-readable run out (getExecutorConfig,
 // withMachineReadableOutput, parseLocalAgentRun).
-const HARPER_EXECUTORS = ['claude_code', 'gpt_codex', 'opencode'];
-// The free and coding chat use each agent's own interactive protocol (agent-chat.js).
-const CHAT_EXECUTORS = ['claude_code', 'gpt_codex'];
+const HARPER_EXECUTORS = AGENT_IDS;
+// The free and coding chat use each agent's own protocol (agent-chat.js).
+const CHAT_EXECUTORS = Object.freeze(AGENTS.filter((a) => a.chat).map((a) => a.id));
 
 function localAgentSupportsPhase(executorId, phase, settings) {
   const normalized = normalizeLocalAgentExecutor(executorId);
@@ -113,40 +104,50 @@ function localAgentSupportsPhase(executorId, phase, settings) {
 // clike.localAgent.codex.timeoutMinutes) when the user set it, else clike.localAgent.timeoutMinutes.
 // 'auto' resolves to the preferred executor.
 function resolveLocalAgentTimeoutMinutes(executorId, settings = {}) {
-  let normalized = normalizeLocalAgentExecutor(executorId);
-  if (normalized === 'auto') normalized = normalizeLocalAgentExecutor(settings.localAgentPreferredExecutor);
-  const own = normalized === 'claude_code'
-    ? settings.claudeCodeTimeoutMinutes
-    : normalized === 'gpt_codex' ? settings.codexTimeoutMinutes
-      : normalized === 'opencode' ? settings.opencodeTimeoutMinutes : null;
+  const agent = findAgent(executorId) || findAgent(settings.localAgentPreferredExecutor);
+  const own = agent ? settings[agent.snapshot.timeout] : null;
   const minutes = Number(own || settings.localAgentTimeoutMinutes || 30);
   return Number.isFinite(minutes) && minutes > 0 ? minutes : 30;
 }
 
 // The setting a user raises when this executor's runs time out.
 function timeoutSettingKey(executorId) {
-  const normalized = normalizeLocalAgentExecutor(executorId);
-  if (normalized === 'claude_code') return 'clike.claudeCode.timeoutMinutes';
-  if (normalized === 'gpt_codex') return 'clike.localAgent.codex.timeoutMinutes';
-  if (normalized === 'opencode') return 'clike.opencode.timeoutMinutes';
-  return 'clike.localAgent.timeoutMinutes';
+  const agent = findAgent(executorId);
+  return `clike.${agent ? agent.settings.timeout : 'localAgent.timeoutMinutes'}`;
 }
 
+// The setting that turns this executor off (clike.localAgent.enabled turns them all off).
+function enabledSettingKey(executorId, settings = {}) {
+  const agent = findAgent(executorId);
+  return `clike.${!settings.localAgentEnabled || !agent ? 'localAgent.enabled' : agent.settings.enabled}`;
+}
+
+// How each agent is started in non-interactive mode (the rest of its configuration is in the registry).
+const RUN_SHAPE = {
+  claude_code: (settings) => ({ argsBeforePrompt: [], printModeFlag: settings.claudeCodePrintModeFlag || '-p',
+    permissionMode: settings.claudeCodePermissionMode || 'acceptEdits', permissionModeFlag: true }),
+  gpt_codex: () => ({ argsBeforePrompt: ['exec'], printModeFlag: '', permissionMode: '', permissionModeFlag: false }),
+  // the prompt goes on stdin
+  opencode: () => ({ argsBeforePrompt: ['run'], printModeFlag: '', permissionMode: '', permissionModeFlag: false }),
+};
+
 function getExecutorConfig(executorId, settings) {
-  const normalized = normalizeLocalAgentExecutor(executorId);
-
-  if (normalized === 'claude_code') {
+  const agent = findAgent(executorId);
+  if (agent) {
+    const snap = agent.snapshot;
+    const shape = RUN_SHAPE[agent.id](settings);
     return {
-      executorId: 'claude_code',
-      enabled: !!settings.localAgentEnabled && !!settings.claudeCodeEnabled,
-      label: 'Claude Code',
-      command: settings.claudeCodeCommand,
-      model: String(settings.claudeCodeModel || '').trim(),
-      effort: String(settings.claudeCodeEffort || '').trim(),
-      argsBeforePrompt: [],
-      printModeFlag: settings.claudeCodePrintModeFlag || '-p',
-      permissionMode: settings.claudeCodePermissionMode || 'acceptEdits',
-      timeoutMinutes: resolveLocalAgentTimeoutMinutes('claude_code', settings),
+      executorId: agent.id,
+      enabled: !!settings.localAgentEnabled && !!settings[snap.enabled],
+      label: agent.label,
+      command: settings[snap.command] || agent.defaults.command,
+      // Claude: alias or id; Codex: a model of its login; OpenCode: provider/model as `opencode models` lists them
+      model: String(settings[snap.model] || '').trim(),
+      effort: String(settings[snap.effort] || '').trim(),
+      argsBeforePrompt: shape.argsBeforePrompt,
+      printModeFlag: shape.printModeFlag,
+      permissionMode: shape.permissionMode,
+      timeoutMinutes: resolveLocalAgentTimeoutMinutes(agent.id, settings),
       supports: {
         idea: true,
         spec: true,
@@ -157,66 +158,7 @@ function getExecutorConfig(executorId, settings) {
         extend: true,
         followUpKitPhases: false,
         nonInteractive: true,
-        permissionMode: true,
-        structuredSummary: false,
-      },
-    };
-  }
-
-  if (normalized === 'gpt_codex') {
-    return {
-      executorId: 'gpt_codex',
-      enabled: !!settings.localAgentEnabled && !!settings.codexEnabled,
-      label: 'GPT Codex',
-      command: settings.codexCommand || 'codex',
-      model: String(settings.codexModel || '').trim(),
-      effort: String(settings.codexReasoningEffort || '').trim(),
-      // Codex CLI non-interactive mode.
-      argsBeforePrompt: ['exec'],
-      printModeFlag: '',
-      permissionMode: '',
-      timeoutMinutes: resolveLocalAgentTimeoutMinutes('gpt_codex', settings),
-      supports: {
-        idea: true,
-        spec: true,
-        plan: true,
-        kit: true,
-        eval: true,
-        finalize: true,
-        extend: true,
-        followUpKitPhases: false,
-        nonInteractive: true,
-        permissionMode: false,
-        structuredSummary: false,
-      },
-    };
-  }
-
-  if (normalized === 'opencode') {
-    return {
-      executorId: 'opencode',
-      enabled: !!settings.localAgentEnabled && !!settings.opencodeEnabled,
-      label: 'OpenCode',
-      command: settings.opencodeCommand || 'opencode',
-      // provider/model as `opencode models` lists them (e.g. a local OpenAI-compatible server)
-      model: String(settings.opencodeModel || '').trim(),
-      effort: String(settings.opencodeVariant || '').trim(),
-      // non-interactive run; the prompt goes on stdin
-      argsBeforePrompt: ['run'],
-      printModeFlag: '',
-      permissionMode: '',
-      timeoutMinutes: resolveLocalAgentTimeoutMinutes('opencode', settings),
-      supports: {
-        idea: true,
-        spec: true,
-        plan: true,
-        kit: true,
-        eval: true,
-        finalize: true,
-        extend: true,
-        followUpKitPhases: false,
-        nonInteractive: true,
-        permissionMode: false,
+        permissionMode: shape.permissionModeFlag,
         structuredSummary: false,
       },
     };
@@ -486,6 +428,23 @@ function resolveSelectedLocalAgentExecutor(settings, requestedExecutor, phase) {
   return null;
 }
 
+/**
+ * Why no local agent can serve this phase, naming every agent: off in the settings, not on the PATH, or
+ * not an agent of this phase (OpenCode and the Free/Coding chat).
+ */
+function describeLocalAgentUnavailability(settings, phase) {
+  const availability = detectLocalAgentAvailability(settings);
+  const reasons = HARPER_EXECUTORS.map((id) => {
+    const cfg = getExecutorConfig(id, settings);
+    const why = !localAgentSupportsPhase(id, phase, settings) ? 'runs only the Harper phases'
+      : !cfg.enabled ? 'turned off in the settings'
+        : !availability?.[id]?.available ? `${cfg.command} not found` : 'available';
+    return `${buildLocalAgentDisplayLabel(id)}: ${why}`;
+  });
+  return `No local agent can answer here (${reasons.join('; ')}). Install or enable ${agentLabels('or')}, ` +
+    'or switch Execution away from "agent only".';
+}
+
 // Cloud/gateway provider keys. Local agents authenticate via their own CLI
 // login/session (e.g. the Claude subscription), so by default we do NOT forward
 // these into the agent process: Claude Code prefers ANTHROPIC_API_KEY and
@@ -530,7 +489,7 @@ function buildLocalAgentEnv(baseEnv, overrides = {}) {
 
 // Build the CLI args that pin the model for a local-agent invocation. Returns
 // an empty array when no model is configured (the CLI then uses its own default).
-// Claude and Codex both accept `--model <id>` (Codex also `-m`). For Claude an
+// Claude, Codex and OpenCode all accept `--model <id>` (Codex also `-m`; OpenCode provider/model). For Claude an
 // alias like 'opus'/'sonnet' resolves to the latest model of that tier.
 function buildLocalAgentModelArgs(executorId, executorConfig) {
   const model = String((executorConfig && executorConfig.model) || '').trim();
@@ -734,11 +693,8 @@ function parseLocalAgentRun(executorId, stdout, { durationMs = null, fallbackMod
 }
 
 function buildLocalAgentDisplayLabel(executorId) {
-  const normalized = normalizeLocalAgentExecutor(executorId);
-  if (normalized === 'claude_code') return 'Claude Code';
-  if (normalized === 'gpt_codex') return 'GPT Codex';
-  if (normalized === 'opencode') return 'OpenCode';
-  return 'Local Agent';
+  const agent = findAgent(executorId);
+  return agent ? agent.label : 'Local Agent';
 }
 
 // Terminate an agent and everything it spawned (7.17). On POSIX the agent runs
@@ -793,9 +749,11 @@ module.exports = {
   normalizeLocalAgentExecutor,
   executionPreferenceRequestsLocalAgent,
   resolveSelectedLocalAgentExecutor,
+  describeLocalAgentUnavailability,
   getExecutorConfig,
   resolveLocalAgentTimeoutMinutes,
   timeoutSettingKey,
+  enabledSettingKey,
   buildLocalAgentModelArgs,
   parseClaudeResultEnvelope,
   parseLocalAgentRun,

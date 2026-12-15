@@ -3,14 +3,13 @@
 #   scripts/local-model.ps1 download   # fetch the GGUF model into the Hugging Face cache (never into the repository)
 #   scripts/local-model.ps1 serve      # serve it on 127.0.0.1:$Port with the OpenAI chat API (foreground)
 #   scripts/local-model.ps1 check      # is the server up? one short completion, with its time
-#   scripts/local-model.ps1 opencode   # the provider block for the local agent's opencode.json
-#   scripts/local-model.ps1 catalog    # the entry for configs/models.yaml (cloud execution through the gateway)
+#   scripts/local-model.ps1 catalog    # the entry for configs/models.yaml (cloud execution, and OpenCode's model)
 #
 # Engine: llama.cpp's llama-server with a GGUF model (winget install llama.cpp, or the release binaries;
 # CUDA or Vulkan builds use the GPU with -ngl 99 in $env:LLAMA_ARGS). Downloads need uv (uvx).
 # Env: PORT (8100; 8000 and 8080 are the CLike services), CTX (65536),
 # GGUF_MODEL (unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M, ~18 GB), LLAMA_ARGS.
-param([Parameter(Position = 0)][ValidateSet('download', 'serve', 'check', 'opencode', 'catalog')][string]$Action = 'check')
+param([Parameter(Position = 0)][ValidateSet('download', 'serve', 'check', 'catalog')][string]$Action = 'check')
 $ErrorActionPreference = 'Stop'
 $Port = if ($env:PORT) { $env:PORT } else { '8100' }
 $Ctx = if ($env:CTX) { $env:CTX } else { '65536' }
@@ -39,32 +38,19 @@ switch ($Action) {
     $out.choices[0].message.content
     "answered in $([int]$t.TotalSeconds) s"
   }
-  'opencode' {
-@"
-Add to %USERPROFILE%\.config\opencode\opencode.json (merge with what is there), then set clike.opencode.model = local/$Name:
-{
-  "`$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "local": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Local model",
-      "options": { "baseURL": "http://127.0.0.1:$Port/v1" },
-      "models": { "$Name": { "name": "local coder", "limit": { "context": $Ctx, "output": 16384 } } }
-    }
-  }
-}
-"@
-  }
   'catalog' {
 @"
-Add to configs/models.yaml (models:), then choose local:coder as the cloud model. The gateway runs in a
-container: it reaches this machine at host.containers.internal (Podman) or host.docker.internal (Docker).
+Add to configs/models.yaml (models:). It is then local:coder in the cloud model selector and clike/local-coder
+in the Agent model menu of OpenCode (CLike gives OpenCode the catalog's local models: nothing to configure there).
+The gateway runs in a container: it reaches this machine at host.containers.internal (Podman) or
+host.docker.internal (Docker). sampling: what the makers of the default model recommend; change it with the model.
   - id: local:coder
     name: local-coder
     provider: openai_compatible
     base_url: http://host.containers.internal:$Port/v1
     remote_name: $Name
     local: true
+    sampling: { temperature: 0.7, top_p: 0.8, top_k: 20, repetition_penalty: 1.05 }
     modality: chat
     capability: medium
     latency: medium

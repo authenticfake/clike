@@ -48,8 +48,9 @@ services:
     environment:
       - TZ=Europe/Rome
       - GATEWAY_URL=http://gateway:8000
-      - QDRANT_HOST=qdrant
-      - QDRANT_PORT=6333
+      # the vector store of the stack (semantic search); documents are also kept whole in CLIKE_STATE_DIR.
+      # CLIKE_VECTOR_STORE=local in the root .env (env_file, so not set here) turns Qdrant off
+      - QDRANT_URL=http://qdrant:6333
       # tool toggles
       - RUNS_DIR=/app/runs
       - CLIKE_STATE_DIR=/app/runs/state
@@ -190,6 +191,7 @@ services:
       retries: 12
 
   qdrant:
+    # semantic search for the chat context and the Memory panel (CLIKE_VECTOR_STORE=local turns it off)
     # pinned (the version every stack ran so far): a new :latest never changes the vector store under a running project
     image: docker.io/qdrant/qdrant:v1.20.1
     ports: ["127.0.0.1:6333:6333"]
