@@ -50,8 +50,9 @@ services:
     environment:
       - TZ=Europe/Rome
       - GATEWAY_URL=http://gateway:8000
-      - QDRANT_HOST=qdrant
-      - QDRANT_PORT=6333
+      # documents kept whole in CLIKE_STATE_DIR (keyword search); qdrant adds semantic search: set
+      # CLIKE_VECTOR_STORE=qdrant in the root .env (env_file, so not set here) and start with --profile qdrant
+      - QDRANT_URL=http://qdrant:6333
       # tool toggles
       - RUNS_DIR=/app/runs
       - CLIKE_STATE_DIR=/app/runs/state
@@ -94,8 +95,6 @@ services:
     depends_on:
       gateway:
         condition: service_healthy
-      qdrant:
-        condition: service_started
       eval-sandbox:
         condition: service_started
       eval-tools:
@@ -192,6 +191,8 @@ services:
       retries: 12
 
   qdrant:
+    # optional (CLIKE_VECTOR_STORE=qdrant, --profile qdrant): semantic search for the chat context and the Memory panel
+    profiles: ["qdrant"]
     # pinned (the version every stack ran so far): a new :latest never changes the vector store under a running project
     image: docker.io/qdrant/qdrant:v1.20.1
     ports: ["127.0.0.1:6333:6333"]

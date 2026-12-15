@@ -3,8 +3,6 @@ from typing import Optional
 from config import settings
 RAG_COLL = "clike_rag"
 GATEWAY_URL = str(getattr(settings, "GATEWAY_URL", "http://localhost:8000"))
-QDRANT_HOST = getattr(settings, "QDRANT_HOST", "qdrant")
-QDRANT_PORT = int(getattr(settings, "QDRANT_PORT", 6333))
 
 from pathlib import Path
 

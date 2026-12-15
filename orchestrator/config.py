@@ -20,8 +20,6 @@ class Settings(BaseSettings):
     GATEWAY_URL: HttpUrl = "http://localhost:8000"
     OLLAMA_URL: str = "http://ollama:11434"
     EMBED_MODEL: str = "nomic-embed-text"
-    QDRANT_HOST: str = "qdrant"
-    QDRANT_PORT: int = 6333
 
     # Timeouts (LLM_TIMEOUT_S kept as a legacy alias)
     REQUEST_TIMEOUT_S: int = Field(240, validation_alias=AliasChoices("REQUEST_TIMEOUT_S", "LLM_TIMEOUT_S"))
