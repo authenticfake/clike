@@ -2,7 +2,7 @@
 import asyncio
 
 from services import rag_store
-from services.rag_store import EMB_DIM, EmbeddingClient, RagStore
+from services.rag_store import EMB_DIM, EmbeddingClient, QdrantStore as RagStore  # the vector store itself
 
 
 def test_embed_sends_batches_and_keeps_the_order(monkeypatch):

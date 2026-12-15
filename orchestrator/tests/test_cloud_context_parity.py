@@ -130,7 +130,7 @@ def test_dependency_sources_are_found_past_the_first_page_of_the_collection(monk
             index = 0 if json.get("offset") is None else 1
             return FakeResponse({"result": {"points": pages[index], "next_page_offset": 1 if index == 0 else None}})
 
-    store = rag_store.RagStore("p")
+    store = rag_store.QdrantStore("p")  # the vector store itself (the documents: test_doc_store.py)
 
     async def no_ensure():
         return None
