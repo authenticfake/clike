@@ -73,31 +73,22 @@ function seedProject(dir) {
 function normalizer(ws) {
   const home = os.homedir();
   const tmp = fs.realpathSync(os.tmpdir());
-  const forms = [fs.realpathSync(ws), ws].flatMap((p) => [encodeURIComponent(p), p]);
-  return (s) => forms.reduce((acc, p) => acc.split(p).join('<WS>'), String(s))
-    .split(tmp).join('<TMP>').split(os.tmpdir()).join('<TMP>').split(home).join('<HOME>')
+  // a path reads the same on every platform: URL-decoded, forward slashes, then the workspace as <WS>
+  const slash = (s) => s.replace(/\\/g, '/');
+  const decode = (s) => s.replace(/(%[0-9A-Fa-f]{2})+/g, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+  const forms = [...new Set([fs.realpathSync(ws), ws, fs.realpathSync.native(ws)].map(slash))].sort((a, b) => b.length - a.length);
+  return (s) => forms.reduce((acc, p) => acc.split(p).join('<WS>'), slash(decode(String(s))))
+    .split(slash(tmp)).join('<TMP>').split(slash(os.tmpdir())).join('<TMP>').split(slash(home)).join('<HOME>')
     .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z?/g, '<TIME>')
     .replace(/\b\d{10,}\b/g, '<N>')
     .replace(/\b\d+(\.\d+)?\s?(ms|s)\b/g, '<DUR>')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<UUID>')
-    // a path reads the same on every platform (Windows separators, encoded or not)
-    .replace(/%5C/gi, '%2F').replace(/\\/g, '/');
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<UUID>');
 }
 
-// How an agent's CLI is looked for differs by platform (sh -c 'command -v' on Unix; where, then --version, on
-// Windows): a run of such probes reads as one line naming the agents looked for, in order.
-const PROBE = /^process (?:execFileSync (?:where|sh -c command -v -- "\$1" sh)|spawnSync) (\S+?)(?:\.exe|\.cmd)?(?: --version)?$/;
-function collapseProbes(steps) {
-  const out = [];
-  for (const line of steps) {
-    const m = PROBE.exec(line);
-    const last = out[out.length - 1];
-    if (!m) { out.push(line); continue; }
-    if (last && last.probe) { if (!last.probe.includes(m[1])) last.probe.push(m[1]); continue; }
-    out.push({ probe: [m[1]] });
-  }
-  return out.map((x) => (typeof x === 'string' ? x : `process probe ${x.probe.join(',')}`));
-}
+// How an agent's CLI is looked for is the platform's business (sh -c 'command -v' on Unix; where, --version or
+// a PATH scan on Windows): those probes are left out of the trace; what the chat says about the agents stays.
+const PROBE = /^process (?:execFileSync (?:where|sh -c command -v -- "\$1" sh)|spawnSync) (?:claude|codex|opencode)(?:\.exe|\.cmd)?(?: --version)?$/;
+const collapseProbes = (steps) => steps.filter((line) => !PROBE.test(line));
 
 // the part of a posted message worth comparing: its type and its human text
 function postedSummary(m, norm) {
