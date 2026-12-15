@@ -1,0 +1,445 @@
+{
+ "(open chat)": [
+  "post busy{on=false}",
+  "post initState{state}",
+  "post hydrateSession{messages}",
+  "post hydrateSession{messages}"
+ ],
+ "webview_ready": [
+  "post busy{on=true}",
+  "post initState{state}",
+  "post hydrateSession{messages}",
+  "post models{models,providers}",
+  "post busy{on=false}",
+  "post cockpitState{state}",
+  "= done"
+ ],
+ "echo": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "where": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "switchProject": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "switchProject #2": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "setHistoryScope": [
+  "post busy{on=true}",
+  "post hydrateSession{messages}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "setHistoryScope #2": [
+  "post busy{on=true}",
+  "post hydrateSession{messages}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "uiChanged": [
+  "post busy{on=true}",
+  "post hydrateSession{messages}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "uiChanged #2": [
+  "post busy{on=true}",
+  "post hydrateSession{messages}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "fetchModels": [
+  "post busy{on=true}",
+  "post error{message} Harper failed: error\n\nGET http://127.0.0.1:9/v1/models failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "openFile": [
+  "post busy{on=true}",
+  "openTextDocument docs/note.md",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "openFile #2": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "deleteBubble": [
+  "post busy{on=true}",
+  "post error{message} Unable to delete message from session history.",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "clearSession": [
+  "post busy{on=true}",
+  "post hydrateSession{messages}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "sendChat": [
+  "post busy{on=true}",
+  "post busy{on=true}",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post error{message} No local agent can answer here (Claude Code: claude not found; GPT Codex: codex not found; OpenCode: opencode not found). Install or enable Claude Code, GPT Codex or OpenCode, or switch Execution away",
+  "post busy{force=true,on=false}",
+  "= done"
+ ],
+ "sendGenerate": [
+  "post busy{on=true}",
+  "post busy{on=true}",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post error{message} No local agent can answer here (Claude Code: claude not found; GPT Codex: codex not found; OpenCode: opencode not found). Install or enable Claude Code, GPT Codex or OpenCode, or switch Execution away",
+  "post busy{force=true,on=false}",
+  "= done"
+ ],
+ "apply": [
+  "post busy{on=true}",
+  "post error{message} Nothing to apply: no generated files cached.",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "cancel": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "pickWorkspaceFiles": [
+  "post busy{on=true}",
+  "showOpenDialog [object Object]",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "pickExternalFiles": [
+  "post busy{on=true}",
+  "showOpenDialog [object Object]",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "ragIndex": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "showWarningMessage [RAG] No text files found to index.",
+  "post echo{message} RAG indexing: request submitted",
+  "post echo{message} RAG indexing error: Cannot read properties of undefined (reading 'length')",
+  "post busy{on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "ragSearch": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "post echo{message} RAG Search failed: POST http://127.0.0.1:9/v1/rag/search failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "ragSearch #2": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "post echo{message} RAG Search failed: POST http://127.0.0.1:9/v1/rag/search failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "evalTools": [
+  "post busy{on=true}",
+  "post echo{message} ✖ /tools list: GET http://127.0.0.1:9/v1/eval/tools?project_root=<WS>&project_name=demo-project failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "evalTools #2": [
+  "post busy{on=true}",
+  "post echo{message} Usage: /tools | /tools search <text> | /tools add <tool[@version]>… | /tools update [tool…] | /tools remove <tool>…",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "autopilot": [
+  "post busy{on=true}",
+  "post echo{message} Autopilot has not run in this VS Code window.",
+  "= done"
+ ],
+ "autopilot #2": [
+  "post busy{on=true}",
+  "post echo{message} Autopilot is not running.",
+  "= done"
+ ],
+ "adopt": [
+  "post busy{on=true}",
+  "post echo{message} ℹ /adopt: run /init first — it adds CLike to this folder, in place, keeping every file.",
+  "post busy{force=true,on=false}",
+  "= done"
+ ],
+ "harperInit": [
+  "post busy{on=true}",
+  "showOpenDialog [object Object]",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun idea": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ IDEA demo-project | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post runProgress{run}",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=idea. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post error{message} Harper failed: error\n\nHarper idea fetch failed: POST http://127.0.0.1:9/v1/harper/idea failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun spec": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ SPEC  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post runProgress{run}",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=spec. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "post error{message} Harper failed: error\n\n/spec needs the Technology Constraints: docs/harper/IDEA.md has no YAML block rooted at `tech_constraints:` under \"## Technology Constraints\" and docs/harper/TECH_CONSTRAINTS.yam",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun plan": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ PLAN  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"IDEA.md\",\"SPEC.md\",\"TECH_CONSTRAINTS.yaml\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post runProgress{run}",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=plan. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post error{message} Harper failed: error\n\nHarper plan fetch failed: POST http://127.0.0.1:9/v1/harper/plan failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun kit": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ KIT REQ-001 | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"IDEA.md\",\"SPEC.md\",\"PLAN.md\",\"plan.json\",\"TECH_CONSTRAINTS.yaml\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post runProgress{run}",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=kit. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post error{message} Harper failed: error\n\nHarper kit fetch failed: POST http://127.0.0.1:9/v1/harper/kit failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun finalize": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "process execFileSync git branch --format=%(refname:short) --no-merged main",
+  "showWarningMessage 1 REQ(s) not promoted yet: REQ-001 (open) — /finalize integrates only what the gates promoted.",
+  "post runProgress{run}",
+  "post echo{message} ℹ /finalize not run: 1 REQ(s) not promoted yet: REQ-001 (open) — /finalize integrates only what the gates promoted.",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun extend": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ EXTEND  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"SPEC.md\",\"PLAN.md\",\"plan.json\",\"TECH_CONSTRAINTS.yaml\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post runProgress{run}",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=extend. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post error{message} Harper failed: error\n\nHarper extend fetch failed: POST http://127.0.0.1:9/v1/harper/extend failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperRun gh": [
+  "post busy{on=true}",
+  "post echo{message} ▶ GH  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"IDEA.md\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=gh. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "post busy{on=true}",
+  "post error{message} Harper failed: error\n\nHarper gh fetch failed: POST http://127.0.0.1:9/v1/harper/gh failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun agent-session": [
+  "post busy{on=true}",
+  "post echo{message} ℹ No agent session yet: the next message to the agent starts one.",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun agent-model": [
+  "post busy{on=true}",
+  "post echo{message} ℹ Execution: local_agent_only · default agent: GPT Codex (/agent-default) · models — Claude Code: opus, GPT Codex: gpt-5.5, OpenCode: CLI default (/agent-model claude|codex|opencode <model>). Cloud mo",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun agent-default": [
+  "post busy{on=true}",
+  "post echo{message} ⚠ Usage: /agent-default claude|codex|opencode|auto",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun release": [
+  "post busy{on=true}",
+  "post echo{message} ▶ RELEASE  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"IDEA.md\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=release. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "post busy{on=true}",
+  "post error{message} Harper failed: error\n\nHarper release fetch failed: POST http://127.0.0.1:9/v1/harper/release failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun promote": [
+  "post busy{on=true}",
+  "post echo{message} ▶ PROMOTE  | mode=harper model=auto exec=local_agent_only profile=plan.fast core=[\"IDEA.md\"] attachments=1",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "process execFileSync sh -c command -v -- \"$1\" sh claude",
+  "process execFileSync sh -c command -v -- \"$1\" sh codex",
+  "process execFileSync sh -c command -v -- \"$1\" sh opencode",
+  "post echo{message} ⚠ No local agent executor detected locally for phase=promote. The request will still be sent to the orchestrator; fallback/package policy is orchestrator-owned.",
+  "post busy{on=true}",
+  "post error{message} Harper failed: error\n\nHarper promote fetch failed: POST http://127.0.0.1:9/v1/harper/promote failed: connect ECONNREFUSED 127.0.0.1:9",
+  "post busy{force=true,on=false}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun agent-default #13": [
+  "post busy{on=true}",
+  "process execFile opencode models",
+  "post echo{message} ✔ AGENT-DEFAULT OpenCode\n⚠ OpenCode is not installed (opencode is not on the PATH): install it with `npm i -g opencode-ai`, or set clike.opencode.command to its path.",
+  "post initState{state}",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperRun agent-model #14": [
+  "post busy{on=true}",
+  "process execFile opencode models",
+  "post echo{message} ✔ AGENT-MODEL OpenCode → clike/local-coder (chat and Harper phases)",
+  "post busy{on=false}",
+  "= done"
+ ],
+ "harperEDD eval": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ EVAL REQ-001 auto pass | mode=harper model=auto exec=local_agent_only",
+  "showErrorMessage File LTC.json not found at: <WS>/runs/kit/REQ-001/ci/LTC.json",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperEDD gate": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ GATE REQ-001 auto pass | mode=harper model=auto exec=local_agent_only",
+  "showErrorMessage File LTC.json not found at: <WS>/runs/kit/REQ-001/ci/LTC.json",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "harperEDD eval #3": [
+  "post runProgress{run}",
+  "post busy{on=true}",
+  "post runProgress{run}",
+  "post echo{message} ▶ EVAL REQ-001 auto pass | mode=harper model=auto exec=local_agent_only",
+  "showErrorMessage File LTC.json not found at: <WS>/runs/kit/REQ-001/ci/LTC.json",
+  "post busy{on=false}",
+  "post runProgress{run}",
+  "= done"
+ ],
+ "unknownType": [
+  "post busy{on=true}",
+  "post busy{on=false}",
+  "= done"
+ ]
+}
