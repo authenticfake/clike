@@ -79,7 +79,9 @@ function normalizer(ws) {
     .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z?/g, '<TIME>')
     .replace(/\b\d{10,}\b/g, '<N>')
     .replace(/\b\d+(\.\d+)?\s?(ms|s)\b/g, '<DUR>')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<UUID>');
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<UUID>')
+    // a path reads the same on every platform (Windows separators, encoded or not)
+    .replace(/%5C/gi, '%2F').replace(/\\/g, '/');
 }
 
 // the part of a posted message worth comparing: its type and its human text
@@ -164,6 +166,8 @@ test('the chat handles every message type exactly as recorded', { timeout: 18000
     return;
   }
   const golden = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-  for (const key of Object.keys(golden)) assert.deepEqual(traces[key], golden[key], `trace of "${key}"`);
+  // every differing trace at once, not only the first
+  const differ = Object.keys(golden).filter((key) => JSON.stringify(traces[key]) !== JSON.stringify(golden[key]));
+  for (const key of differ) assert.deepEqual(traces[key], golden[key], `trace of "${key}" (differ: ${differ.join(', ')})`);
   assert.deepEqual(Object.keys(traces), Object.keys(golden), 'the same messages were traced');
 });
