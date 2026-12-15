@@ -4,14 +4,14 @@
 #   scripts/local-model.sh download   # fetch the model into the Hugging Face cache (never into the repository)
 #   scripts/local-model.sh serve      # serve it on 127.0.0.1:${PORT} with the OpenAI chat API (foreground)
 #   scripts/local-model.sh check      # is the server up? one short completion, with its time
-#   scripts/local-model.sh opencode   # the provider block for the local agent's opencode.json
-#   scripts/local-model.sh catalog    # the entry for configs/models.yaml (cloud execution through the gateway)
+#   scripts/local-model.sh catalog    # the entry for configs/models.yaml (cloud execution, and OpenCode's model)
 #
 # The engine follows the machine: on Apple silicon an MLX server (mlx-lm, installed with `uv tool`), elsewhere
 # llama.cpp's llama-server with a GGUF model (install it first: `brew install llama.cpp` on an Intel Mac,
 # your distribution's package or the release binaries on Linux). Windows: scripts/local-model.ps1.
 #
-# Env: PORT (8100; 8000 and 8080 are the CLike services), CTX (context tokens, 65536),
+# Env: PORT (8100; 8000 and 8080 are the CLike services), CTX (context tokens, 65536), PROMPT_CACHE (prompt caches
+# the MLX server keeps, 2) and PROMPT_CACHE_GB (their memory, 4),
 # MLX_MODEL (mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit, ~17 GB, 48 GB of memory or more),
 # GGUF_MODEL (unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M, ~18 GB), LLAMA_ARGS (extra llama-server flags,
 # e.g. "-ngl 99" to offload to a GPU). A smaller machine: pick a smaller model of the same family.
@@ -20,6 +20,10 @@ set -euo pipefail
 
 PORT="${PORT:-8100}"
 CTX="${CTX:-65536}"
+# The MLX server keeps past prompts' caches in memory (10 by default: several GB, until the GPU runs out);
+# two are enough for a chat and a phase in progress.
+PROMPT_CACHE="${PROMPT_CACHE:-2}"
+PROMPT_CACHE_GB="${PROMPT_CACHE_GB:-4}"
 MLX_MODEL="${MLX_MODEL:-mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit}"
 GGUF_MODEL="${GGUF_MODEL:-unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M}"
 NAME="default_model"
@@ -55,7 +59,8 @@ serve() {
   if [ "$(engine)" = mlx ]; then
     ensure_mlx
     echo "serving $MLX_MODEL on http://127.0.0.1:$PORT/v1 as $NAME (Ctrl-C stops it)"
-    exec mlx_lm.server --model "$MLX_MODEL" --host 127.0.0.1 --port "$PORT"
+    exec mlx_lm.server --model "$MLX_MODEL" --host 127.0.0.1 --port "$PORT" \
+      --prompt-cache-size "$PROMPT_CACHE" --prompt-cache-bytes "$(( PROMPT_CACHE_GB * 1024 * 1024 * 1024 ))"
   else
     need llama-server "install llama.cpp (brew install llama.cpp, a package, or the release binaries)"
     echo "serving $GGUF_MODEL on http://127.0.0.1:$PORT/v1 as $NAME (Ctrl-C stops it)"
@@ -74,33 +79,19 @@ check() {
   echo "answered in $(( $(date +%s) - start )) s"
 }
 
-opencode_block() {
-  cat <<EOF
-Add to ~/.config/opencode/opencode.json (merge with what is there), then set clike.opencode.model = local/$NAME:
-{
-  "\$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "local": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Local model",
-      "options": { "baseURL": "http://127.0.0.1:$PORT/v1" },
-      "models": { "$NAME": { "name": "local coder", "limit": { "context": $CTX, "output": 16384 } } }
-    }
-  }
-}
-EOF
-}
-
 catalog_entry() {
   cat <<EOF
-Add to configs/models.yaml (models:), then choose local:coder as the cloud model. The gateway runs in a
-container: it reaches this machine at host.containers.internal (Podman) or host.docker.internal (Docker).
+Add to configs/models.yaml (models:). It is then local:coder in the cloud model selector and clike/local-coder
+in the Agent model menu of OpenCode (CLike gives OpenCode the catalog's local models: nothing to configure there).
+The gateway runs in a container: it reaches this machine at host.containers.internal (Podman) or
+host.docker.internal (Docker). sampling: what the makers of the default model recommend; change it with the model.
   - id: local:coder
     name: local-coder
     provider: openai_compatible
     base_url: http://host.containers.internal:$PORT/v1
     remote_name: $NAME
     local: true
+    sampling: { temperature: 0.7, top_p: 0.8, top_k: 20, repetition_penalty: 1.05 }
     modality: chat
     capability: medium
     latency: medium
@@ -118,7 +109,6 @@ case "${1:-}" in
   download) download ;;
   serve) serve ;;
   check) check ;;
-  opencode) opencode_block ;;
   catalog) catalog_entry ;;
-  *) sed -n '2,8p' "$0"; exit 2 ;;
+  *) sed -n '2,7p' "$0"; exit 2 ;;
 esac
