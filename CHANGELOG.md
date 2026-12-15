@@ -132,6 +132,15 @@ fast as before.
 
 ### Changed
 
+- **`extension.js` split.** About 2,000 of its 8,700 lines moved, exactly as written, into ten modules (`ext-output`,
+  `ext-settings`, `ext-http`, `ext-session-log`, `ext-attachments`, `ext-files`, `ext-editor`, `ext-rag`,
+  `ext-mcp-tools`, `ext-phases`): only functions whose whole dependency chain touches none of the extension's
+  mutable state, none requiring `extension.js` back. New tests guard it and any later move: the extension
+  activates against a stand-in VS Code API and registers every contributed command; every name a module imports
+  is exported and no module requires itself through others; the handled message types, chat commands,
+  registered commands, MCP tools and every comparison with a string literal match a snapshot. Twenty unused
+  imports of `extension.js` are gone.
+
 - **Project documents kept whole.** The orchestrator now keeps every indexed document as it is, in one SQLite
   file in CLike's state directory: reads by path (a dependency's sources for a KIT, the attachments of a phase)
   return the document exactly. Qdrant still starts with the stack for semantic search; when it cannot embed (it

@@ -58,7 +58,14 @@ Responsibilities:
 - runs Git helper flows and promotion helpers
 
 Key implementation files:
-- `extensions/vscode/extension.js`
+- `extensions/vscode/extension.js` (activation, the chat handler, the MCP tools' dispatch, the run feeds), with
+  what it no longer holds in `ext-*.js`: `ext-output` (the shared output channel), `ext-settings` (the settings
+  snapshot `cfg()` and the agent and execution defaults), `ext-http` (calls to the services), `ext-session-log`,
+  `ext-attachments`, `ext-files` (generated and candidate files), `ext-editor` (coding commands' editor work),
+  `ext-rag` (what is indexed), `ext-mcp-tools` (the MCP tool list), `ext-phases` (local-agent phases, run
+  telemetry). A module never requires `extension.js`; `test/extension-activation`, `module-imports` and
+  `extension-surface` guard the split (activation and commands, every imported name exported and no require
+  cycle, every handler kept)
 - `extensions/vscode/chat-ui.js`
 - `extensions/vscode/local-agent-executors.js`
 - `extensions/vscode/git.js`
