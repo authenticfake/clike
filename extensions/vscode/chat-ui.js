@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const { buildBrowserSlashParserSource } = require('./slash-parser');
 const { buildBrowserSlashCompleteSource } = require('./slash-complete');
+const { agentChoices } = require('./agent-registry');
 
 const CHAT_THEMES = ['classic', 'pro', 'studio', 'paper', 'cockpit'];
 
@@ -1283,6 +1284,12 @@ function updateBotBadge() {
 // --- Slash commands: parsed by the shared slash-parser.js (injected below) ---
 ${buildBrowserSlashParserSource()}
 ${buildBrowserSlashCompleteSource()}
+// the local agents, from agent-registry.js ({ id, alias, label })
+var CLIKE_AGENTS = ${JSON.stringify(agentChoices())};
+function ckAgent(id) {
+  for (var i = 0; i < CLIKE_AGENTS.length; i++) if (CLIKE_AGENTS[i].id === id || CLIKE_AGENTS[i].alias === id) return CLIKE_AGENTS[i];
+  return null;
+}
 
 function getHelpItems() {
   var fallback = HELP_COMMANDS;
@@ -3102,11 +3109,11 @@ function ckBuild() {
   ckRow(form, 'Cloud model', [model, btnRefresh]);
   var agentSel = ckEl('select', 'ck-ctl');
   agentSel.id = 'ckAgent';
-  [['gpt_codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['auto', 'auto']].forEach(function (o) {
+  CLIKE_AGENTS.map(function (x) { return [x.id, x.label]; }).concat([['auto', 'auto']]).forEach(function (o) {
     var opt = ckEl('option', '', o[1]); opt.value = o[0]; agentSel.appendChild(opt);
   });
   agentSel.addEventListener('change', function () {
-    var v = { gpt_codex: 'codex', claude_code: 'claude', opencode: 'opencode', auto: 'auto' }[agentSel.value];
+    var v = agentSel.value === 'auto' ? 'auto' : (ckAgent(agentSel.value) || {}).alias;
     post('harperRun', { cmd: 'agent-default', value: v, attachments: [] });
   });
   ckRow(form, 'Agent', [agentSel]);
@@ -3244,9 +3251,8 @@ function ckRenderHead() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? ('☁ ' + (model.value || 'auto'))
-    : ('🤖 ' + ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode' }[a.executor] || 'agent') +
-       (a.executor === 'gpt_codex' && a.codex_model ? ' · ' + a.codex_model : a.executor === 'claude_code' && a.claude_model ? ' · ' + a.claude_model
-         : a.executor === 'opencode' && a.opencode_model ? ' · ' + a.opencode_model : ''));
+    : ('🤖 ' + (ckAgent(a.executor) ? ckAgent(a.executor).label : 'agent') +
+       (ckAgent(a.executor) && (a.model_of || {})[ckAgent(a.executor).alias] ? ' · ' + a.model_of[ckAgent(a.executor).alias] : ''));
   var c1 = ckEl('button', 'ck-chip', who); c1.title = 'Execution and agent';
   c1.addEventListener('click', function () { ckFocusSection('ckSecCfg'); });
   chips.appendChild(c1);
@@ -3271,11 +3277,13 @@ function ckRenderConfig() {
   var am = el('ckAgentModel');
   var amText = el('ckAgentModelText');
   if (am && document.activeElement !== am && document.activeElement !== amText) {
-    var who = a.executor === 'claude_code' ? 'claude' : a.executor === 'opencode' ? 'opencode' : 'codex';
-    var current = who === 'claude' ? (a.claude_model || '') : who === 'opencode' ? (a.opencode_model || '') : (a.codex_model || '');
+    // auto: the model menu of the default agent of the settings (the first one with a known model list)
+    var ag = ckAgent(a.executor) || ckAgent('gpt_codex') || CLIKE_AGENTS[0];
+    var who = ag.alias;
+    var current = (a.model_of || {})[who] || '';
     var list = ((a.models || {})[who]) || [];
     am.dataset.agent = who;
-    am.title = 'Model of ' + ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode (its own models and the local catalog models, clike/<name>)' }[who]) + ' (/agent-model ' + who + ' <model>)';
+    am.title = 'Model of ' + ag.label + (who === 'opencode' ? ' (its own models and the local catalog models, clike/<name>)' : '') + ' (/agent-model ' + who + ' <model>)';
     am.innerHTML = '';
     if (list.length) {
       if (current && list.indexOf(current) < 0) {
@@ -3498,8 +3506,8 @@ function ckRenderAgent() {
   var a = (ck.state && ck.state.agent) || {};
   var exec = currentExecution();
   var who = exec === 'cloud_only' ? 'cloud · ' + (model.value || 'auto')
-    : ({ gpt_codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', auto: 'auto' }[a.executor] || 'agent') +
-      ' · ' + (a.executor === 'claude_code' ? a.claude_model : a.executor === 'opencode' ? (a.opencode_model || '') : a.codex_model || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
+    : (a.executor === 'auto' ? 'auto' : ckAgent(a.executor) ? ckAgent(a.executor).label : 'agent') +
+      ' · ' + ((ckAgent(a.executor) && (a.model_of || {})[ckAgent(a.executor).alias]) || '') + (exec === 'prefer_local_agent' ? ' (cloud fallback: ' + (model.value || 'auto') + ')' : '');
   var w = ckEl('div', 'ck-kv');
   w.appendChild(document.createTextNode('Writes: '));
   w.appendChild(ckEl('b', '', who));

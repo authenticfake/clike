@@ -132,6 +132,12 @@ fast as before.
 
 ### Changed
 
+- **The local agents are declared once.** Their ids, chat aliases, labels, badges, setting keys, default commands
+  and install and login commands live in one registry the executor module, the chat commands and their
+  completion, the Cockpit, the autopilot and the messages read; a test fails when a setting, the orchestrator's
+  executor list, the benchmark's choices or the autopilot scripts drift from it. Codex is shown as GPT Codex
+  everywhere, as documented (some menus said Codex), and the agents are offered in one order.
+
 - **Every ecosystem's packages and static checks, not only Python's.** Go, Maven, Gradle, NuGet and Cargo kept
   their caches under the sandbox's `HOME`, a 1 GB memory-backed folder lost at every restart and too small for a
   Java project's dependencies; they live on the eval volume now, shared by every eval and regression (Maven with

@@ -53,7 +53,9 @@ chmod +x .git/hooks/pre-commit
 ### Principles a change must respect
 
 - **Executor parity** — cloud models, Claude Code, Codex and OpenCode must behave the same: same context,
-  same contracts, same write rules. A fix for one executor is a fix for all of them.
+  same contracts, same write rules. A fix for one executor is a fix for all of them. A local agent's identity
+  (alias, label, settings, hints) is one entry of `extensions/vscode/agent-registry.js`: never list the agents
+  by hand elsewhere.
 - **Generic, not project-specific** — CLike is multi-language and stack-agnostic; no rules tied to
   one stack or one project.
 - **Governance stays with CLike** — locked acceptance tests, regression of delivered REQs, gate

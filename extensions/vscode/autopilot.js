@@ -4,6 +4,8 @@
 // lock, gate and audit). No model decides the loop: these rules do. A REQ that needs the developer
 // is parked with its reason and the loop goes on with the REQs that do not depend on it.
 
+const { AGENTS, agentAliases } = require('./agent-registry');
+
 const STEPS = ['kit', 'eval', 'gate'];
 // The run's state in the project (not committed): what a restart resumes from.
 const STATE_REL = 'runs/autopilot/state.json';
@@ -124,17 +126,16 @@ function stepOutcome(step, msg) {
 }
 
 /**
- * The chat execution state for an executor chosen for the run (cloud | codex | claude | opencode), or null to
+ * The chat execution state for an executor chosen for the run (cloud or an agent alias), or null to
  * keep the configured one. Kit, repairs and eval pre-passes read it, as when set in the chat.
  */
 function executorState(executor) {
   const raw = String(executor || '').trim().toLowerCase();
   if (!raw) return null;
   if (raw === 'cloud') return { executionPreference: 'cloud_only' };
-  if (raw === 'codex') return { executionPreference: 'local_agent_only', localAgentExecutor: 'gpt_codex' };
-  if (raw === 'claude') return { executionPreference: 'local_agent_only', localAgentExecutor: 'claude_code' };
-  if (raw === 'opencode') return { executionPreference: 'local_agent_only', localAgentExecutor: 'opencode' };
-  throw new Error(`executor must be cloud, codex, claude or opencode (got ${executor})`);
+  const agent = AGENTS.find((a) => a.alias === raw);
+  if (agent) return { executionPreference: 'local_agent_only', localAgentExecutor: agent.id };
+  throw new Error(`executor must be ${agentAliases('or', ['cloud'])} (got ${executor})`);
 }
 
 /** Methodology fields of a step's message: BMAD developer for the KIT, QA (advisory) for the eval; the gate is CLike's. */

@@ -65,7 +65,7 @@ test('values: methodology, BMAD roles of the phase, executor, release, phases, t
   assert.deepEqual(labels(complete('/spec --methodology bmad --agent ')), ['pm', 'ux']);
   assert.deepEqual(labels(complete('/eval REQ-002 --methodology bmad --agent ')), ['qa', 'developer']);
   assert.deepEqual(labels(complete('/idea --extend --methodology bmad --agent ')), ['pm', 'analyst', 'architect', 'ux']);
-  assert.deepEqual(labels(complete('/autopilot --executor c')), ['cloud', 'codex', 'claude']);
+  assert.deepEqual(labels(complete('/autopilot --executor c')), ['cloud', 'claude', 'codex']);
   assert.deepEqual(labels(complete('/idea --extend --release ')), ['v1', 'v2']);
   assert.deepEqual(labels(complete('/kit REQ-002 --phases=integrity_eval,pro')), ['--phases=integrity_eval,promotion_hardener', '--phases=integrity_eval,promotion_eval']);
   assert.deepEqual(labels(complete('/tools add ku')), ['kubectl']);

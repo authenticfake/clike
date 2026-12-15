@@ -166,6 +166,7 @@ const {
   getExecutorConfig,
   resolveLocalAgentTimeoutMinutes,
   timeoutSettingKey,
+  enabledSettingKey,
   buildLocalAgentModelArgs,
   buildLocalAgentEffortArgs,
   parseLocalAgentRun,
@@ -246,6 +247,7 @@ const { createApprovalGate, createCodexAppServerTurn, startClaudeApprovalServer 
 const { agentModelListMessage, CLAUDE_ALIASES, readCodexModelSlugs, validateAgentModel } = require('./agent-model-validation');
 const { fetchOpencodeConfig, opencodeEnv, opencodeModePermission, listOpencodeModels, opencodeProblem } = require('./opencode-catalog');
 const { augmentPathFromLoginShell } = require('./login-path');
+const { AGENTS, AGENT_ALIASES, findAgent } = require('./agent-registry');
 // settled once the login shell's PATH has been added (activate); agent lookups wait for it
 let loginPathReady = Promise.resolve();
 
@@ -612,11 +614,9 @@ function getDefaultLocalAgentExecutor() {
 
 function normalizeAgentDefaultInput(value) {
   const raw = String(value || '').trim().toLowerCase();
-  if (raw === 'codex') return 'gpt_codex';
-  if (raw === 'claude') return 'claude_code';
-  if (raw === 'opencode') return 'opencode';
   if (raw === 'auto') return 'auto';
-  return '';
+  const agent = findAgent(raw);
+  return agent ? agent.id : '';
 }
 
 
@@ -1113,7 +1113,8 @@ function assertAgentModelValid(executorId, executorConfig) {
 // (clike/<name>), the models OpenCode then accepts, and the reason when it cannot be used.
 async function opencodeState({ force = false } = {}) {
   await loginPathReady;
-  const command = vscode.workspace.getConfiguration('clike').get('opencode.command', 'opencode') || 'opencode';
+  const { settings: { command: key }, defaults } = findAgent('opencode');
+  const command = vscode.workspace.getConfiguration('clike').get(key, defaults.command) || defaults.command;
   const doc = await fetchOpencodeConfig(fetchJson, serviceBaseUrls().orchestrator, { force });
   const env = opencodeEnv(doc);
   const listed = await listOpencodeModels({ command, env, force });
@@ -1164,7 +1165,7 @@ function reportIgnoredWorkspaceSettings() {
 function reportInvalidAgentModels() {
   const c = vscode.workspace.getConfiguration('clike');
   const codexModels = readCodexModelSlugs();
-  for (const [executorId, key] of [['gpt_codex', 'localAgent.codex.model'], ['claude_code', 'claudeCode.model'], ['opencode', 'opencode.model']]) {
+  for (const { id: executorId, settings: { model: key } } of AGENTS) {
     const check = validateAgentModel({ executorId, model: c.get(key, ''), codexModels });
     if (check.ok) continue;
     out.appendLine(`[CLike][agent-model] ${check.message}`);
@@ -1232,7 +1233,7 @@ async function executeLocalAgentPackage({
 
   if (!executorConfig || !executorConfig.enabled || !executorAvailable) {
     const why = !executorConfig || !executorConfig.enabled
-      ? `it is turned off in the settings (${!settings.localAgentEnabled ? 'clike.localAgent.enabled' : { claude_code: 'clike.claudeCode.enabled', gpt_codex: 'clike.localAgent.codex.enabled', opencode: 'clike.opencode.enabled' }[selectedExecutor]})`
+      ? `it is turned off in the settings (${enabledSettingKey(selectedExecutor, settings)})`
       : `${executorConfig.command} is not on the PATH`;
     throw new Error(
       `${executorLabel} cannot run this phase: ${why}. Install it or choose another agent (/agent-default). ` +
@@ -1672,7 +1673,7 @@ function cfgChat() {
 // Badge shown next to a local-agent answer (mirrors how the cloud path shows
 // the model name). The user requested 'agent-claude' / 'agent-codex'.
 function localAgentBadge(executorId) {
-  return { gpt_codex: 'agent-codex', opencode: 'agent-opencode' }[normalizeLocalAgentExecutor(executorId)] || 'agent-claude';
+  return (findAgent(executorId) || AGENTS[0]).badge;
 }
 
 // List the files the agent generated under <wsroot>/<relRoot>. The files are
@@ -2933,7 +2934,7 @@ function extensionMcpToolsList() {
         properties: {
           action: { type: 'string', enum: ['start', 'status', 'stop'] },
           max_reqs: { type: 'number', description: 'with start: stop after this many promoted REQs (0 = all)' },
-          executor: { type: 'string', enum: ['cloud', 'codex', 'claude', 'opencode'], description: 'with start: the KIT/repair executor for this run (default: as configured in VS Code; restored at the end)' },
+          executor: { type: 'string', enum: ['cloud', ...AGENT_ALIASES], description: 'with start: the KIT/repair executor for this run (default: as configured in VS Code; restored at the end)' },
           methodology: { type: 'string', enum: ['bmad'], description: 'with start: BMAD developer for the KIT, QA advisory for the eval' },
         },
         required: ['action'],
@@ -4367,9 +4368,8 @@ function createCockpitFeed(panel, context, runs = null) {
     return {
       executor: normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor()),
       execution: state.executionPreference || getDefaultExecutionPreference(),
-      claude_model: c.get('claudeCode.model', 'opus') || '',
-      codex_model: c.get('localAgent.codex.model', 'gpt-5.5') || '',
-      opencode_model: c.get('opencode.model', '') || '',
+      // the model each agent runs with, by alias (agent-registry.js)
+      model_of: Object.fromEntries(AGENTS.map((a) => [a.alias, c.get(a.settings.model, a.defaults.model) || ''])),
       // the models each CLI accepts (as /agent-model list): Codex those of its login, never the cloud
       // catalog's API ids (Codex refuses them); Claude the tier aliases and the catalog's ids
       models: {
@@ -5217,10 +5217,9 @@ async function cmdOpenChat(context) {
             // /agent-model [claude|codex|opencode] [model]: show or set the model the local agent runs with
             // (clike.claudeCode.model / clike.localAgent.codex.model / clike.opencode.model, workspace scope).
             const c = vscode.workspace.getConfiguration('clike');
-            const keys = { claude: 'claudeCode.model', codex: 'localAgent.codex.model', opencode: 'opencode.model' };
-            const executorOf = { claude: 'claude_code', codex: 'gpt_codex', opencode: 'opencode' };
-            const labelOf = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
             const agent = String(msg.agentName || '').trim().toLowerCase();
+            const target = agent === 'list' ? null : findAgent(agent);
+            const aliases = AGENT_ALIASES.join('|');
             const model = String(msg.agentModel || '').trim();
             let message;
             let modelCheck;
@@ -5238,26 +5237,24 @@ async function cmdOpenChat(context) {
               message = agentModelListMessage({ codexModels: readCodexModelSlugs(), catalog, opencode: oc });
             } else if (!agent) {
               const executor = normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor());
-              const executorLabel = executor === 'claude_code' ? 'Claude Code' : executor === 'gpt_codex' ? 'Codex' : executor === 'opencode' ? 'OpenCode' : 'auto';
               const execution = normalizeExecutionPreference(state.executionPreference || getDefaultExecutionPreference());
+              const models = AGENTS.map((a) => `${a.label}: ${c.get(a.settings.model, a.defaults.model) || 'CLI default'}`).join(', ');
               message =
-                `ℹ Execution: ${execution} · default agent: ${executorLabel} (/agent-default) · ` +
-                `models — Claude Code: ${c.get('claudeCode.model', 'opus') || 'CLI default'}, ` +
-                `Codex: ${c.get('localAgent.codex.model', 'gpt-5.5') || 'CLI default'}, ` +
-                `OpenCode: ${c.get('opencode.model', '') || 'CLI default'} (/agent-model claude|codex|opencode <model>). ` +
+                `ℹ Execution: ${execution} · default agent: ${executor === 'auto' ? 'auto' : buildLocalAgentDisplayLabel(executor)} (/agent-default) · ` +
+                `models — ${models} (/agent-model ${aliases} <model>). ` +
                 `Cloud model: ${state.model || 'auto'} (model selector).`;
-            } else if (!keys[agent] || !model || !/^[A-Za-z0-9._:[\]/@+-]+$/.test(model)) {
-              message = '⚠ Usage: /agent-model [claude|codex|opencode] [model], e.g. /agent-model claude sonnet';
+            } else if (!target || !model || !/^[A-Za-z0-9._:[\]/@+-]+$/.test(model)) {
+              message = `⚠ Usage: /agent-model [${aliases}] [model], e.g. /agent-model claude sonnet`;
             } else if (!(modelCheck = validateAgentModel({
-              executorId: executorOf[agent],
+              executorId: target.id,
               model,
               codexModels: readCodexModelSlugs(),
-              opencodeModels: agent === 'opencode' ? (await opencodeState()).models : null,
+              opencodeModels: target.id === 'opencode' ? (await opencodeState()).models : null,
             })).ok) {
               message = `⚠ ${modelCheck.message}`;
             } else {
-              await c.update(keys[agent], model, vscode.ConfigurationTarget.Workspace);
-              message = `✔ AGENT-MODEL ${labelOf[agent]} → ${model} (chat and Harper phases)`;
+              await c.update(target.settings.model, model, vscode.ConfigurationTarget.Workspace);
+              message = `✔ AGENT-MODEL ${target.label} → ${model} (chat and Harper phases)`;
             }
             await appendSessionJSONL(state.mode || 'harper', { role: 'system', content: message, model: state.model || 'auto' });
             panel.webview.postMessage({ type: 'echo', message });
@@ -5273,7 +5270,7 @@ async function cmdOpenChat(context) {
             log(`[harperRun][agent-default] normalized=${JSON.stringify(requested)}`);
 
             if (!requested) {
-              const usage = 'Usage: /agent-default codex|claude|opencode|auto';
+              const usage = `Usage: /agent-default ${AGENT_ALIASES.join('|')}|auto`;
               log(`[harperRun][agent-default] invalid value=${JSON.stringify(rawValue)}`);
 
               panel.webview.postMessage({
@@ -5297,12 +5294,7 @@ async function cmdOpenChat(context) {
             await context.workspaceState.update('clike.uiState', nextState);
             await persistLocalAgentDefault(nextExecutor);
 
-            const label =
-              nextExecutor === 'gpt_codex'
-                ? 'GPT Codex'
-                : nextExecutor === 'claude_code'
-                  ? 'Claude Code'
-                  : nextExecutor === 'opencode' ? 'OpenCode' : 'auto';
+            const label = nextExecutor === 'auto' ? 'auto' : buildLocalAgentDisplayLabel(nextExecutor);
 
             log(`[harperRun][agent-default] updated localAgentExecutor=${nextExecutor} mode=${currentUiMode}`);
             // OpenCode: say now what keeps it from running, not at the first phase

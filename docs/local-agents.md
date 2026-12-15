@@ -26,6 +26,13 @@ Display labels used by the extension:
 - `GPT Codex`
 - `OpenCode`
 
+The agents are declared once, in `extensions/vscode/agent-registry.js`: id, chat alias (`claude`, `codex`,
+`opencode`), label, badge, `clike.*` setting keys, default command and model, install and login commands. The
+executor module, the chat commands and their completion, the Cockpit, the autopilot and the messages read them
+from there; what an agent does differently (its command line, its output, its sandbox and write policy) stays in
+its own code. `test/agent-registry.test.js` fails when a setting, the orchestrator's executor list, the
+benchmark's choices or the autopilot scripts drift from the registry.
+
 ## Execution preference model
 
 ### Current normalized execution preferences
