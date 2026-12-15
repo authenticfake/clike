@@ -16,7 +16,7 @@ Current runtime split:
 | **VS Code Extension** | Chat UX, slash commands, workspace file collection, local file writes, local-agent actuation, Git promotion, extension operational MCP server. |
 | **Orchestrator** | Harper control plane, phase message composition (prompts in `orchestrator/phases/`), project context sources, RAG APIs, local-agent package generation, local-agent result normalization, canonical eval/gate endpoints (run in the isolated eval sandbox), service/read-only MCP server. |
 | **Gateway** | Model routing, provider calls (OpenAI, Anthropic, Ollama through its OpenAI-compatible API), embeddings, Harper phase execution of the `composed_messages` the orchestrator sends, telemetry APIs. |
-| **Local Agent Executors** | Optional non-interactive execution through **Claude Code** or **GPT Codex** for compatible local flows. They are actuators, not final gate authorities. |
+| **Local Agent Executors** | Optional non-interactive execution through **Claude Code**, **GPT Codex** or **OpenCode** for compatible local flows. They are actuators, not final gate authorities. |
 | **Human Harper Orchestrator** | Final product/engineering authority. Approves scope, reviews outputs, runs/accepts evidence, and controls promotion. |
 
 The current implementation supports both cloud model execution and local-agent-assisted execution. Local agents write only candidate artifacts under `runs/kit/<REQ-ID>/...`; canonical promotion into project roots remains controlled by CLike and the human.
@@ -192,7 +192,7 @@ Base KIT may use:
 | Path | Behavior |
 |---|---|
 | **Cloud path** | Extension sends the Harper request to the Orchestrator, which calls the Gateway Harper route. |
-| **Local-agent path** | Orchestrator returns a local-agent package. Extension writes package files, runs Claude Code or GPT Codex locally, collects artifacts, and posts the result back to `/local-agent/complete`. |
+| **Local-agent path** | Orchestrator returns a local-agent package. Extension writes package files, runs Claude Code, GPT Codex or OpenCode locally, collects artifacts, and posts the result back to `/local-agent/complete`. |
 
 ### 2.2 Integrity Eval
 
@@ -263,6 +263,7 @@ Legacy values are normalized at runtime:
 |---|---|---|
 | Claude Code | `claude_code` | Non-interactive command, default command `claude`, print flag default `-p`, permission mode default `acceptEdits`. |
 | GPT Codex | `gpt_codex` | Non-interactive command, default command `codex`, invoked as `codex exec <prompt>`. |
+| OpenCode | `opencode` | Non-interactive command, default command `opencode`, invoked as `opencode run --format json` with the prompt on stdin. |
 
 The extension probes command availability before executing. The Orchestrator chooses a concrete executor based on the request, preferred executor, and reported capabilities.
 

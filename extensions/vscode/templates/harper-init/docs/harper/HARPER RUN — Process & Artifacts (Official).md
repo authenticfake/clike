@@ -257,6 +257,7 @@ Run one of:
 ```text
 /agent-default codex
 /agent-default claude
+/agent-default opencode
 /agent-default auto
 ```
 
@@ -264,6 +265,7 @@ Meaning:
 
 - `codex` → prefer GPT Codex as the local executor
 - `claude` → prefer Claude Code as the local executor
+- `opencode` → prefer OpenCode as the local executor
 - `auto` → let CLike select the best available local executor
 
 #### Step 2 — set Execution in chat
@@ -302,6 +304,7 @@ Do not activate the agent scenario unless at least one local executor is install
 
 - Claude Code
 - GPT Codex
+- OpenCode
 
 If the agent is not available, `Agent Only` is the wrong choice.
 
@@ -566,13 +569,14 @@ This path is the simplest when:
 
 Use the local agent path when implementation should be executed through a local external agent.
 
-This is where **Claude Code** and **GPT Codex** matter.
+This is where **Claude Code**, **GPT Codex** and **OpenCode** matter.
 
 #### First choose the default agent
 
 ```text
 /agent-default codex
 /agent-default claude
+/agent-default opencode
 /agent-default auto
 ```
 
@@ -589,7 +593,7 @@ Use it when:
 
 - the local toolchain is already installed
 - you want repository-aware local execution
-- you want to exploit the strengths of Codex or Claude Code locally
+- you want to exploit the strengths of Codex, Claude Code or OpenCode locally
 - you want the implementation pass to be executed by an explicit local agent path instead of pure cloud generation
 
 ### Prerequisites for the agentic path
@@ -718,7 +722,7 @@ The verdict is always the sandbox eval. The developer still reads the evidence a
 
 When your team intentionally wants the implementation loop to stay on the local-agent path as long as possible, `/eval` may be paired operationally with the same chat-side selection used for `/kit`:
 
-- set `/agent-default codex|claude|auto`
+- set `/agent-default codex|claude|opencode|auto`
 - choose `Prefer Agent` or `Agent Only`
 - run `/eval`
 

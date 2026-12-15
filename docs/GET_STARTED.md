@@ -14,7 +14,7 @@ Open **CLike: Chat (Q&A / Harper / Coding)**.
 | **Harper** | the governed delivery process | IDEA → SPEC → PLAN → KIT → EVAL → GATE → FINALIZE |
 
 **Execution** (selector in the chat): *cloud* (the model chosen in the model selector, through the
-gateway) or *agent* (Claude Code / Codex on your machine). `/agent-model` shows what is in use.
+gateway) or *agent* (Claude Code / Codex / OpenCode on your machine). `/agent-model` shows what is in use.
 
 **Layout** (`clike.chat.theme`, or the Layout selector in the chat): the default **cockpit** keeps
 the chat on the left and, on the right, the mode, execution, models, agent, methodology (Harper or
@@ -50,7 +50,7 @@ commands.
 
 ### Talking to the agent directly
 
-With execution = agent, the chat **is** a conversation with Claude Code or Codex:
+With execution = agent, the chat **is** a conversation with Claude Code, Codex or OpenCode:
 
 - each mode keeps one agent session: the next message resumes it, so the agent remembers the
   conversation (`/agent-session` shows the sessions, `/agent-session new` starts a fresh one);
@@ -66,7 +66,8 @@ With execution = agent, the chat **is** a conversation with Claude Code or Codex
 - in **Coding** and **Harper**, every edit and command waits for your choice (**Allow**, **Allow all this turn**,
   **Deny**) and writes outside `generated/` are denied without asking. Claude Code asks through
   CLike, Codex runs through `codex app-server`. `clike.agentChat.approvals = auto` turns the
-  questions off (edits under `generated/` then run without asking).
+  questions off (edits under `generated/` then run without asking). OpenCode does not ask: it
+  writes only under `generated/<id>/`, runs no commands, fetches nothing, and is refused elsewhere.
 
 ## 2. A first Harper project
 
@@ -143,7 +144,7 @@ are small IDEAs to start with.
 | `clike.plan.capacityProfile` (`C2`) | REQ size by executor: C1 cloud single call, C2 agent vertical slice, C3 epic feature by feature |
 | **CLike: Sync agent skills**, `clike.agentSkills.autoSync` (on) | the project's skills as native skills of the local agents, CLike rules in the agent instruction files, eval guard hook |
 | `clike.localAgent.resumeRepairs` (on) | an auto-eval repair resumes the agent session that wrote the KIT |
-| `clike.localAgent.codex.reasoningEffort` (`high`), `clike.claudeCode.effort` (CLI default) | reasoning depth of the local agents on every Harper phase (`low` … `xhigh`, `max` for the second); empty = the agent CLI's default |
+| `clike.localAgent.codex.reasoningEffort` (`high`), `clike.claudeCode.effort` (CLI default), `clike.opencode.variant` | reasoning depth of the local agents on every Harper phase (`low` … `xhigh`; Claude Code also `max`; OpenCode the variants its model offers, e.g. `high`, `max`); empty = the agent CLI's default |
 
 Details: [auto-eval](auto-eval.md) · [commands](commands.md) · [local agents](local-agents.md) · [quality and granularity](quality-and-granularity.md) · [estimating with CLike](estimation-example.md).
 
@@ -179,7 +180,7 @@ the repairs. Overrides, promotion and git are not exposed. Codex: approve the CL
 | An eval ends with `EVAL ERROR … eval sandbox unavailable: ReadTimeout` | the eval lasted longer than the orchestrator's wait for the sandbox (one hour before 1.9.4, six hours now: `CLIKE_EVAL_SANDBOX_TIMEOUT_S`); a long regression also needs `clike.harperTimeout` (minutes) above its duration. Run the eval again |
 | Eval checks time out and the report says `Sandbox resources exhausted (… memory …)` | the eval sandbox is out of memory: raise `CLIKE_EVAL_SANDBOX_MEM_LIMIT` (docker/.env) and the container VM memory (`podman machine set --memory 16384`), or `CLIKE_EVAL_REGRESSION_WORKERS=1`; restart the services |
 | Eval returns 503 or the orchestrator restarts | container VM memory too low: raise it ([INSTALL §1](INSTALL.md#1-requirements)), lower `CLIKE_EVAL_SANDBOX_MEM_LIMIT` |
-| "No local agent is available" | install/log in `claude` or `codex`, or switch execution to cloud |
+| "No local agent is available" | install/log in `claude`, `codex` or `opencode`, or switch execution to cloud |
 | `Harper <phase> failed: output_truncated` | the model stopped at its output limit and nothing was written: run the phase again with a model that has a larger output limit, or split the REQ |
 | `LOCAL_AGENT_SENSITIVE_WRITE` | the agent wrote a file that runs code later unattended (git hooks, editor tasks, agent settings, MCP lists, CI workflows…) or a test-runner hook outside the KIT: the run is not used and git's own files are restored; review the listed files (`git status`) before you run the phase again ([details](local-agents.md#what-the-agent-wrote-wherever-it-wrote-it)) |
 | An answer from the agent seems to forget the conversation | `/agent-session` — a failed resume starts a new session |

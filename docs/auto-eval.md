@@ -71,7 +71,7 @@ shows its path.
 - **Cloud**: the files named in the errors first, then tests, sources, the eval profile and CI, then
   the KIT docs (160k characters). CLike's own context files (`CLIKE_SELECTED_CAPABILITY_CONTEXT.*`,
   `AGENT_PROMPT.md`, `FILE_REQUIREMENTS.json`…) and lockfiles are listed, not shown.
-- **Local agent** (Codex, Claude Code): the same errors in its prompt, and it can **re-run the failed
+- **Local agent** (Codex, Claude Code, OpenCode): the same errors in its prompt, and it can **re-run the failed
   checks in the real eval sandbox** while it repairs: `node .clike/bin/eval-check.mjs test:unit
   test:e2e` (composed workspace, provisioned variables, services of other REQs), so it iterates
   until they pass in one session. The extension serves the requests (it holds the token; the agent
@@ -301,7 +301,7 @@ The eval sandbox has Python 3.12, Node 22, Java 21, Chromium's system libraries 
 client tools (`psql`, `pg_dump`, `pg_restore`, major 18: they also work with older servers; build
 argument `PG_CLIENT_MAJOR`). It has no container runtime and no privileges.
 
-With a local agent (Claude Code, Codex) the repair follows the same rules:
+With a local agent (Claude Code, Codex, OpenCode) the repair follows the same rules:
 - the agent package carries the failed checks, the hint and the rules
   (`repair_context.auto_eval`), since the canonical eval reports stay in the sandbox;
 - the agent writes directly, so the extension snapshots `test/` and `ci/` before the repair and

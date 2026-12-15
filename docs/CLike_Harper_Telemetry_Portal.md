@@ -44,12 +44,13 @@ The portal is not only a reporting UI. It is part of the Eval-Driven Development
 
 ## Local-agent runs
 
-Harper phases run by Claude Code or Codex do not call a provider through the gateway: the
-orchestrator reports them with `POST /v1/harper/telemetry` (from `/local-agent/complete`). Their
-rows have `execution: "local_agent"`, `provider`/`executor` = `claude_code` | `gpt_codex`, the
-model reported by the agent, `usage`, `duration_ms` and `pricing.total_cost` as the
+Harper phases run by Claude Code, Codex or OpenCode do not call a provider through the gateway:
+the orchestrator reports them with `POST /v1/harper/telemetry` (from `/local-agent/complete`).
+Their rows have `execution: "local_agent"`, `provider`/`executor` = `claude_code` | `gpt_codex` |
+`opencode`, the model reported by the agent, `usage`, `duration_ms` and `pricing.total_cost` as the
 **API-equivalent** cost (`unit: usd_api_equivalent`; subscription runs are not billed per token).
-Claude Code reports that cost itself. Codex does not: the portal estimates it from the model's
+Claude Code reports that cost itself; OpenCode reports the cost of its run events (`unit: usd`;
+a local model costs nothing). Codex does not: the portal estimates it from the model's
 price in `configs/models.yaml` (`input_per_1k`, `cached_input_per_1k`, `output_per_1k`; Codex
 counts cache reads inside `input_tokens`), marked `pricing.estimated: true`, also for rows written
 before. A model without a price (or a wrong model name) stays at zero.

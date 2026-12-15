@@ -85,7 +85,7 @@ For cloud verification, inspect the Gateway `prompt_debug` output for:
 
 ## Local-Agent Path
 
-For Claude Code or Codex local execution, the orchestrator resolves `methodology_context` and injects it through `local_agent_package`.
+For Claude Code, Codex or OpenCode local execution, the orchestrator resolves `methodology_context` and injects it through `local_agent_package`.
 
 ```text
 VS Code -> Orchestrator -> methodology resolver -> local_agent_package -> AGENT_*_CONTEXT / AGENT_*_PROMPT -> local agent

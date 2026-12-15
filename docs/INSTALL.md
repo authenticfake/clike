@@ -12,7 +12,7 @@ Claude Code and Codex use CLike.
 | Podman 5 + `podman-compose` (or Docker Compose v2) | — | the services |
 | Container VM memory | **at least 4 GB, 6 GB recommended** | eval sandbox (tests, browser e2e) |
 | Provider API keys | OpenAI and/or Anthropic | cloud execution |
-| Claude Code CLI (`claude`) and/or Codex CLI (`codex`) | logged in | agent execution (optional) |
+| Claude Code CLI (`claude`), Codex CLI (`codex`) and/or OpenCode (`opencode`) | logged in | agent execution (optional) |
 | Node.js 22+, Python 3.12 + [`uv`](https://docs.astral.sh/uv/) | — | only to build or develop CLike |
 
 With Podman on macOS, check and raise the VM memory:
@@ -90,12 +90,15 @@ Then in VS Code:
 
 ## 5. Local agents (optional)
 
-CLike runs Claude Code or Codex with **their own login** (never with the cloud API keys):
+CLike runs Claude Code, Codex or OpenCode with **their own login** (never with the cloud API keys):
 
 ```bash
 claude            # log in once (subscription), then exit
 codex login       # or an API key login
 ```
+
+OpenCode uses its own providers (`opencode models` lists them); CLike's local catalog models appear
+there as `clike/<catalog name>` with no setup ([local model](local-model.md)).
 
 In the CLike chat: `/agent-default claude|codex|opencode|auto` picks the agent, `/agent-model list` shows the
 models, `/agent-model claude opus` (or `sonnet`, an exact id) sets one, and the Execution selector

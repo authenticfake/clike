@@ -4,9 +4,8 @@
 
 The current extension supports a local-agent execution path for compatible
 Harper flows **and** for the standalone CLike chat modes (Free Q&A and Coding).
-Across all CLike modes, a request can run via the local agent (Claude Code /
-Codex CLI; the Harper phases also with `opencode`) instead of the cloud, governed by the Execution
-preference.
+Across all CLike modes, a request can run via the local agent (Claude Code, Codex CLI or
+`opencode`) instead of the cloud, governed by the Execution preference.
 
 This path is implemented in:
 - `extensions/vscode/local-agent-executors.js`
@@ -20,7 +19,7 @@ This path is implemented in:
 Current supported executor IDs:
 - `claude_code`
 - `gpt_codex`
-- `opencode` — the Harper phases only (the Free and Coding chat use the other two)
+- `opencode`
 
 Display labels used by the extension:
 - `Claude Code`
@@ -48,9 +47,10 @@ Executor selection is resolved in this order:
 2. configured preferred executor
 3. available executor fallback order
 
-Current fallback order adds both:
-- `gpt_codex`
+Current fallback order adds all three:
 - `claude_code`
+- `gpt_codex`
+- `opencode`
 
 The extension checks:
 - whether the executor is enabled
@@ -68,7 +68,7 @@ The extension checks:
 
 ### Timeouts
 - A run uses the executor's own timeout (`clike.claudeCode.timeoutMinutes`,
-  `clike.localAgent.codex.timeoutMinutes`) when you set it, otherwise
+  `clike.localAgent.codex.timeoutMinutes`, `clike.opencode.timeoutMinutes`) when you set it, otherwise
   `clike.localAgent.timeoutMinutes` (default 30). A repair that re-runs eval checks gets
   extra time for each check it may run.
 - A timeout is a time budget, not a verdict. CLike stops the agent and checks the files it
@@ -80,11 +80,11 @@ The extension checks:
 ### Model of the local agent
 - `clike.claudeCode.model` (default `opus`) and `clike.localAgent.codex.model` are passed as
   `--model` to every run, chat and Harper phases alike.
-- `/agent-model list` lists the models you can set: Codex's from your Codex login, Claude Code's aliases and catalog ids; `(cloud too)` marks those the cloud selector has as well. Agent and cloud models are chosen separately.
+- `/agent-model list` lists the models you can set: Codex's from your Codex login, Claude Code's aliases and catalog ids, OpenCode's as `opencode models` lists them; `(cloud too)` marks those the cloud selector has as well. Agent and cloud models are chosen separately.
 - From the chat, in any mode: `/agent-model` shows the execution preference, the default agent and the models in use;
   `/agent-model claude sonnet` (or `opus`, `haiku`, an exact id) and
   `/agent-model codex <model-id>` change them (workspace settings).
-- `/agent-default claude|codex|opencode|auto` chooses which agent runs (`opencode`: Harper phases).
+- `/agent-default claude|codex|opencode|auto` chooses which agent runs.
 
 ### Claude Code settings
 - `clike.claudeCode.enabled`
@@ -127,7 +127,7 @@ phase again to complete it. Claude Code's failed run is read from its result (`i
 from its exit code and `turn.failed`. Under `/autopilot` a model at capacity waits and retries like
 a rate limit.
 
-Whoever writes it (cloud model, Codex, Claude Code), a KIT without `runs/kit/<REQ>/ci/LTC.json`
+Whoever writes it (cloud model, Codex, Claude Code, OpenCode), a KIT without `runs/kit/<REQ>/ci/LTC.json`
 is incomplete (`KIT_INCOMPLETE`, or `LOCAL_AGENT_REQUIRED_OUTPUTS_MISSING` for an agent): `ci/`
 also holds files CLike writes itself, so the directory alone does not prove the eval profile is there.
 
@@ -137,12 +137,13 @@ An open-source terminal agent that runs any model its configuration lists, a loc
 (an OpenAI-compatible server on this machine): the way to run the Harper phases on an open-weight
 model with no cloud account. It runs every Harper phase (idea, spec, plan, KIT and its repairs, the
 eval pre-pass, finalize, extend) with the same package, write guard, locked tests, eval checks,
-eval and gate as the other two agents; the Free and Coding chat do not use it yet.
+eval and gate as the other two agents, and answers the Free and Coding chat with each mode's permissions.
 
 - `clike.opencode.enabled` (`true`) — used when `opencode` is on the PATH.
 - `clike.opencode.command` (`opencode`) — the executable.
 - `clike.opencode.model` — `provider/model`, as `opencode models` lists them; empty = its default.
-  An invalid form stops the run with `LOCAL_AGENT_MODEL_INVALID` before it starts.
+  The Agent model menu of the Cockpit lists them; a model OpenCode does not list stops the run with
+  `LOCAL_AGENT_MODEL_INVALID` before it starts, with the closest one.
 - `clike.opencode.variant` — the model's reasoning variant (`--variant`: `high`, `max`, …).
 - `clike.opencode.timeoutMinutes` — unset = `clike.localAgent.timeoutMinutes`.
 
@@ -152,8 +153,15 @@ it as `opencode run --format json --model <model>` with the prompt on stdin, rea
 from the run's events, and an auto-eval repair resumes the KIT's session (`--session <id> --fork`).
 Only `run` passes from the orchestrator's package; any other flag is dropped and reported.
 
-A local model on this machine (any platform), with the scripts that download and serve it and the
-configuration of the agent: [local model](local-model.md).
+**The catalog's local models are OpenCode models.** Each time CLike starts OpenCode (a phase, or to list its
+models) it passes the catalog's enabled `local: true` entries in `OPENCODE_CONFIG_CONTENT`, from the
+orchestrator (`GET /v1/agents/opencode/config`): they appear as `clike/<catalog name>`, with the catalog's
+sampling and limits, and nothing is written in OpenCode's own files. A key is only named (`{env:NAME}`), never
+copied; a remote entry stays on the cloud execution. A value of `OPENCODE_CONFIG_CONTENT` you export yourself is
+kept, and your providers win on a clash. If OpenCode is not installed, `/agent-default opencode` and the Agent
+model menu say so, with the command that installs it.
+
+A local model on this machine (any platform), with the scripts that download and serve it: [local model](local-model.md).
 
 ## Codex write mode
 
@@ -382,7 +390,7 @@ and the duration, in `.clike/telemetry/` and in the gateway telemetry portal
 The eval pre-pass is recorded too.
 
 ### EVAL
-Both local executors can participate in:
+All three local executors can participate in:
 - local eval pre-pass when `clike.localAgent.allowEval=true`
 
 ### Follow-up KIT phases
@@ -406,6 +414,18 @@ assembles the prompt and context and returns a local-execution package
 (`{ local_execution: true, mode, prompt, executor_hint, output_root? }`) instead
 of calling the gateway; the extension is the only component that spawns the CLI.
 
+Every agent (and the cloud model) is asked to reply in the language of the user's latest message, whatever the
+language of the instructions, the context or earlier turns; after the user's turn, an agent's prompt names that
+language when its common words make it clear (Italian, English, Spanish, French, German, Portuguese).
+
+OpenCode answers the Free and Coding chat too, one session per mode (`opencode run --format json`, then
+`--session <id>`). What it may do is its permission configuration, set by CLike for the mode and passed with the
+catalog's models: Free reads only; Coding and Harper free text write only under the output root
+(`generated/<id>`); no command and no web fetch in any mode. CLike's permissions replace any the user or the
+project sets, so a project `opencode.json` cannot widen them. OpenCode does not ask before each edit (the
+`ask` approvals of Claude Code and Codex): it writes under the output root and is refused everywhere else. The
+path rule needs the workspace to be a Git repository; elsewhere every write is refused.
+
 ### Free chat (Q&A)
 - Invocation is **read-only** (Claude Code in print mode; Codex `exec`).
 - **Harper free text** (Harper mode, not a slash command) is a conversation with
@@ -415,7 +435,7 @@ of calling the gateway; the extension is the only component that spawns the CLI.
   files in the **Files** tab. The Harper artifacts change only through the phase
   commands.
 - The agent answer (stdout) is rendered as a normal chat bubble, badged with the
-  agent used — `agent-claude` or `agent-codex` — the way the cloud path shows the
+  agent used — `agent-claude`, `agent-codex` or `agent-opencode` — the way the cloud path shows the
   model name.
 - A short execution synthesis is shown in the **Text** panel.
 
@@ -439,6 +459,14 @@ of calling the gateway; the extension is the only component that spawns the CLI.
 Local agents authenticate through their own CLI session. No cloud API key is
 required or forwarded for the local path; cloud provider keys are stripped from
 the spawned process environment by default.
+
+## How CLike finds the agents
+
+An agent is used when its command is found (`clike.claudeCode.command`, `clike.localAgent.codex.command`,
+`clike.opencode.command`, or an absolute path there). Started from the Dock or a launcher, VS Code gives the
+extensions a bare PATH; CLike therefore reads the PATH of your login shell once at start-up and adds the entries
+it lacks, so an agent installed with Homebrew, nvm or in `~/.local/bin` is found as in the terminal (macOS and
+Linux; Windows resolves commands its own way). When no agent can answer, the chat names each one with its reason.
 
 ## Provider availability and executor gating
 
@@ -546,7 +574,7 @@ If local eval pre-pass fails:
 
 ### Current truth
 - Local agent execution exists
-- GPT Codex and Claude Code are both supported
+- GPT Codex, Claude Code and OpenCode are supported
 - Local-agent execution covers all Harper phases (`/idea`, `/spec`, `/plan`, `/kit`, `/eval`, `/finalize`, `/extend`)
 - Standalone Free (Q&A) and Coding chat modes can run via the local agent
 - EVAL pre-pass exists

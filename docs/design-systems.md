@@ -40,7 +40,7 @@ follows its official documentation.
 
 ## What each phase receives
 
-The same text for the cloud prompt and for the local agents (Codex, Claude Code), from the quality context:
+The same text for the cloud prompt and for the local agents (Codex, Claude Code, OpenCode), from the quality context:
 
 - **`/plan` and `/idea --extend`:** a short rule — the solution's UI is built with the design system; the first
   UI REQ sets it up and owns it as a seam (packages, theme tokens, app shell); every UI lane guide names it.

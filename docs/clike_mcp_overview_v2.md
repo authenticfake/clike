@@ -20,7 +20,7 @@ At functional level, CLike provides:
 - a FastAPI orchestrator as the Harper workflow brain;
 - a gateway for cloud model routing and embeddings;
 - RAG for repository and documentation grounding;
-- local-agent execution through Claude Code and GPT Codex;
+- local-agent execution through Claude Code, GPT Codex and OpenCode;
 - eval-driven validation and gate-driven promotion;
 - MCP interfaces for Agent → CLike and service-level explanation/context.
 
@@ -48,7 +48,7 @@ Developer
 → Orchestrator
 → Agent execution package
 → Extension local actuator
-→ Claude Code or GPT Codex
+→ Claude Code, GPT Codex or OpenCode
 → Extension collects result
 → Orchestrator receives and normalizes result
 → RAG / Git / Eval / Gate continue through CLike
@@ -192,7 +192,7 @@ Extension
 → Orchestrator
 → local-agent package
 → Extension actuator
-→ Claude Code or GPT Codex
+→ Claude Code, GPT Codex or OpenCode
 → candidate files under runs/kit/<REQ-ID>
 → Extension sends result to Orchestrator
 → Orchestrator normalizes
@@ -219,7 +219,7 @@ When local-agent pre-pass is enabled:
 ```text
 /eval REQ-ID
 → Orchestrator prepares eval pre-pass package
-→ Extension runs Claude/Codex
+→ Extension runs Claude/Codex/OpenCode
 → Agent reads LTC/HOWTO/PLAN/dependencies/src/test
 → Agent repairs only candidate files
 → Extension sends result to Orchestrator
@@ -365,7 +365,7 @@ It does not own Harper workflow decisions.
 
 ### Local Agents
 
-Claude Code and GPT Codex are constrained executors.
+Claude Code, GPT Codex and OpenCode are constrained executors.
 
 They may:
 
@@ -406,7 +406,7 @@ VS Code Extension
         |
         +--> Extension MCP operational server
         +--> Workspace / Git / RAG collector
-        +--> Local agent actuator: Claude Code / GPT Codex
+        +--> Local agent actuator: Claude Code / GPT Codex / OpenCode
         |
         v
 CLike Orchestrator

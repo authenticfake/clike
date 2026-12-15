@@ -14,16 +14,35 @@ fast as before.
 - **A local open-weight model on any platform, outside the stack.** `scripts/local-model.sh` (macOS, Linux) and
   `scripts/local-model.ps1` (Windows) download a model into the user's model cache, serve it on `127.0.0.1:8100`
   with the OpenAI chat API (an MLX server on Apple silicon, `llama-server` with a GGUF model elsewhere), check it,
-  and print the catalog entry (cloud execution through the gateway) and the agent's provider block (agent
-  execution). The model is never in the repository nor in the compose stack: [local model](docs/local-model.md).
+  and print its catalog entry, which serves both executions. The model is never in the repository nor in the
+  compose stack: [local model](docs/local-model.md).
+- **OpenCode as simple as the other agents.** The catalog's enabled local models are OpenCode models
+  (`clike/<name>`): CLike passes them to OpenCode each time it starts it, from one source in the orchestrator
+  (`GET /v1/agents/opencode/config`), so nothing is written or pasted in OpenCode's own files and the model runs
+  with the catalog's sampling and limits. The Agent model menu of the Cockpit and `/agent-model list` show the
+  models OpenCode really accepts, the catalog's first; a model it does not list stops the run before it starts,
+  with the closest one; `/agent-default opencode` and the menu say when OpenCode is not installed, with the
+  command that installs it. A key is only named, never copied, and a remote entry stays on the cloud execution.
+  The Harper benchmark's agent runner does the same.
+- **The chat answers in the language you write in.** Every model and agent is asked to reply in the language
+  of the user's latest message, whatever the language of the instructions, the context or earlier turns (a model
+  followed those: an English question after Italian turns got an Italian answer). After the user's turn, an
+  agent's prompt names that language when its common words make it clear (Italian, English, Spanish, French,
+  German, Portuguese; a short or code-only message keeps the generic reminder), which a small local model needs.
+- **A model's own sampling, from the catalog.** An OpenAI-compatible entry may set `sampling` (`temperature`,
+  `top_p`, `top_k`, `min_p`, `repetition_penalty`, presence and frequency penalties; numbers only): the values
+  its makers recommend replace the phase's temperature, in the cloud execution and in OpenCode. A local model
+  at CLike's low temperatures repeated itself until a plan ran out of output tokens.
 - **A third local agent for the Harper phases (`opencode`).** An open-source terminal agent that runs any model
   its configuration lists, a local open-weight one included: the Harper phases on a model that never leaves the
   machine, with no cloud account. It runs idea, spec, plan, the KIT and its repairs, the eval pre-pass, finalize and
   extend with the same package, write guard, locked tests, eval checks, eval and gate as the other two agents;
   `/agent-default opencode`, the Agent selector, `/autopilot --executor opencode` and `/agent-model opencode
   <provider/model>` choose it, its tokens and cost are read from its run, and a repair resumes the KIT's session.
-  The local agents now share one list of executors in the extension and the orchestrator. The Free and Coding chat
-  keep the other two agents for now.
+  The local agents now share one list of executors in the extension and the orchestrator. It answers the Free
+  and Coding chat too, one session per mode, with the mode's governance as its permission configuration: Free
+  reads only, Coding and Harper free text write only under the output root, no command and no web fetch;
+  CLike's permissions replace any the user or the project sets.
 - **Open-weight models on any OpenAI-compatible server.** A new provider kind, `openai_compatible`, reaches
   every server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
   server — so adding a model is a catalog entry, not code: `base_url`, `api_key_env`, `remote_name`, prices and
@@ -138,6 +157,18 @@ fast as before.
 
 ### Fixed
 
+- **The local model server no longer runs out of memory.** The MLX server kept the caches of ten past prompts
+  (6 GB during a chat) until the GPU ran out of memory and generation stopped; `scripts/local-model.sh serve` now
+  keeps two, 4 GB at most (`PROMPT_CACHE`, `PROMPT_CACHE_GB`), and a chat answer takes seconds again.
+- **The local agents are found however VS Code was started.** Started from the Dock or a launcher, VS Code gives
+  extensions a bare PATH (`/usr/bin:/bin:/usr/sbin:/sbin`): an agent the terminal finds — installed with Homebrew,
+  nvm or in `~/.local/bin` — was "not on the PATH", and the chat answered that no local agent was available.
+  CLike now reads the login shell's PATH once at start-up and adds the entries it lacks (the existing ones keep
+  their order); the chat, the Harper phases and the agent menus wait for it. Windows is unchanged.
+- **The chat names every agent when none can answer.** The message spoke of Codex and Claude Code only; it now
+  names each agent with its reason (turned off in the settings, or not found). When the chosen agent cannot
+  answer, the chat says which one answers instead, rather than switching silently. The completion of
+  `/agent-default` and `/agent-model` offers OpenCode too, and its chat answers carry their own badge.
 - **Turning off pytest's cache is not a weakening.** A repair that made a project stricter (linters, strict typing,
   test paths) and added `-p no:cacheprovider` to pytest's options — as CLike's own KIT examples do — was blocked
   as `acceptance::integrity` (the runner configuration and the quality settings read it as a plugin turned off).
