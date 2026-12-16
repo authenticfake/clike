@@ -261,7 +261,8 @@ Type commands directly in the chat input.
 - **`/where`** — shows current workspace / doc-root path
 - **`/switch <name|path>`** — switches to another Harper project
 - **`/agent-default claude|codex|opencode|auto`** — the local agent CLike prefers; says when the agent
-  is not installed, with the command that installs it
+  is not installed, with the command that installs it, and when Execution is cloud (the agent answers only
+  with Execution on agent)
 - **`/agent-model [claude|codex|opencode] [model]`** — show or set the local agent's model;
   `/agent-model list` lists the models you can set
 

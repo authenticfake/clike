@@ -60,6 +60,9 @@ The current webview parser supports the following slash commands.
 - `/agent-default codex` — prefer GPT Codex
 - `/agent-default opencode` — prefer OpenCode; when OpenCode is not installed, CLike says so, with the command that installs it
 
+The agent answers only when the Execution selector is on agent: with Execution on cloud, the chat and the phases
+use the cloud model, and `/agent-default` says so.
+
 Optional governed methodology flags are supported on Harper phase commands:
 - `--methodology bmad`
 - `--methodology=bmad`

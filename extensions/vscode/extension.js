@@ -2677,6 +2677,12 @@ async function cmdOpenChat(context) {
   ), { successor: () => clikeChatPanel });
 
   clikeChatPanel = panel;
+  // The webview's first messages (webview_ready, fetchModels) come as soon as its page loads, before
+  // the handler below is wired (it waits for the history and the init summary): kept and replayed,
+  // never lost. A lost webview_ready left the model menu empty.
+  const earlyMessages = [];
+  let receiveMessage = (msg) => { earlyMessages.push(msg); };
+  panel.webview.onDidReceiveMessage((msg) => receiveMessage(msg));
 
   const originalPostMessage = panelPost(panel);
   // the run card's "now" line: what the handlers say while a command runs
@@ -2982,13 +2988,14 @@ async function cmdOpenChat(context) {
   // Cockpit (side panel of the cockpit layout, autocompletion in every layout): its messages never
   // touch the busy state, a run in progress stays as it is.
   const cockpit = createCockpitFeed(panel, context, { render: () => (activeRunFeed() || runs).render() });
-  panel.webview.onDidReceiveMessage((msg) => {
+  receiveMessage = (msg) => {
     if (msg && cockpit.handles(msg.type)) return cockpit.handle(msg);
     const done = cockpit.track(msg && msg.type, handleWebviewMessage(msg));
     // what the project looks like after the message: a phase, a gate, a setting changed
     Promise.resolve(done).finally(() => cockpit.refresh(msg && msg.type === 'webview_ready' ? 0 : 300));
     return done;
-  });
+  };
+  for (const msg of earlyMessages.splice(0)) receiveMessage(msg);
   clikeRunChatMessage = handleWebviewMessage;
 
   // Native tools of the eval sandbox (eval-tools.js): what the REQ declares or runs and the

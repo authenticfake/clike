@@ -4,6 +4,14 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
+### Fixed
+
+- **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
+  soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost
+  and the menu stayed empty. The first messages are now kept and answered.
+- **`/agent-default` says when the agent will not answer.** With Execution on cloud, the chat and the phases
+  use the cloud model whatever the default agent; `/agent-default` now says so, and how to reach the agent.
+
 ## [1.12.0] — 2026-12-16 — Any model behind the same gate
 
 Open-weight models — on a hosted server, a model router or the developer's own machine — and a third local

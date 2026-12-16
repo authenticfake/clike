@@ -95,7 +95,8 @@ The extension checks:
 - From the chat, in any mode: `/agent-model` shows the execution preference, the default agent and the models in use;
   `/agent-model claude sonnet` (or `opus`, `haiku`, an exact id) and
   `/agent-model codex <model-id>` and `/agent-model opencode <provider/model>` change them (workspace settings).
-- `/agent-default claude|codex|opencode|auto` chooses which agent runs.
+- `/agent-default claude|codex|opencode|auto` chooses which agent runs, when the Execution selector is on agent
+  (with Execution on cloud the cloud model answers, and CLike says so).
 
 ### Claude Code settings
 - `clike.claudeCode.enabled`
