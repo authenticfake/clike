@@ -10,7 +10,7 @@ const { partitionAttachments } = require('./ext-attachments');
 const { getProjectId, preIndexRag } = require('./utility');
 const { buildLocalAgentDisplayLabel, describeLocalAgentUnavailability, executionPreferenceRequestsLocalAgent, localAgentSupportsPhase, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
 const { newSession, sessionKey } = require('./agent-chat');
-const { postJson, withTimeout } = require('./ext-http');
+const { chatErrorText, postJson, withTimeout } = require('./ext-http');
 const { saveGeneratedFiles } = require('./ext-files');
 const { CHAT_NEXT } = require('./ext-chat-context');
 
@@ -289,7 +289,7 @@ async function handleSendChat(chat, msg, turn) {
     }
 
   } catch (err) {
-    const emsg = String(err);
+    const emsg = chatErrorText(err, activeModel);
     //await appendSessionJSONL(activeMode, { role: 'assistant', content: `Error: ${emsg}`, model: activeModel });
     panel.webview.postMessage({ type: 'error', message: emsg });
   } finally {

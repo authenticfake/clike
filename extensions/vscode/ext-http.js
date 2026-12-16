@@ -158,8 +158,25 @@ async function fetchJson(url, { signal } = {}) {
 
 async function postJson(url, body, { signal } = {}) {
   const res = await serviceRequest('POST', url, { body, signal });
-  if (!res.ok) throw new Error(`POST ${url} -> ${res.status} ${res.text}`);
+  // the message as before; status and body kept for a readable error (chatErrorText)
+  if (!res.ok) throw Object.assign(new Error(`POST ${url} -> ${res.status} ${res.text}`), { status: res.status, body: res.text });
   return res.json();
+}
+
+/**
+ * What the chat says when a cloud model answers with an error: the provider's own reason (a credit balance too
+ * low, a rate limit, an unknown model) in one sentence, not the request and its JSON. Otherwise the error as is.
+ */
+function chatErrorText(err, model) {
+  let detail = '';
+  try { detail = JSON.parse(String((err && err.body) || '')).detail || ''; } catch { /* not JSON */ }
+  if (detail && typeof detail !== 'string') detail = JSON.stringify(detail);
+  if (!detail) return String(err && err.message ? err.message : err);
+  const who = model && model !== 'auto' ? `The cloud model ${model}` : 'The cloud model';
+  // the gateway's form: provider:status:kind:message
+  const m = /^gateway chat failed \((\d+)\):\s*([a-z0-9_-]+):(\d+):[a-z_]*:([\s\S]*)$/i.exec(detail);
+  const reason = m ? `${m[2]} ${m[3]}: ${m[4].trim()}` : detail.replace(/^gateway chat failed[^:]*:\s*/i, '').trim();
+  return `${who} answered with an error — ${reason}\nChoose another model, or set Execution to agent.`;
 }
 
 // Soft timeout on the extension side
@@ -176,6 +193,7 @@ async function withTimeout(promise, ms) {
 }
 
 module.exports = {
+  chatErrorText,
   fetchJson,
   postJson,
   getJson,

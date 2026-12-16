@@ -15,21 +15,25 @@
  ],
  "echo": [
   "post busy{on=true}",
+  "post echo{message} Mode=free | Model=auto | HistoryScope=singleModel",
   "post busy{on=false}",
   "= done"
  ],
  "where": [
   "post busy{on=true}",
+  "post echo{message} Workspace: <WS>",
   "post busy{on=false}",
   "= done"
  ],
  "switchProject": [
   "post busy{on=true}",
+  "post echo{message} ⚠ Usage: /switch <name|path> — a path, or the name of a folder beside this project.",
   "post busy{on=false}",
   "= done"
  ],
  "switchProject #2": [
   "post busy{on=true}",
+  "post echo{message} ⚠ No folder \"other\" beside this project: give its path, or the name of a folder beside it.",
   "post busy{on=false}",
   "= done"
  ],

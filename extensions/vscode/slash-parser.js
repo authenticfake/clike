@@ -223,6 +223,9 @@ function parseSlash(input) {
     return finish({ name, path, force });
   }
 
+  // /switch <name|path>: the project to open (a path may hold spaces)
+  if (cmd === '/switch') return finish({ name: rest.join(' ').trim() });
+
   if (cmd === '/autopilot') {
     // /autopilot [N] | stop | status: the REQs of the plan unattended (kit → eval --fix → gate)
     // start options: --executor cloud|codex|claude|opencode, --methodology bmad (this run only)

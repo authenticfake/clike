@@ -9,6 +9,24 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 - **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
   soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost
   and the menu stayed empty. The first messages are now kept and answered.
+- **The Agent model menu shows the models of the agent chosen.** The menu of Claude Code lists its models,
+  that of OpenCode its own, that of GPT Codex those of its login; with `auto`, those of the agent `auto`
+  picks in the current mode (it showed GPT Codex's). Before the first state of the chat, the agent shown is the
+  one saved, never the first of the menu, and OpenCode's list says it is loading while its CLI answers.
+- **The cloud model is dimmed when it is not used.** With Execution on agent only the cloud model menu is
+  dimmed and says so; with Execution on cloud, the agent model.
+- **Every layout has the Agent and Agent model selectors.** `classic`, `pro`, `studio` and `paper` had only
+  the cloud model menu; the agent and its model are now in their toolbar, the same controls as the Cockpit.
+- **Attachments survive a change of agent.** `/agent-default`, `/agent-model` and `/agent-session` no longer
+  take the files attached (they use none) nor clear them: attach, switch the agent, then `/idea` keeps them.
+- **`/status`, `/where` and `/switch` answer in the chat.** They wrote only to the history, seen after the
+  chat was reopened. `/status` also says the execution, the agent and its model; `/switch` opens the project's
+  folder (a path, or a folder beside the open one) instead of a placeholder.
+- **Development tools of the extension updated** for two security advisories (`cross-spawn`, `semver`); the
+  packaged extension is unchanged.
+- **A cloud model's error reads as one sentence.** When the provider refuses a chat (a credit balance too low,
+  a rate limit, an unknown model) the chat says which model and why, and what to do, instead of the request and
+  its JSON.
 - **`/agent-default` says when the agent will not answer.** With Execution on cloud, the chat and the phases
   use the cloud model whatever the default agent; `/agent-default` now says so, and how to reach the agent.
 

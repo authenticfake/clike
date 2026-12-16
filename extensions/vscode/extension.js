@@ -2454,8 +2454,16 @@ function createCockpitFeed(panel, context, runs = null) {
   function agentInfo() {
     const c = vscode.workspace.getConfiguration('clike');
     const state = context.workspaceState.get('clike.uiState') || {};
+    const executor = normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor());
+    // auto: the agent it picks in this mode (as a message would), so the model menu is that agent's
+    let resolved = executor;
+    if (executor === 'auto') {
+      const phase = state.mode === 'coding' ? 'coding' : state.mode === 'harper' ? 'kit' : 'free';
+      try { resolved = resolveSelectedLocalAgentExecutor(cfg(), 'auto', phase) || ''; } catch { resolved = ''; }
+    }
     return {
-      executor: normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor()),
+      executor,
+      resolved,
       execution: state.executionPreference || getDefaultExecutionPreference(),
       // the model each agent runs with, by alias (agent-registry.js)
       model_of: Object.fromEntries(AGENTS.map((a) => [a.alias, c.get(a.settings.model, a.defaults.model) || ''])),
@@ -2468,6 +2476,8 @@ function createCockpitFeed(panel, context, runs = null) {
         opencode: catalog.opencode.models || [],
       },
       opencode_problem: catalog.opencode.problem || '',
+      // OpenCode's list is being read (the first state goes before it)
+      opencode_loading: !!catalog.opencode.loading,
     };
   }
 
@@ -2479,18 +2489,24 @@ function createCockpitFeed(panel, context, runs = null) {
       try { project = buildCockpitState(ws.fsPath, { methodology: prefs().methodology }); } catch (err) { log(`[cockpit] state: ${err?.message || err}`); }
     }
     await refreshCatalog();
-    // OpenCode's models only when it is the agent (a CLI call, cached for a minute)
-    const executorNow = normalizeLocalAgentExecutor((context.workspaceState.get('clike.uiState') || {}).localAgentExecutor || getDefaultLocalAgentExecutor());
-    if (executorNow === 'opencode') {
-      try {
-        const oc = await opencodeState();
-        catalog.opencode = { models: oc.models, problem: oc.problem };
-      } catch (err) { log(`[cockpit] opencode models: ${err?.message || err}`); }
-    }
-    panel.webview.postMessage({
+    const send = () => panel.webview.postMessage({
       type: 'cockpitState',
       state: { project, agent: agentInfo(), prefs: prefs(), tools: catalog.tools, theme: getChatTheme(), running: inflight > 0, history: history() },
     });
+    // OpenCode's models only when it is the agent (a CLI call of seconds, cached for a minute): the state
+    // goes first with what is known, so the agent and its model never wait for the CLI; the list follows
+    const executorNow = normalizeLocalAgentExecutor((context.workspaceState.get('clike.uiState') || {}).localAgentExecutor || getDefaultLocalAgentExecutor());
+    if (executorNow === 'opencode') {
+      if (!catalog.opencode.models) { catalog.opencode.loading = true; send(); }
+      try {
+        const oc = await opencodeState();
+        catalog.opencode = { models: oc.models, problem: oc.problem };
+      } catch (err) {
+        catalog.opencode = { ...catalog.opencode, loading: false };
+        log(`[cockpit] opencode models: ${err?.message || err}`);
+      }
+    }
+    send();
     if (pendingTheme && inflight === 0) reloadTheme();
   }
 
@@ -2871,12 +2887,10 @@ async function cmdOpenChat(context) {
 
             // optional utility
       if (msg.type === 'echo') {
-        await appendSessionJSONL(state.mode, {
-          role: 'assistant',
-          content: typeof msg.message === 'string' ? msg.message : JSON.stringify(msg.message || '', null, 2),
-          model: 'system'
-        });
-        
+        const content = typeof msg.message === 'string' ? msg.message : JSON.stringify(msg.message || '', null, 2);
+        await appendSessionJSONL(state.mode, { role: 'assistant', content, model: 'system' });
+        // shown now, not only after the chat is reopened (/status)
+        panel.webview.postMessage({ type: 'echo', message: content });
       }
       if (msg.type === 'autopilot') {
         await handleAutopilotCommand(msg);
@@ -2890,12 +2904,27 @@ async function cmdOpenChat(context) {
         const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
         const p = ws ? ws.uri.fsPath : '(no workspace)';
         await appendSessionJSONL(state.mode, { role:'assistant', content:`Workspace: ${p}`, model:'system' });
-        
+        panel.webview.postMessage({ type: 'echo', message: `Workspace: ${p}` });
+
       }
       if (msg.type === 'switchProject') {
-        // Note: for multi-project we could store a pointer in .clike/config.json
-        await appendSessionJSONL(state.mode, { role:'assistant', content:`(placeholder) Switched project to: ${String(msg.name||'')}`, model:'system' });
-       
+        // switching project = opening its folder in VS Code: a path, or the name of a folder beside this one
+        const name = String(msg.name || '').trim();
+        const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
+        const target = !name ? '' : (path.isAbsolute(name) || name.startsWith('~'))
+          ? name.replace(/^~(?=$|[\\/])/, require('os').homedir())
+          : (ws ? path.join(path.dirname(ws.uri.fsPath), name) : '');
+        let isDir = false;
+        try { isDir = !!target && fsSync.statSync(target).isDirectory(); } catch { isDir = false; }
+        if (!isDir) {
+          const why = !name ? 'Usage: /switch <name|path> — a path, or the name of a folder beside this project.'
+            : (path.isAbsolute(name) || name.startsWith('~')) ? `No folder ${name}.`
+              : `No folder "${name}" beside this project: give its path, or the name of a folder beside it.`;
+          panel.webview.postMessage({ type: 'echo', message: `⚠ ${why}` });
+        } else {
+          panel.webview.postMessage({ type: 'echo', message: `↪ Opening ${target} (VS Code reloads the window on it).` });
+          await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: false });
+        }
       }
       if (msg.type === 'webview_ready') {
         await handleWebviewReady(chat, msg, turn);

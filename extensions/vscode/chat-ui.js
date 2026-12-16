@@ -803,7 +803,7 @@ var HELP_COMMANDS = [
   {cmd:'/init [<name> [<parent folder>] [--force]]', desc:'Initializes the Harper project. With no parameters: the folder open in VS Code, in place (existing files kept). With a name: <parent folder>/<name> (--force: into a non-empty folder, existing files kept). A repository that already has its own review / PR / CI process keeps it: the CLike CODEOWNERS, PR template and workflow go to .clike/proposals/'},
   {cmd:'/status', desc:'Shows the Harper project/context status'},
   {cmd:'/where', desc:'Shows the Harper workspace/doc-root path'},
-  {cmd:'/switch <name|path>', desc:'Switches to another Harper project'},
+  {cmd:'/switch <name|path>', desc:'Opens another project: a path, or the name of a folder beside this one (VS Code reloads the window on it)'},
   {cmd:'/idea', desc:'Formalizes the IDEA.md (optional)'},
   {cmd:'/idea --methodology bmad --agent analyst', desc:'Frames IDEA.md with BMAD analyst guidance'},
   {cmd:'/idea --extend [--from attachment] [--release vN] [--dry-run]', desc:'Next release of a delivered project. Inputs: the files in docs/inputs/vN/ (background in docs/reference/vN/), no attachment needed; attach more files to add to them; with docs/inputs/vN/ empty an attachment is required. They are merged into IDEA, SPEC and TECH_CONSTRAINTS; PLAN gets new REQs typed ADDED / MODIFIED / REMOVED; delivered REQs read-only; EXTEND report with CLike verification; baseline tagged harper/v<N-1>. Then /kit /eval /gate the new REQs and /finalize'},
@@ -989,6 +989,18 @@ function currentModel() { return document.getElementById('model').value; }
 function currentExecution() {
   const el = document.getElementById('execution');
   return el ? el.value : 'local_agent_only';
+}
+
+// Execution = agent only: the cloud model is not used; its menu (and the Cockpit row) is dimmed and says so,
+// in every layout, so the eye goes to the agent and its model. Still selectable: prefer agent falls back to it.
+function syncCloudModel() {
+  const sel = document.getElementById('model');
+  if (!sel) return;
+  const unused = currentExecution() === 'local_agent_only';
+  // the Cockpit row: its label and its box (ckRow); elsewhere the menu itself
+  const box = sel.parentElement && sel.parentElement.classList.contains('ck-pair') ? sel.parentElement : null;
+  [box || sel, box && box.previousElementSibling].forEach((n) => { if (n) n.style.opacity = unused ? '.45' : ''; });
+  sel.title = unused ? 'Cloud model — not used: Execution is agent only (the agent runs with its own model)' : 'Cloud model';
 }
 
 // Q1: 'agent only' is always the default executor. When no cloud provider key
@@ -1590,7 +1602,14 @@ function handleSlash(slash) {
   }
   if (slash.cmd === '/status') {
     const hs = (document.getElementById('historyScope') || { value: 'singleModel' }).value;
-    vscode.postMessage({ type: 'echo', message: 'Mode=' + mode.value + ' | Model=' + model.value + ' | HistoryScope=' + hs });
+    // who answers now: the execution, the agent and its model (for auto, the agent it picks), the cloud model
+    const ag = (ck.state && ck.state.agent) || {};
+    const who = ckAgent(ag.resolved || ag.executor);
+    const agentModelNow = who ? ((ag.model_of || {})[who.alias] || 'CLI default') : '';
+    const agentText = ag.executor === 'auto' ? ('auto → ' + (who ? who.label : 'none available')) : (who ? who.label : (ag.executor || '?'));
+    const execLabel = (execution && execution.selectedOptions && execution.selectedOptions[0]) ? execution.selectedOptions[0].textContent : currentExecution();
+    vscode.postMessage({ type: 'echo', message: 'Mode=' + mode.value + ' | Execution=' + execLabel +
+      ' | Agent=' + agentText + (agentModelNow ? ' · ' + agentModelNow : '') + ' | Cloud model=' + model.value + ' | HistoryScope=' + hs });
     return;
   }
   if (slash.cmd === '/switch') {
@@ -1612,9 +1631,11 @@ function handleSlash(slash) {
     var modeVal = (mode && mode.value) ? mode.value : 'harper';
     var key = modeVal;
     var atts = [];
+    // the agent settings use no attachment: neither sent nor shown on their bubble (they stay attached)
+    var settingCmd = slash.cmd === '/agent-default' || slash.cmd === '/agent-model' || slash.cmd === '/agent-session';
 
     try {
-      if (typeof attachmentsByMode !== 'undefined' && attachmentsByMode && attachmentsByMode[key]) {
+      if (!settingCmd && typeof attachmentsByMode !== 'undefined' && attachmentsByMode && attachmentsByMode[key]) {
         atts = attachmentsByMode[key].slice(0);
       }
     } catch {}
@@ -1708,10 +1729,12 @@ function handleSlash(slash) {
     console.log('[CLike][chat-ui][harperRun] msg.phases =', JSON.stringify(msg.phases));
 
     if (slash.cmd === '/agent-default' || slash.cmd === '/agent-model' || slash.cmd === '/agent-session') {
+      // a setting uses no attachment: the files attached stay for the next command (switching the agent
+      // between attaching and /idea lost them)
       post(msg.type, msg);
-    } else {
-      postAndLock(msg.type, msg);
+      return true;
     }
+    postAndLock(msg.type, msg);
 
     attachmentsByMode[currentMode()] = [];
     renderAttachmentChips();
@@ -2144,6 +2167,7 @@ model.addEventListener('change', ()=> {
 
 if (execution) {
   execution.addEventListener('change', ()=> {
+    syncCloudModel();
     if (isBusy()) return;
     post('uiChanged', {
       mode: mode.value,
@@ -2536,6 +2560,7 @@ window.addEventListener('message', (event) => {
     if (execution) {
       execution.value = (msg.state && msg.state.executionPreference) || 'local_agent_only';
       try { applyExecutionGating(null); } catch {}
+      syncCloudModel();
     }
     
     const helpBtn = document.getElementById('helpBtn');
@@ -3058,6 +3083,36 @@ function ckToggleDrawer(open) {
   document.body.classList.toggle('ck-drawer', open === undefined ? !document.body.classList.contains('ck-drawer') : !!open);
 }
 
+// The Agent and Agent model controls, the same in every layout (the Cockpit rows, the toolbar of the others):
+// the agent selector sets /agent-default; the models the agent's CLI accepts (a select: every one visible,
+// none it would refuse); a text field only when the list is unknown (no Codex run yet on this machine)
+function ckAgentControls() {
+  var agentSel = ckEl('select', 'ck-ctl');
+  agentSel.id = 'ckAgent';
+  agentSel.title = 'The local agent (/agent-default); it answers when Execution is agent';
+  CLIKE_AGENTS.map(function (x) { return [x.id, x.label]; }).concat([['auto', 'auto']]).forEach(function (o) {
+    var opt = ckEl('option', '', o[1]); opt.value = o[0]; agentSel.appendChild(opt);
+  });
+  agentSel.addEventListener('change', function () {
+    var v = agentSel.value === 'auto' ? 'auto' : (ckAgent(agentSel.value) || {}).alias;
+    post('harperRun', { cmd: 'agent-default', value: v, attachments: [] });
+  });
+  var agentModel = ckEl('select', 'ck-ctl');
+  agentModel.id = 'ckAgentModel';
+  var agentModelText = ckEl('input', 'ck-ctl');
+  agentModelText.id = 'ckAgentModelText';
+  agentModelText.setAttribute('spellcheck', 'false');
+  agentModelText.placeholder = 'model id';
+  var sendAgentModel = function (v) {
+    var who = agentModel.dataset.agent || 'codex';
+    v = String(v || '').trim();
+    if (v) post('harperRun', { cmd: 'agent-model', agentName: who, agentModel: v, attachments: [] });
+  };
+  agentModel.addEventListener('change', function () { sendAgentModel(agentModel.value); });
+  agentModelText.addEventListener('change', function () { sendAgentModel(agentModelText.value); });
+  return { agentSel: agentSel, agentModel: agentModel, agentModelText: agentModelText };
+}
+
 function ckBuild() {
   var side = el('ckSide');
   var head = el('ckHead');
@@ -3107,32 +3162,9 @@ function ckBuild() {
   var form = ckEl('div', 'ck-form');
   ckRow(form, 'Execution', [execution]);
   ckRow(form, 'Cloud model', [model, btnRefresh]);
-  var agentSel = ckEl('select', 'ck-ctl');
-  agentSel.id = 'ckAgent';
-  CLIKE_AGENTS.map(function (x) { return [x.id, x.label]; }).concat([['auto', 'auto']]).forEach(function (o) {
-    var opt = ckEl('option', '', o[1]); opt.value = o[0]; agentSel.appendChild(opt);
-  });
-  agentSel.addEventListener('change', function () {
-    var v = agentSel.value === 'auto' ? 'auto' : (ckAgent(agentSel.value) || {}).alias;
-    post('harperRun', { cmd: 'agent-default', value: v, attachments: [] });
-  });
-  ckRow(form, 'Agent', [agentSel]);
-  // the models the agent's CLI accepts (a select: every one visible, none it would refuse); a text
-  // field only when the list is unknown (no Codex run yet on this machine)
-  var agentModel = ckEl('select', 'ck-ctl');
-  agentModel.id = 'ckAgentModel';
-  var agentModelText = ckEl('input', 'ck-ctl');
-  agentModelText.id = 'ckAgentModelText';
-  agentModelText.setAttribute('spellcheck', 'false');
-  agentModelText.placeholder = 'model id';
-  var sendAgentModel = function (v) {
-    var who = agentModel.dataset.agent || 'codex';
-    v = String(v || '').trim();
-    if (v) post('harperRun', { cmd: 'agent-model', agentName: who, agentModel: v, attachments: [] });
-  };
-  agentModel.addEventListener('change', function () { sendAgentModel(agentModel.value); });
-  agentModelText.addEventListener('change', function () { sendAgentModel(agentModelText.value); });
-  var amRow = ckRow(form, 'Agent model', [agentModel, agentModelText]);
+  var agentCtl = ckAgentControls();
+  ckRow(form, 'Agent', [agentCtl.agentSel]);
+  var amRow = ckRow(form, 'Agent model', [agentCtl.agentModel, agentCtl.agentModelText]);
   amRow.id = 'ckAgentModelRow';
   ckRow(form, 'History', [historyScope]);
   ckRow(form, 'Layout', [layoutSel]);
@@ -3271,19 +3303,27 @@ function ckFocusSection(id) {
 function ckRenderConfig() {
   var m = currentMode();
   document.querySelectorAll('#ckModeSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === m); });
+  ckRenderAgentControls();
+}
+
+// the Agent and Agent model controls (every layout) from the extension's state; the cloud model's look
+var ckInitExecutor = '';
+function ckRenderAgentControls() {
   var a = (ck.state && ck.state.agent) || {};
+  // before the first state: the agent of initState, never the first option of the menu
+  if (!a.executor && ckInitExecutor) a = { executor: ckInitExecutor, loading: true };
   var agentSel = el('ckAgent');
   if (agentSel && a.executor) agentSel.value = a.executor;
   var am = el('ckAgentModel');
   var amText = el('ckAgentModelText');
   if (am && document.activeElement !== am && document.activeElement !== amText) {
-    // auto: the model menu of the default agent of the settings (the first one with a known model list)
-    var ag = ckAgent(a.executor) || ckAgent('gpt_codex') || CLIKE_AGENTS[0];
+    // auto: the model menu of the agent auto picks in this mode (a.resolved, from the extension)
+    var ag = ckAgent(a.resolved || a.executor) || ckAgent('gpt_codex') || CLIKE_AGENTS[0];
     var who = ag.alias;
     var current = (a.model_of || {})[who] || '';
     var list = ((a.models || {})[who]) || [];
     am.dataset.agent = who;
-    am.title = 'Model of ' + ag.label + (who === 'opencode' ? ' (its own models and the local catalog models, clike/<name>)' : '') + ' (/agent-model ' + who + ' <model>)';
+    am.title = (a.executor === 'auto' ? 'auto → ' : '') + 'Model of ' + ag.label + (who === 'opencode' ? ' (its own models and the local catalog models, clike/<name>)' : '') + ' (/agent-model ' + who + ' <model>)';
     am.innerHTML = '';
     if (list.length) {
       if (current && list.indexOf(current) < 0) {
@@ -3305,6 +3345,14 @@ function ckRenderConfig() {
       am.title = a.opencode_problem;
       am.style.display = '';
       amText.style.display = 'none';
+    } else if (a.loading || (who === 'opencode' && a.opencode_loading)) {
+      // the list is on its way (the first state, OpenCode's CLI): say so, not "no model"
+      var wait = ckEl('option', '', (current || 'models') + ' — loading…');
+      wait.value = current;
+      am.appendChild(wait);
+      am.value = current;
+      am.style.display = '';
+      amText.style.display = 'none';
     } else {
       am.style.display = 'none';
       amText.style.display = '';
@@ -3316,7 +3364,7 @@ function ckRenderConfig() {
   var cloudOnly = currentExecution() === 'cloud_only';
   var amRow = el('ckAgentModelRow');
   if (amRow) amRow.style.opacity = cloudOnly ? '.5' : '';
-  model.title = cloudOnly || currentExecution() === 'prefer_local_agent' ? 'Cloud model' : 'Cloud model (not used: agent only)';
+  syncCloudModel();
 }
 
 function ckRenderMethodology() {
@@ -3607,7 +3655,7 @@ function ckRenderStrip() {
 function ckRenderAll() {
   var badge = el('bmadBadge');
   if (badge) badge.style.display = ckPrefs().methodology === 'bmad' ? 'inline-block' : 'none';
-  if (!COCKPIT) return;
+  if (!COCKPIT) { ckRenderAgentControls(); ckApplyBusy(); return; }
   var harper = currentMode() === 'harper';
   document.querySelectorAll('#ckSide .ck-harper').forEach(function (n) { n.style.display = harper ? '' : 'none'; });
   document.querySelectorAll('#ckSide .ck-nonharper').forEach(function (n) { n.style.display = harper ? 'none' : ''; });
@@ -3623,6 +3671,15 @@ function ckApplyBusy() {
 
 if (COCKPIT) {
   try { ckBuild(); } catch (e) { console.warn('[cockpit] build failed', e); }
+} else {
+  // the other layouts: Agent and Agent model in the toolbar, after Execution (same controls as the Cockpit)
+  try {
+    var tbCtl = ckAgentControls();
+    var tbAgentModel = ckEl('span'); tbAgentModel.id = 'ckAgentModelRow';
+    [ckEl('label', '', 'Agent model'), tbCtl.agentModel, tbCtl.agentModelText].forEach(function (n) { tbAgentModel.appendChild(n); });
+    var tbAfter = execution.nextSibling;
+    [ckEl('label', '', 'Agent'), tbCtl.agentSel, tbAgentModel].forEach(function (n) { execution.parentNode.insertBefore(n, tbAfter); });
+  } catch (e) { console.warn('[agent controls] build failed', e); }
 }
 [mode, model, execution].forEach(function (n) { if (n) n.addEventListener('change', function () { ckRenderAll(); acRender(); }); });
 
@@ -3635,6 +3692,7 @@ window.addEventListener('message', function (event) {
     if (document.activeElement === prompt) acRender();
     return;
   }
+  if (msg.type === 'initState' && msg.state && msg.state.localAgentExecutor) ckInitExecutor = msg.state.localAgentExecutor;
   if (msg.type === 'initState' || msg.type === 'models') { ckRenderAll(); return; }
   if (msg.type === 'busy') { if (msg.on) acClose(); ckRenderAll(); return; }
   if (!COCKPIT) return;
