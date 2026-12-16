@@ -99,8 +99,9 @@ test('no local agent for the chat: every agent is named with its reason', () => 
 
 test('the chat mode decides what OpenCode may do, and the user cannot widen the rule of CLike', () => {
   assert.deepEqual(oc.opencodeModePermission('free', 'generated/x'), { edit: 'deny', bash: 'deny', webfetch: 'deny' });
-  assert.deepEqual(oc.opencodeModePermission('coding', 'generated/x/').edit, { '*': 'deny', 'generated/x/**': 'allow' });
-  assert.deepEqual(oc.opencodeModePermission('harper', './generated\\h').edit, { '*': 'deny', 'generated/h/**': 'allow' });
+  // the whole generated area: a conversation goes on with the files of an earlier message's folder
+  assert.deepEqual(oc.opencodeModePermission('coding', 'generated/x/').edit, { '*': 'deny', 'generated/**': 'allow' });
+  assert.deepEqual(oc.opencodeModePermission('harper', './generated\\h').edit, { '*': 'deny', 'generated/**': 'allow' });
   for (const bad of ['', '../out', 'generated/../..']) assert.equal(oc.opencodeModePermission('coding', bad).edit, 'deny', bad);
   const theirs = { permission: { edit: 'allow', bash: 'allow' }, provider: { mine: { npm: 'p' } } };
   const env = oc.opencodeEnv(DOC, { OPENCODE_CONFIG_CONTENT: JSON.stringify(theirs) }, { permission: oc.opencodeModePermission('free') });

@@ -25,6 +25,10 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   dimmed and says so; with Execution on cloud, the agent model.
 - **Every layout has the Agent and Agent model selectors.** `classic`, `pro`, `studio` and `paper` had only
   the cloud model menu; the agent and its model are now in their toolbar, the same controls as the Cockpit.
+- **An agent may go on with the files of an earlier message.** Each Coding message gets its own
+  `generated/<id>/` folder; an agent that edited a file of an earlier message (another folder under
+  `generated/`) was refused — a smaller local model retried for minutes and the run ended with no file. The
+  agents may now write anywhere under `generated/`, and the chat lists the files of the run wherever they are.
 - **Attachments survive a change of agent.** `/agent-default`, `/agent-model` and `/agent-session` no longer
   take the files attached (they use none) nor clear them: attach, switch the agent, then `/idea` keeps them.
 - **`/status`, `/where` and `/switch` answer in the chat.** They wrote only to the history, seen after the

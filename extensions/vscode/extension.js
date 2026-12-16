@@ -934,6 +934,8 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   const writable = (mode === 'coding' || mode === 'harper') && !!pkg.output_root;
   // OpenCode's governance is its permission configuration (below): edits only under the output root
   const approvals = writable && settings.agentChatApprovals === 'ask' && typeof askApproval === 'function' && executorId !== 'opencode';
+  // where the agent may write: the generated area (generated/), not only this message's folder
+  const generatedArea = String(pkg.output_root || '').replace(/\\/g, '/').split('/').filter(Boolean)[0] || '';
   // OpenCode: the catalog's local models, the mode's permissions, and its model checked before the run
   let agentEnv = {};
   if (executorId === 'opencode') {
@@ -960,7 +962,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
     const decide = createApprovalGate({
       ask: (request) => askApproval({ ...request, executorLabel }),
       workspaceRoot: wsrootUri.fsPath,
-      writeRoot: path.join(wsrootUri.fsPath, String(pkg.output_root || 'generated')),
+      writeRoot: path.join(wsrootUri.fsPath, generatedArea || 'generated'),
       onEvent: handleEvent,
     });
     if (executorId === 'claude_code') {
@@ -984,6 +986,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
 
   let agentChild = null;
   let agentResult;
+  const agentStartedAt = Date.now();
   try {
     const running = runLocalAgentSync({
       workspaceRootUri: wsrootUri,
@@ -998,7 +1001,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
       // sensitive paths fail it, files outside the output root are reported (agent-write-guard.js).
       // OpenCode is bounded by its own permissions; with approvals each write was already asked.
       guardWrites: writable && !approvals && executorId !== 'opencode',
-      allowedRoots: writable && pkg.output_root ? [String(pkg.output_root)] : [],
+      allowedRoots: writable && generatedArea ? [generatedArea] : [],
       onSpawn: (child) => {
         agentChild = child;
         if (typeof onSpawn === 'function') onSpawn(child);
@@ -1024,6 +1027,18 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   const stderr = agentResult.stderr || '';
   // files the agent changed outside the output root (approvals off): the chat says which
   const outsideWrites = (agentResult.writes && agentResult.writes.outside) || [];
+  // the files of this run: this message's folder, else what the agent changed during the run anywhere in the
+  // generated area (it went on with the files of an earlier message)
+  // the folder the files are in: this message's, or the generated area when the agent used an earlier one
+  function filesRoot(paths) {
+    const own = String(pkg.output_root || '');
+    return paths.every((p) => p.startsWith(own + '/')) ? own : generatedArea;
+  }
+  async function chatAgentFiles() {
+    const own = await collectGeneratedFilePaths(wsrootUri, pkg.output_root);
+    if (own.length || !generatedArea || generatedArea === String(pkg.output_root)) return own;
+    return collectGeneratedFilePaths(wsrootUri, generatedArea, { sinceMs: agentStartedAt - 1000 });
+  }
 
   // Determine the model actually used. Claude reports it in the JSON envelope
   // (authoritative, also reflects any fallback model); Codex has no machine
@@ -1036,23 +1051,23 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   }
 
   if (mode === 'coding') {
-    const paths = await collectGeneratedFilePaths(wsrootUri, pkg.output_root);
+    const paths = await chatAgentFiles();
     if (!paths.length) {
       const blocked = classifyBlockedLocalAgentOutput({ stdout, stderr });
       if (blocked) throw new Error(`${blocked.code}: ${blocked.message}`);
       throw new Error(`${executorLabel} completed without generating any files under ${pkg.output_root}/.`);
     }
     const synthesis =
-      `Generated ${paths.length} file(s) under ${pkg.output_root}/:\n` +
+      `Generated ${paths.length} file(s) under ${filesRoot(paths)}/:\n` +
       paths.map(p => '- ' + p).join('\n');
     return { mode, badge, model: usedModel, synthesis, stdout, sessionId, files: paths.map(p => ({ path: p })), outsideWrites };
   }
 
   // free (Q&A) and harper: the answer text; harper also lists the files it wrote.
   const answer = String((streamResult && streamResult.text) || parser.text() || '').trim();
-  const harperFiles = mode === 'harper' && pkg.output_root ? await collectGeneratedFilePaths(wsrootUri, pkg.output_root) : [];
+  const harperFiles = mode === 'harper' && pkg.output_root ? await chatAgentFiles() : [];
   if (mode === 'harper' && (answer || harperFiles.length)) {
-    const where = harperFiles.length ? `, wrote ${harperFiles.length} file(s) under ${pkg.output_root}/` : '';
+    const where = harperFiles.length ? `, wrote ${harperFiles.length} file(s) under ${filesRoot(harperFiles)}/` : '';
     const synthesis = `${executorLabel} answered locally${usedModel ? ` using ${usedModel}` : ''}${where} (exit=${agentResult.exitCode}).`;
     return {
       mode, badge, model: usedModel, answer: answer || synthesis, synthesis, stdout, sessionId,
