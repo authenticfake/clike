@@ -35,12 +35,13 @@ The extension currently supports three main interactive modes inside the chat pa
   - `GATE`
   - `FINALIZE`
 
-It is designed to work with:
+It is designed to work with every model of the Gateway's catalog:
 
-- OpenAI models
-- Anthropic models
-- Ollama / local backends
-- other provider-routed models exposed by the Gateway
+- the cloud providers' models
+- any server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local
+  inference server — added as a catalog entry, not code
+- a [local open-weight model](https://github.com/authenticfake/clike/blob/main/docs/local-model.md) on your machine
+- three local agents: Claude Code, GPT Codex and OpenCode
 
 The extension is **provider-aware**, **model-aware**, and keeps a persistent chat timeline per model/history scope.
 
@@ -71,8 +72,8 @@ The extension is **provider-aware**, **model-aware**, and keeps a persistent cha
 
 ### Execution: cloud or local agent
 
-Every chat mode can run via the cloud or via a local agent (Claude Code / Codex
-CLI / OpenCode), selected with the **Execution** preference in the chat header.
+Every chat mode can run via the cloud or via a local agent (Claude Code, GPT Codex
+or OpenCode), selected with the **Execution** preference in the chat header.
 There are three canonical modes:
 
 - **`cloud only`** — never use a local agent; always route to the Gateway/cloud.
@@ -81,7 +82,7 @@ There are three canonical modes:
 - **`agent only`** — use only an available local agent; **never** fall back to
   cloud (a clear, deterministic error is shown if none is available).
 
-The default is **`prefer agent`**. Legacy values are normalized automatically at
+The default is **`agent only`**. Legacy values are normalized automatically at
 runtime, so older persisted settings keep working: `auto → cloud_only`,
 `hybrid → prefer_local_agent`, `prefer_claude_code → prefer_local_agent`,
 `claude_code_only → local_agent_only`.
@@ -91,34 +92,56 @@ runtime, so older persisted settings keep working: `auto → cloud_only`,
   **Free (Q&A)** and **Coding** modes.
 - An installed **Claude Code** CLI is treated as a first-class local executor by
   default (`clike.claudeCode.enabled` defaults to `true`); set it to `false` to
-  disable Claude locally. Codex stays available when its CLI is installed, and
-  OpenCode when `opencode` is on the PATH (`clike.opencode.enabled`).
+  disable Claude locally. GPT Codex stays available when its CLI is installed, and
+  OpenCode when `opencode` is on the PATH (`clike.opencode.enabled`). CLike reads the
+  login shell's PATH at start-up, so an agent the terminal finds is found however VS
+  Code was started.
 - **Model selection per agent.** On every local run CLike pins the model via the
   CLI `--model` flag, using `clike.claudeCode.model` (default `opus`) and
-  `clike.localAgent.codex.model` (default `gpt-5.5-codex`). For Claude, tier
+  `clike.localAgent.codex.model` (default `gpt-5.5`). For Claude, tier
   aliases like `opus`/`sonnet` always resolve to the latest model of that tier;
   leave a setting empty to use the CLI's own default. Codex exposes no
   model-list command, so set the exact model id your Codex login supports.
   OpenCode uses `clike.opencode.model`, a `provider/model` as `opencode models`
-  lists them; CLike's local catalog models appear there as `clike/<catalog name>`.
+  lists them; CLike's local catalog models appear there as `clike/<catalog name>`
+  (CLike passes them to OpenCode each time it starts it: nothing to write in
+  OpenCode's own files). A model OpenCode does not list stops the run before it
+  starts, naming the closest one.
 - **Model actually used is captured.** Claude is invoked with
   `--output-format json`, so CLike reads back the real model from the result
-  envelope (also reflecting any fallback model); for Codex the used model is the
-  one pinned via `--model`. The model is logged to the **Clike** output channel
-  (`model_used=…`), shown in the live bubble badge (e.g.
-  `agent-claude · claude-opus-4-8`), and persisted alongside the message.
+  envelope (also reflecting any fallback model); for GPT Codex the used model is the
+  one pinned via `--model`; for OpenCode the model, tokens and cost are read from
+  its run. The model is logged to the **Clike** output channel (`model_used=…`),
+  shown in the live bubble badge (e.g. `agent-claude · <model>`), and persisted
+  alongside the message.
+- **Answers in your language.** Every model and agent answers in the language of
+  your latest message, whatever the language of the instructions, the context or
+  earlier turns.
 - In **Free**, the local agent answers read-only; a short execution synthesis
   appears in the **Text** panel and the answer is persisted in the per-model
   history (like the cloud path), so it survives reload.
 - In **Coding**, the local agent writes the generated files under
   `generated/<id>/` in the workspace root; the bubble shows the agent badge plus
   the file list, and the files are clickable in the **Files** tab.
+- OpenCode answers Free and Coding too, one session per mode, with the mode's
+  governance as its permissions: Free reads only; Coding writes only under the
+  output root, runs no command and fetches nothing.
+- When the chosen agent cannot answer, the chat says which one answers instead;
+  when none can, it names each agent with its reason (turned off, not found).
+- **Agents run under CLike's rules.** Only the agent flags CLike knows are used (a
+  wider permission only from your settings), and the worktree is compared before
+  and after every agent run of a Harper phase: a write to a path that runs code
+  later (git hooks, CI workflows, agent settings, MCP server lists…) fails the run;
+  other files outside the phase are listed and never committed by CLike.
 - Local agents authenticate through their own CLI session — **no cloud API key is
   required or forwarded**.
 - Provider availability is computed at the Gateway from configured API keys: when
   no cloud key is set, the cloud Execution options are disabled and the model list
   hides cloud models; selecting a model whose provider key is missing surfaces a
   clear message in the **Text** panel.
+- Keeping source code local is the catalog's `routing.never_send_source_to_cloud`,
+  enforced by the Gateway: a cloud model is refused (`409 source_stays_local`) for
+  Harper phases, chat and embeddings, and nothing is sent.
 
 ### Multi-model / multi-provider chat
 
@@ -175,7 +198,7 @@ What each area shows and the settings that change the UI: [docs/chat-ui.md](http
 
 ### 1. Backend
 
-Start the CLike stack (see the [main README](https://github.com/authenticfake/clike/blob/main/README.md#quick-start)). The services listen on
+Start the CLike stack (see the [main README](https://github.com/authenticfake/clike/blob/main/README.md#install)). The services listen on
 loopback and require a service token:
 
 - **Orchestrator**: `http://localhost:8080`
@@ -215,7 +238,7 @@ SecretStorage, sent only to the configured orchestrator/gateway URLs). Then run
   (*CLike: Copy Extension MCP Token*).
 - Untrusted workspaces are not supported; security-relevant settings are machine-scoped.
 
-### 3. Use the chat header
+### 4. Use the chat header
 
 Select:
 
@@ -237,12 +260,20 @@ Type commands directly in the chat input.
 - **`/status`** — shows current Harper/project context status
 - **`/where`** — shows current workspace / doc-root path
 - **`/switch <name|path>`** — switches to another Harper project
+- **`/agent-default claude|codex|opencode|auto`** — the local agent CLike prefers; says when the agent
+  is not installed, with the command that installs it
+- **`/agent-model [claude|codex|opencode] [model]`** — show or set the local agent's model;
+  `/agent-model list` lists the models you can set
 
 ### Harper workspace
 
 - **`/init <name> [--path <abs>] [--force]`**
   - initializes a Harper project/workspace scaffold
   - creates core Harper files and support structure
+
+- **`/adopt [--area <name>] [--dry-run]`**
+  - brings an existing project into CLike: survey, baseline, project memory, then Harper documents
+    and adopted REQs ([adopt](https://github.com/authenticfake/clike/blob/main/docs/adopt.md))
 
 - **`/idea`**
   - formalizes or updates `IDEA.md`
@@ -298,6 +329,13 @@ The extension currently supports a **base KIT run by default**, plus optional ex
     `clike.autoEval.maxCycles` (default 2); tests stay locked. Re-run to continue. Set
     `clike.autoEval.afterKit` to run it after every `/kit`. See `docs/auto-eval.md`
 
+- **`/eval <REQ-ID> --accept "reason"`**
+  - accepts a deliberate edit of the REQ's locked tests or `ci/`, or a test-runner hook you added
+    after the lock (`hook_added`); audited
+
+- **`/eval <REQ-ID> --supersede REQ-x#<check | path::test> "reason"`**
+  - declares a check or test of a delivered REQ this REQ changes on purpose (audited), then evaluates
+
 - **`/gate <REQ-ID>`**
   - runs gate checks and promotion logic for that REQ
 
@@ -315,6 +353,10 @@ The extension currently supports a **base KIT run by default**, plus optional ex
     after 30 days), `remove` withdraws the approval. A library of your language (psycopg, ojdbc…)
     goes in the project manifest instead.
     See `docs/auto-eval.md`
+
+- **`/autopilot [N] [--executor cloud|claude|codex|opencode] [--methodology bmad] | stop | status`**
+  - the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each; a REQ that needs you is
+    parked with its reason, and an interrupted run resumes where it was
 
 ### Finalization
 
@@ -429,13 +471,18 @@ The extension currently contributes these key VS Code commands.
 - **CLike: Promote source code**
 - **CLike: Quick Promote source code**
 
-### Eval / governance
+### Harper / project
 
-- **CLike: Run All Evals**
-- **CLike: Gate Check (Phase)**
-- **CLike: Sync Constraints (IDEA/SPEC)**
-- **CLike: Update PLAN Checklist from Eval**
 - **CLike: Harper Init…**
+- **CLike: Memory (project RAG and CLike guide)**
+- **CLike: Sync agent skills**
+- **CLike: Publish release (tag vN and GitHub Release of the last /finalize)**
+
+### Service authentication
+
+- **CLike: Set Service Token**
+- **CLike: Clear Service Token**
+- **CLike: Copy Extension MCP Token**
 
 ---
 
@@ -485,27 +532,30 @@ Current configuration keys exposed by the extension include:
     - `pro`
     - `studio`
     - `paper`
-- `clike.chat.maxInMemoryMessages`
-- `clike.agentChat.approvals`
-
-- `clike.chat.persistDir`
-- `clike.chat.never_send_source_to_cloud`
-- `clike.chat.maxInMemoryMessages`
-- `clike.chat.autoWriteGeneratedFiles`
+- `clike.chat.maxInMemoryMessages` — default `50`
+- `clike.chat.persistDir` — default `.clike/sessions`
+- `clike.chat.autoWriteGeneratedFiles` — default `true`
+- `clike.agentChat.approvals` — default `ask`
 
 ### Execution / local agent
 
 - `clike.execution.defaultPreference`
   - values: `cloud_only`, `prefer_local_agent`, `local_agent_only`
-  - default: `prefer_local_agent` (legacy `auto`/`hybrid` are normalized at runtime)
+  - default: `local_agent_only` (legacy `auto`/`hybrid` are normalized at runtime)
 - `clike.localAgent.enabled`
-- `clike.localAgent.preferredExecutor` — `auto` | `claude_code` | `gpt_codex` | `opencode`
+- `clike.localAgent.preferredExecutor` — `auto` | `claude_code` | `gpt_codex` | `opencode` (default `gpt_codex`)
+- `clike.localAgent.timeoutMinutes` — default `30`; for agents without their own time limit
+- `clike.localAgent.resumeRepairs` — default `true`; a repair resumes the agent session that wrote the KIT
+- `clike.localAgent.allowEval` — default `true`; the agent's eval pre-pass before CLike's eval
+- `clike.agentSkills.autoSync` — default `true`; install the project's CLike skills as the agent's native skills before a phase
 - `clike.claudeCode.enabled` — default `true`; treat an installed Claude CLI as a local executor
 - `clike.claudeCode.command` — default `claude`
+- `clike.claudeCode.effort`, `clike.claudeCode.permissionMode`, `clike.claudeCode.timeoutMinutes`
 - `clike.claudeCode.model` — default `opus`; model pinned on every Claude run (`--model`), chat and Harper phases. Tier aliases (`opus`/`sonnet`) always use the latest of that tier; empty = CLI default. Change it from the chat with `/agent-model claude <model>`
 - `clike.localAgent.codex.enabled`
 - `clike.localAgent.codex.command` — default `codex`
-- `clike.localAgent.codex.model` — default `gpt-5.5-codex`; model pinned on every Codex run (`--model`). Set the exact id your Codex login supports; empty = CLI default
+- `clike.localAgent.codex.model` — default `gpt-5.5`; model pinned on every GPT Codex run (`--model`). Set the exact id your Codex login supports; empty = CLI default
+- `clike.localAgent.codex.reasoningEffort` (default `high`), `clike.localAgent.codex.sandboxMode` (default `auto`; an explicit value wins over the orchestrator's package), `clike.localAgent.codex.timeoutMinutes`
 - `clike.opencode.enabled` — default `true`; use OpenCode when `opencode` is on the PATH
 - `clike.opencode.command` — default `opencode`
 - `clike.opencode.model` — `provider/model`, as `opencode models` lists them (CLike's local catalog models as `clike/<catalog name>`); empty = its default. Change it from the chat with `/agent-model opencode <provider/model>`
@@ -517,7 +567,14 @@ Current configuration keys exposed by the extension include:
 - `clike.eval.regression` — default `true`; `/eval` and `/gate` also re-run the acceptance checks of the promoted REQs
 - `clike.gate.strictWarnings` — default `false`; warnings (failed non-blocking checks) block the gate
 - `clike.autoEval.maxCycles` — default `2`; repair cycles of `/eval REQ --fix` and `/gate REQ --fix`
+- `clike.autoEval.extraCyclesOnProgress` — default `3`; extra cycles while every cycle reduces the failing checks
 - `clike.autoEval.afterKit` — default `false`; run the auto-eval after every successful `/kit`
+- `clike.kit.agentEvalChecks` (default `6`), `clike.autoEval.agentEvalChecks` (default `8`) — how many times a local agent may run its checks in the eval sandbox during a KIT or a repair
+- `clike.gate.autoPromote` — default `merge`; how `/gate` promotes a passing REQ (`/gate --ask` or `--no-promote` for one run)
+- `clike.finalize.verify` (default `true`), `clike.finalize.verifyMaxCycles` (default `3`) — the `/finalize` verification in the sandbox and its repair cycles
+- `clike.finalize.localCheck` — `ask` (default) | `always` | `off`; the local check after `/finalize`, a machine setting a workspace cannot change; the script runs without your credentials and its time-out (`clike.finalize.localCheckTimeoutMinutes`, default `30`) stops everything it started
+- `clike.autopilot.quotaWaitMinutes` (default `30`), `clike.autopilot.quotaRetries` (default `8`), `clike.autopilot.resumeOnStartup` (default `true`)
+- `clike.plan.capacityProfile` — default `C2`; the unit of work `/plan` sizes REQs on
 - `clike.evalTools.install` — default `ask`; native tools an eval needs (`environment.tools`,
   programs the code runs, a check that stopped on a missing program): `ask` before installing,
   `always` from the catalog without asking, `never`. Tools in `.clike/eval-tools.yaml` install
@@ -528,6 +585,8 @@ Current configuration keys exposed by the extension include:
 
 - `clike.orchestratorUrl`
 - `clike.gatewayUrl`
+- `clike.stackDir` — the stack's docker folder (empty: the stack says where it runs from)
+- `clike.mcp.extensionServerEnabled` (default `false`), `clike.mcp.extensionServerHost`, `clike.mcp.extensionServerPort` — the extension's operational MCP server
 
 ### Optimization / behavior
 
@@ -639,14 +698,14 @@ If manual RAG commands do not return expected results:
 ### Orchestrator
 - `POST /v1/chat`
 - `POST /v1/generate`
-- `POST /v1/harper/spec`
-- `POST /v1/harper/plan`
-- `POST /v1/harper/kit`
-- `POST /v1/harper/eval`
-- `POST /v1/harper/gate`
-- `POST /v1/harper/finalize`
+- `POST /v1/harper/idea`, `/spec`, `/plan`, `/extend`, `/kit`, `/eval`, `/finalize`
+- `POST /v1/harper/local-agent/complete`
+- `POST /v1/eval/run`, `POST /v1/gate/check`
+- `GET /v1/agents/opencode/config`
 - `POST /v1/rag/index`
 - `POST /v1/rag/search`
+
+Full list: [API reference](https://github.com/authenticfake/clike/blob/main/docs/api-reference.md).
 
 ### Gateway
 - `GET /v1/models`
@@ -692,6 +751,12 @@ Compared with earlier simpler revisions, the extension now includes or exposes:
 - per-agent model selection via `--model` (`clike.claudeCode.model`,
   `clike.localAgent.codex.model`) and capture of the model actually used
 - local-agent answers persisted in the per-model chat history (survive reload)
+- OpenCode as a third local agent (`clike.opencode.*`, `/agent-default opencode`,
+  `/agent-model opencode <provider/model>`), with the catalog's local models as its models;
+  one registry of the agents, with one label and one order everywhere
+- the chat in the language you write in
+- the chat's handlers in their own modules (`ext-chat-*.js`), guarded by a golden trace of
+  every message type
 
 ---
 

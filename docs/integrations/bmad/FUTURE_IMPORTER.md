@@ -17,7 +17,7 @@ A future importer may discover files such as:
 - `_bmad-output/**/DESIGN.md`
 - `_bmad-output/**/EXPERIENCE.md`
 
-These examples are input conventions only. The current MVP does not scan, parse, or import them.
+These examples are input conventions only. The current release does not scan, parse, or import them.
 
 ## Future Output Examples
 
@@ -46,6 +46,6 @@ No overwrite should occur without explicit force or a governed revise flow. Unma
 
 The importer must not directly promote artifacts. Imported content must still pass through normal Harper phases, canonical eval, gate, telemetry, audit, and promotion policy.
 
-## Non-Goals For Current MVP
+## Non-Goals For The Current Release
 
-The current MVP does not invoke the official BMAD package-runner command, does not load BMAD runtime packages, does not vendor BMAD code, and does not implement an importer.
+The current release does not invoke the official BMAD package-runner command, does not load BMAD runtime packages, does not vendor BMAD code, and does not implement an importer.

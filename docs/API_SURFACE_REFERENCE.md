@@ -33,6 +33,7 @@ telemetry API also accepts the `clike_token` cookie set by `POST /v1/metrics/log
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/v1/models` | v1 model list compatibility route. |
+| `GET` | `/v1/agents/opencode/config` | The catalog's local models as OpenCode configuration (passed to OpenCode each time it starts). |
 | `POST` | `/v1/chat` | Chat route through orchestrator service layer. |
 | `POST` | `/v1/generate` | Coding/file-generation route. |
 | `POST` | `/agent/code` | Editor code actions: docstring, refactor, tests, fix errors, new file style actions. |
@@ -57,11 +58,14 @@ Prefix `/v1/harper`.
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/v1/eval/run` | Run canonical eval and produce normalized eval evidence. |
+| `GET` | `/v1/eval/roots` | Folders eval may read and where the stack runs from. |
+| `POST` | `/v1/eval/lock` | Resolve a KIT manifest's lockfile in the sandbox (for a local agent with no network). |
 | `GET` | `/v1/eval/progress` | Live progress of the REQ's eval or gate in flight (phase, checks n/N, regression REQs). |
 | `POST` | `/v1/gate/check` | Apply gate policy and produce gate decisions. |
 | `POST` | `/v1/gate/override` | Audited developer override of a gate. |
 | `POST` | `/v1/acceptance/lock` | Lock the acceptance tests and eval profile (acceptance-first KIT). |
 | `POST` | `/v1/acceptance/amend` | Govern acceptance files a local agent changed. |
+| `POST` | `/v1/acceptance/accept` | Accept the developer's audited edits (or an added test-runner hook) into the lock. |
 | `GET` | `/v1/eval/tools` | Eval tools catalog, installed tools and versions, approvals. |
 | `POST` | `/v1/eval/tools/check`, `/install`, `/update`, `/restore` | Find, install, update or restore eval tools. |
 
@@ -71,7 +75,7 @@ Prefix `/v1/harper`.
 |---|---|---|
 | `POST` | `/v1/rag/index` | Index provided files or workspace path content into RAG. |
 | `POST` | `/v1/rag/reindex` | Reindex workspace/project content. |
-| `POST` | `/v1/rag/search` | Semantic search. |
+| `POST` | `/v1/rag/search` | Semantic search (keyword search with `CLIKE_VECTOR_STORE=local`). |
 | `POST` | `/v1/rag/fetch` | Fetch indexed docs by prefix/query constraints. |
 | `POST` | `/v1/rag/fetch_by_paths` | Fetch indexed docs by explicit paths. |
 | `POST` | `/v1/rag/purge` | Purge indexed RAG content. |
@@ -123,6 +127,7 @@ Prefix `/v1/metrics`.
 | `GET` | `/harper/series_file` | File-backed series telemetry. |
 | `GET` | `/harper/top_file` | File-backed top telemetry. |
 | `GET` | `/harper/raw_file` | File-backed raw telemetry. |
+| `GET` | `/harper/reqs`, `/harper/reqs_file` | Per-REQ analytics, KPIs and estimate (project or file). |
 
 ---
 
@@ -237,6 +242,7 @@ Supported JSON-RPC methods:
 | `clike_extension_status` | Read extension state, workspace, chat status, and next Harper action. |
 | `harper_next_action` | Return next REQ or `finalize_only`. |
 | `harper_run_phase` | Run `/idea`, `/spec`, `/plan`, `/kit`, `/eval`, `/gate`, or `/finalize` through the governed chat flow and return its outcome (waits up to `wait_seconds`). |
+| `harper_init` | `/init` of the folder open in VS Code, in place (existing files are kept). |
 | `harper_run_status` | Status and outcome of a run started by `harper_run_phase`, `eval_run` or `gate_check`. |
 | `cancel_run` | Stop a run started over MCP (same as the chat's Cancel). |
 | `eval_run` | Run `/eval` for a REQ, optionally `fix` (auto-eval) with a `hint`. |

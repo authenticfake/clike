@@ -9,8 +9,8 @@ The extension currently exposes three main chat modes:
 
 The webview keeps separate attachment buckets per mode.
 
-All three modes can run via the cloud or via a local agent (Claude Code / Codex
-CLI / OpenCode), selected with the Execution preference (see below). In `free`, the local
+All three modes can run via the cloud or via a local agent (Claude Code / GPT Codex
+/ OpenCode), selected with the Execution preference (see below). In `free`, the local
 agent answers read-only and the reply is badged with the agent used
 (`agent-claude` / `agent-codex` / `agent-opencode`); in `coding`, the local agent writes the
 generated files under `generated/<id>/` in the workspace root.
@@ -34,12 +34,12 @@ The current webview parser supports the following slash commands.
 - `/spec`
 - `/plan`
 - `/kit`
-- `/agent-model list` — list the models you can set: Codex from your Codex login (`~/.codex/models_cache.json`), Claude Code the aliases opus/sonnet/haiku and the Claude ids of the catalog, OpenCode those it lists (the catalog's local models as `clike/<name>`) or why it cannot run; `(cloud too)` marks a model the cloud selector has as well. The cloud model is chosen separately, in the chat model selector
-- `/agent-model [claude|codex|opencode] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`, `/agent-model opencode clike/local-coder`); applies to chat and Harper phases, saved in the workspace settings. OpenCode's models are those `opencode models` lists, the catalog's local models included (`clike/<name>`)
+- `/agent-model list` — list the models you can set: GPT Codex from your Codex login (`~/.codex/models_cache.json`), Claude Code the aliases opus/sonnet/haiku and the Claude ids of the catalog, OpenCode those it lists (the catalog's local models as `clike/<name>`) or why it cannot run; `(cloud too)` marks a model the cloud selector has as well. The cloud model is chosen separately, in the chat model selector
+- `/agent-model [claude|codex|opencode] [model]` — without arguments: show the execution preference (cloud / agent), the default agent and the models in use; with arguments: set the local agent model (e.g. `/agent-model claude sonnet`, `/agent-model opencode clike/local-coder`); applies to chat and Harper phases, saved in the workspace settings. OpenCode's models are those `opencode models` lists, the catalog's local models included (`clike/<name>`); a model OpenCode does not list stops the run before it starts, naming the closest one
 - `/eval <REQ-ID>`
 - `/eval <REQ-ID> --fix ["hint"]` — auto-eval: repair from the real failures and re-evaluate (see `auto-eval.md`)
 - `/gate <REQ-ID>`
-- `/eval <REQ-ID> --accept "reason"` — accept a deliberate edit of the REQ's locked tests / `ci/` (audited)
+- `/eval <REQ-ID> --accept "reason"` — accept a deliberate edit of the REQ's locked tests / `ci/`, or a test-runner hook you added after the lock (audited)
 - `/eval <REQ-ID> --supersede REQ-x#<check | path::test> "reason"` — declare a check or test of a delivered REQ this open REQ changes on purpose (audited), then eval
 - `/gate <REQ-ID> --fix ["hint"]` — auto-gate: on a failing gate, the same repair as `/eval --fix`, then a full gate again (see `auto-eval.md`)
 - `/gate <REQ-ID> manual pass` — developer override **without executing checks**: asks for a reason
@@ -50,15 +50,15 @@ The current webview parser supports the following slash commands.
   sandbox (kcat, mysqldump, aws, kubectl, terraform, jdk@17…). CLike installs what an eval needs on
   its own after asking; `/tools` shows the catalog and what is installed, `add` installs and
   approves for the project (`.clike/eval-tools.yaml`). See `auto-eval.md`.
-- `/autopilot [N] [--executor cloud|codex|claude|opencode] [--methodology bmad] | stop | status` — the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each, a REQ that needs you parked with its reason (see below)
+- `/autopilot [N] [--executor cloud|claude|codex|opencode] [--methodology bmad] | stop | status` — the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each, a REQ that needs you parked with its reason (see below)
 - `/finalize`
 - `/extend` — appends REQs to the existing plan, plan only (see `CLike_Harper_Extend_Feature.md`); for a new release use `/idea --extend`
 
 ### Local agent selection
 - `/agent-default auto` — let CLike choose the local executor
 - `/agent-default claude` — prefer Claude Code
-- `/agent-default codex` — prefer Codex CLI
-- `/agent-default opencode` — prefer OpenCode
+- `/agent-default codex` — prefer GPT Codex
+- `/agent-default opencode` — prefer OpenCode; when OpenCode is not installed, CLike says so, with the command that installs it
 
 Optional governed methodology flags are supported on Harper phase commands:
 - `--methodology bmad`
@@ -103,7 +103,7 @@ carry IDs.
 **Sources.** The attached files and the project context sources (`docs/inputs/`, `docs/reference/`,
 or what `.clike/context.yaml` declares). `/idea` needs at least one of them: an attachment (use
 `📎 Attach → + Workspace files` or `+ External files`, several at once) or a document in
-`docs/inputs/`.
+`docs/inputs/` or `docs/reference/`.
 
 Attachment handling (via local agent):
 - Each file up to **10 MB** is inlined and **materialized** into
@@ -122,7 +122,8 @@ Attachment handling (via local agent):
   - **Office** (`.docx`, `.xlsx`, `.pptx`) — materialized and read when the
     executor can parse them.
 - PDF text and image vision rely on **Claude Code**'s native multimodal reader.
-  With the **Codex** executor, image/PDF understanding may be limited.
+  With **GPT Codex** or **OpenCode**, image/PDF understanding depends on the CLI and the model and
+  may be limited.
 
 > Non-text binaries are intentionally **not** sent to the RAG index (only their
 > materialized copy reaches the agent), so attaching many images/PDFs no longer
@@ -280,6 +281,13 @@ are accepted: a removed file, an LTC check removed, made non-blocking or with an
 or an added skip marker still needs the files restored or `/kit <REQ-ID>`. It runs no eval:
 run `/eval` again afterwards.
 
+Test-runner hooks are locked with the tests. One added after the lock (`hook_added`: a `conftest.py`
+with a pytest hook, a runner configuration that leaves tests out, a `sitecustomize.py`, a module
+shadowing the runner, a build test task that skips tests) blocks the gate; when you added it on
+purpose, `--accept` records it the same way and it is locked from then on. A hook changed to relax
+the run is not accepted, and a repair may never add one. A `conftest.py` with fixtures only, or a
+configuration that only sets paths, the test environment or coverage, stays free.
+
 When a repair proposed a change to a locked test (the loop stopped with
 `runs/eval/<REQ-ID>/proposed_test_fix_<ts>.patch`), `--accept` first applies the latest proposal
 that still applies, then records it as above: review the patch, then one command. A proposal the
@@ -317,13 +325,13 @@ and then passes on a re-run is a nondeterministic warning, not a regression. A r
 files the candidate replaced names those files, with a short diff, for the repair.
 
 ### `/autopilot`
-`/autopilot [N] [--executor cloud|codex|claude|opencode] [--methodology bmad]`, `/autopilot stop`, `/autopilot status`.
+`/autopilot [N] [--executor cloud|claude|codex|opencode] [--methodology bmad]`, `/autopilot stop`, `/autopilot status`.
 
 ![/autopilot](images/autopilot.svg)
 
 The REQs of the plan one after the other, unattended, in dependency order: `/kit`, `/eval --fix`,
-`/gate` for each, through the same chat handlers — same executor (cloud model, Codex, Claude
-Code or OpenCode, as configured), same locks, gate, promotion and audit as when you type them. No model decides
+`/gate` for each, through the same chat handlers — same executor (cloud model, Claude Code,
+GPT Codex or OpenCode, as configured), same locks, gate, promotion and audit as when you type them. No model decides
 the loop: a fixed rule picks the next REQ (`harper_next_action`: an in-progress REQ first, then the
 first open REQ whose dependencies are done).
 
@@ -346,7 +354,7 @@ first open REQ whose dependencies are done).
   sandbox out of resources), is not a failure: the step waits `clike.autopilot.quotaWaitMinutes`
   (30) and retries, at most `clike.autopilot.quotaRetries` (8) times, then parks the REQ.
 - `N` stops after N promoted REQs; `stop` after the current step; Cancel stops it now.
-- `--executor cloud|codex|claude|opencode`: who writes the KITs and the repairs in this run (the chat's
+- `--executor cloud|claude|codex|opencode`: who writes the KITs and the repairs in this run (the chat's
   execution preference and local agent, set for the run and restored at the end); without it, as
   configured. The agent's model stays the one set with `/agent-model`.
 - `--methodology bmad`: the KIT runs as the BMAD developer, the eval with the BMAD QA advisory; the
@@ -354,7 +362,7 @@ first open REQ whose dependencies are done).
 - A gate that promoted test fixes made by a repair is listed for your review (gate *REVIEW*).
 - It stops before `/finalize`, which stays yours. Needs `clike.gate.autoPromote` `merge` (or `off`).
 
-From Claude Code, Codex or a terminal: the MCP tool `harper_autopilot` and `scripts/clike-autopilot.sh` / `.ps1`
+From Claude Code, GPT Codex or a terminal: the MCP tool `harper_autopilot` and `scripts/clike-autopilot.sh` / `.ps1`
 ([howto-mcp-project.md](howto-mcp-project.md#autopilot-every-req-unattended)).
 
 Report (rewritten at every step, not committed): `runs/autopilot/report.md` — promoted REQs with
@@ -398,7 +406,7 @@ When it fails, `/finalize` runs again with all its errors (same loop rules as `/
 `clike.finalize.verifyMaxCycles`, default 3, plus extra cycles while the failures decrease). The
 repair looks for the cause in order: configuration (variables, URLs, ports, services, migrations),
 missing native tools, wiring, then code; a missing variable is provisioned and documented, never
-hardcoded. A local agent (Codex, Claude Code, OpenCode) re-runs the profile's checks in the sandbox itself
+hardcoded. A local agent (Claude Code, GPT Codex, OpenCode) re-runs the profile's checks in the sandbox itself
 while it works (`node .clike/bin/eval-check.mjs`) and runs `scripts/check_solution_local.sh` /
 `.ps1` on your machine. A repair cycle that cannot run says so and stops.
 
@@ -517,6 +525,9 @@ The extension also contributes direct VS Code commands.
 
 ### Harper / project
 - `clike.harper.init`
+- `clike.openMemory` — *CLike: Memory*: the project memory and the CLike guide ([RAG](rag.md#memory-panel))
+- `clike.syncAgentSkills` — *CLike: Sync agent skills*: the project's CLike skills as the local agents' native skills
+- `clike.publishRelease` — *CLike: Publish release*: the tag and release of the last passing `/finalize`
 
 ### Code actions / generation
 - `clike.codeAction`
@@ -530,6 +541,7 @@ The extension also contributes direct VS Code commands.
 - `clike.applyLastPatch`
 
 ### Models / services
+- `clike.ping`
 - `clike.listModels`
 - `clike.checkServices`
 
@@ -563,7 +575,7 @@ Execution-agent (local-agent) execution is available for the Harper phases
 `/idea`, `/spec`, `/plan`, `/kit`, `/eval`, `/finalize`, and `/extend`, and for
 the standalone `free` (Q&A) and `coding` modes. With `prefer_local_agent` or
 `local_agent_only`, supported flows run through the local-agent path;
-`cloud_only` and `auto` keep using the cloud path. For the early Harper document
+`cloud_only` keeps using the cloud path. For the early Harper document
 phases the local agent writes only the canonical Harper outputs
 (`docs/harper/IDEA.md`, `docs/harper/SPEC.md`, and `docs/harper/PLAN.md` +
 `docs/harper/plan.json` with lane guides), and all other `docs/harper/` paths
@@ -577,6 +589,14 @@ provider key is set, the cloud-dependent Execution options are disabled and only
 `agent only` remains selectable; the model list also hides models whose provider
 has no configured key. A provider/key mismatch is reported in the chat **Text**
 panel.
+
+Canonical values: `cloud_only`, `prefer_local_agent`, `local_agent_only`. Legacy values are
+normalized: `auto` → `cloud_only`, `hybrid` → `prefer_local_agent`, `prefer_claude_code` →
+`prefer_local_agent`, `claude_code_only` → `local_agent_only`.
+
+With `routing.never_send_source_to_cloud` in the catalog, a cloud model is refused
+(`409 source_stays_local`) for Harper phases, chat and embeddings, and nothing is sent; only a
+catalog entry with `local: true` on a local `base_url` (or the local runtime) counts as local.
 
 ## Methodology Profile
 
@@ -623,9 +643,9 @@ BMAD developer KIT, each re-eval keeps the chosen advisory role. The `▶ KIT` /
 SPEC has an explicit PM/UX ownership split:
 
 - `/spec --methodology bmad --agent pm` may produce canonical `docs/harper/SPEC.md` through normal CLike SPEC governance and companion PM artifacts under `docs/harper/bmad/spec/**`.
-- `/spec --methodology bmad --agent ux` is companion-only in the current MVP. It may produce UX artifacts under `docs/harper/ux/**`, including `SPEC_UX_APPENDIX.md`, but must not overwrite canonical `docs/harper/SPEC.md`.
+- `/spec --methodology bmad --agent ux` is companion-only. It may produce UX artifacts under `docs/harper/ux/**`, including `SPEC_UX_APPENDIX.md`, but must not overwrite canonical `docs/harper/SPEC.md`.
 
-Gate remains CLike-owned. `/gate REQ-001 --methodology bmad` and `/gate REQ-001 --methodology bmad --agent qa` are rejected by the slash parser in the current MVP.
+Gate remains CLike-owned. `/gate REQ-001 --methodology bmad` and `/gate REQ-001 --methodology bmad --agent qa` are rejected by the slash parser.
 
 Injection boundaries:
 - Cloud Harper runs receive resolved `methodology_context` only through Gateway cloud prompt composition.
@@ -635,18 +655,6 @@ Injection boundaries:
 
 For the complete governance model, see `docs/integrations/bmad/GOVERNANCE_MODEL.md`.
 
-### Current normalized values
-- `auto`
-- `cloud_only`
-- `prefer_local_agent`
-- `local_agent_only`
-- `hybrid`
-
-### Backward compatibility
-Legacy values are normalized:
-- `prefer_claude_code` → `prefer_local_agent`
-- `claude_code_only` → `local_agent_only`
-
 ## Local executor selection
 
 Current executor choices:
@@ -655,4 +663,4 @@ Current executor choices:
 - `gpt_codex`
 - `opencode`
 
-`/agent-default codex|claude|opencode|auto` (or the Agent selector of the Cockpit) sets the default local executor; `/autopilot --executor` overrides it for one run.
+`/agent-default claude|codex|opencode|auto` (or the Agent selector of the Cockpit) sets the default local executor; `/autopilot --executor` overrides it for one run.

@@ -195,7 +195,7 @@ This is the operational section that most teams need early.
 
 The key rule is simple:
 
-- for **IDEA**, **SPEC**, **PLAN**, and usually **FINALIZE**, prefer the **cloud path**
+- for **IDEA**, **SPEC** and **PLAN**, prefer the **cloud path** (FINALIZE: see its phase below)
 - for **KIT** and, when applicable, **EVAL**, activate the **agent path** only when the local executor is truly ready
 
 ### A) How to activate the cloud scenario from CLike Chat
@@ -210,10 +210,6 @@ For these phases:
 the recommended execution selection is typically:
 
 - `Cloud Only`
-
-or, if you want the platform to decide safely:
-
-- `Auto`
 
 ### Practical guidance
 
@@ -255,16 +251,16 @@ you first need to activate the local agent preference.
 Run one of:
 
 ```text
-/agent-default codex
 /agent-default claude
+/agent-default codex
 /agent-default opencode
 /agent-default auto
 ```
 
 Meaning:
 
-- `codex` → prefer GPT Codex as the local executor
 - `claude` → prefer Claude Code as the local executor
+- `codex` → prefer GPT Codex as the local executor
 - `opencode` → prefer OpenCode as the local executor
 - `auto` → let CLike select the best available local executor
 
@@ -307,6 +303,10 @@ Do not activate the agent scenario unless at least one local executor is install
 - OpenCode
 
 If the agent is not available, `Agent Only` is the wrong choice.
+
+With `routing.never_send_source_to_cloud` in the catalog, a cloud model is refused
+(`409 source_stays_local`) and nothing is sent: use a local model of the catalog or a local agent.
+OpenCode on a [local open-weight model](local-model.md) needs no cloud account.
 
 ### Recommended operational mapping
 
@@ -380,13 +380,13 @@ Typical inputs for the idea stage:
 
 Usually:
 
-- `Auto`
 - `Cloud Only`
 
-### Expected artifact
+### Expected artifacts
 
 ```text
 docs/harper/IDEA.md
+docs/harper/inputs/REQUIREMENTS.md, EDGE_CASES.md, JOURNEYS.md, TEST_SCENARIOS.md, DECISIONS.md, COVERAGE.md
 ```
 
 ### What IDEA should contain
@@ -430,7 +430,6 @@ Turn the idea into a clear, testable contract.
 
 In most runs:
 
-- `Auto`
 - `Cloud Only`
 
 ### Output
@@ -477,7 +476,7 @@ docs/harper/plan.json
 
 ```json
 {
-  "req": [
+  "reqs": [
     {
       "id": "REQ-001",
       "title": "Example requirement",
@@ -533,7 +532,8 @@ Implement one or more REQ-IDs through requirement-scoped candidate artifacts.
 - tests
 - `docs/harper/KIT.md` with an iteration block
 - iteration README material where useful
-- the candidate under `runs/kit/<REQ-ID>/` (`src/`, `test/`, `ci/LTC.json`, `ci/HOWTO.md`, `docs/`)
+- the candidate under `runs/kit/<REQ-ID>/` (`src/`, `test/`, `ci/LTC.json`, `ci/HOWTO.md`,
+  `docs/` with `docs/ACCEPTANCE.json`, and `root/` for repository-root deliverables)
 
 ### Typical KIT iteration contents
 
@@ -578,8 +578,8 @@ This is where **Claude Code**, **GPT Codex** and **OpenCode** matter.
 #### First choose the default agent
 
 ```text
-/agent-default codex
 /agent-default claude
+/agent-default codex
 /agent-default opencode
 /agent-default auto
 ```
@@ -597,7 +597,7 @@ Use it when:
 
 - the local toolchain is already installed
 - you want repository-aware local execution
-- you want to exploit the strengths of Codex, Claude Code or OpenCode locally
+- you want to exploit the strengths of Claude Code, GPT Codex or OpenCode locally
 - you want the implementation pass to be executed by an explicit local agent path instead of pure cloud generation
 
 ### Prerequisites for the agentic path
@@ -657,6 +657,7 @@ runs/kit/<REQ-ID>/
   test/
   ci/
   docs/
+  root/
 ```
 
 This allows the workflow to separate:
@@ -726,7 +727,7 @@ The verdict is always the sandbox eval. The developer still reads the evidence a
 
 When your team intentionally wants the implementation loop to stay on the local-agent path as long as possible, `/eval` may be paired operationally with the same chat-side selection used for `/kit`:
 
-- set `/agent-default codex|claude|opencode|auto`
+- set `/agent-default claude|codex|opencode|auto`
 - choose `Prefer Agent` or `Agent Only`
 - run `/eval`
 
@@ -929,8 +930,8 @@ Typical flow:
 Typical command family:
 
 ```text
-/ragIndex --path docs/harper
-/ragIndex --path <folder> --glob "**/*.md" --tags "spec,plan"
+/ragIndex docs/harper/**/*.md
+/ragIndex <folder>/**/*.md
 ```
 
 Typical supporting APIs include:

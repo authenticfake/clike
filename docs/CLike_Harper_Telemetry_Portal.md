@@ -44,7 +44,7 @@ The portal is not only a reporting UI. It is part of the Eval-Driven Development
 
 ## Local-agent runs
 
-Harper phases run by Claude Code, Codex or OpenCode do not call a provider through the gateway:
+Harper phases run by Claude Code, GPT Codex or OpenCode do not call a provider through the gateway:
 the orchestrator reports them with `POST /v1/harper/telemetry` (from `/local-agent/complete`).
 Their rows have `execution: "local_agent"`, `provider`/`executor` = `claude_code` | `gpt_codex` |
 `opencode`, the model reported by the agent, `usage`, `duration_ms` and `pricing.total_cost` as the
@@ -125,6 +125,10 @@ Each Harper phase can emit telemetry containing:
 - eval status
 - gate decisions
 - error and warning metadata
+
+Full prompts, raw provider answers and rejected artifacts (`prompt_debug/`, `llm_provider_raw/`,
+`clike_raw/`, `rejected/`) are kept 30 days (`CLIKE_TELEMETRY_DUMP_RETENTION_DAYS`, `0` keeps them);
+the cost records follow `CLIKE_TELEMETRY_RETENTION_DAYS` (unset or `0`: kept).
 
 ---
 
@@ -309,9 +313,7 @@ If the portal shows no data:
 Recommended next improvements:
 
 - Add Cloud vs Agent comparison panels.
-- Add cost estimation per provider/model.
 - Add failure taxonomy: code failure, runtime failure, dependency failure, gate failure.
-- Add per-REQ trend analysis.
 - Add downloadable CSV/JSON exports.
 - Add model quality scorecards.
 - Add gate blocker visualization.

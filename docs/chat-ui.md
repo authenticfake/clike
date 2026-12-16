@@ -1,7 +1,7 @@
 # The CLike chat (UI)
 
 What the developer sees in VS Code. The chat is the front of CLike: every command goes through it
-(or through MCP from Claude Code / Codex), and it shows what CLike does, step by step. The UI never
+(or through MCP from Claude Code / GPT Codex), and it shows what CLike does, step by step. The UI never
 decides anything: the phases, the eval and the gate are CLike's (orchestrator, eval sandbox,
 gateway); the chat starts them, shows them, and lets you stop them.
 
@@ -16,6 +16,10 @@ gateway); the chat starts them, shows them, and lets you stop them.
   from the repository (plan.json, the Harper documents, the eval and gate reports), not from a
   model.
 - **Run card** above the chat and the **VS Code status bar**: the command in flight.
+
+Answers come in the language of your latest message, whatever model or agent replies. When the
+chosen agent cannot answer, the chat says which one answers instead; when none can, it names each
+agent with its reason (turned off in the settings, or not found).
 
 Beside the editor (narrow) the cockpit becomes one column with the side panel in a drawer (☰).
 The other layouts (`classic`, `pro`, `studio`, `paper`) have the same features.

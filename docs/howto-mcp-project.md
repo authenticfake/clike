@@ -26,7 +26,7 @@ The extension server needs VS Code open on the project, with the CLike extension
    `.env`; it is never written into a project file):
    ```bash
    # ~/.zshrc
-   export CLIKE_API_TOKEN="$(grep -E '^CLIKE_API_TOKEN=' ~/dev/authenticfake/clike/clike_mvp/.env | cut -d= -f2-)"
+   export CLIKE_API_TOKEN="$(grep -E '^CLIKE_API_TOKEN=' <clike folder>/.env | cut -d= -f2-)"
    ```
 3. Turn on the extension server: VS Code setting `clike.mcp.extensionServerEnabled = true`, reload
    the window, run **CLike: Copy Extension MCP Token**, and export it:
@@ -64,14 +64,14 @@ material in `docs/harper/ux/`, background in `docs/reference/`).
 
 | Step | Tool call (clike-ext unless noted) |
 |---|---|
-| IDEA | `harper_run_phase {phase: "idea", attachments: ["docs/inputs/brief.docx"]}` — `/idea` needs at least one attachment |
+| IDEA | `harper_run_phase {phase: "idea"}` — `/idea` reads `docs/inputs/` and `docs/reference/`; `attachments: ["docs/inputs/brief.docx"]` adds files to them. It needs at least one source: a document there or an attachment |
 | SPEC, PLAN | `harper_run_phase {phase: "spec"}`, then `{phase: "plan"}` (optional `methodology: "bmad", agent: "pm"` / `"architect"`) |
 | Which REQ next | `harper_next_action` → the in-progress REQ, else the first open REQ whose dependencies are done (`blocked` when all wait) |
 | KIT | `harper_run_phase {phase: "kit", req_id: "REQ-001"}` |
 | EVAL with repair | `eval_run {req_id: "REQ-001", fix: true, hint?: "..."}` |
 | GATE | `gate_check {req_id: "REQ-001"}` — reuses the eval verdict when nothing changed since it passed; on PASS the REQ is promoted |
 | Repeat | `harper_next_action` until it answers `finalize_only` |
-| All REQs unattended | `harper_autopilot {action: "start", max_reqs?: N, executor?: "cloud"\|"codex"\|"claude"\|"opencode", methodology?: "bmad"}` (returns at once), then `{action: "status"}` every few minutes; `{action: "stop"}` after the current step (see below) |
+| All REQs unattended | `harper_autopilot {action: "start", max_reqs?: N, executor?: "cloud"\|"claude"\|"codex"\|"opencode", methodology?: "bmad"}` (returns at once), then `{action: "status"}` every few minutes; `{action: "stop"}` after the current step (see below) |
 | FINALIZE | `harper_run_phase {phase: "finalize"}` (`confirm: true` to run it with REQs not promoted) |
 | Read state | clike: `harper_plan_read`, `harper_req_list`, `harper_status_read`, `eval_read_summary {project_root, req_id}`, `gate_read_decision {project_root, req_id}` |
 
@@ -99,10 +99,10 @@ independent REQs go on; a quota or rate limit, or CLike's services down, waits a
 resumes where the repository says each REQ is, and by itself after VS Code restarts. It stops
 before finalize.
 
-The KIT executor (cloud model, Codex, Claude Code, OpenCode) is the one set in VS Code, or `executor` for this
+The KIT executor (cloud model, Claude Code, GPT Codex, OpenCode) is the one set in VS Code, or `executor` for this
 run (restored at the end); `methodology: "bmad"` runs the KIT as the BMAD developer and the eval with
 the QA advisory. The agent that calls MCP only starts and reads the run: it can be Claude Code while
-Codex writes the KITs, or the other way round. Waiting needs no agent: `scripts/clike-autopilot.sh` (macOS,
+GPT Codex or OpenCode writes the KITs, or the other way round. Waiting needs no agent: `scripts/clike-autopilot.sh` (macOS,
 Linux) and `scripts/clike-autopilot.ps1` (Windows) poll the server with curl and spend no tokens.
 
 ```bash

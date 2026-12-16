@@ -28,6 +28,10 @@ Written by `/finalize`:
 - `scripts/setup_local`, `scripts/start_solution_local`, `scripts/check_solution_local`
   (`.sh` / `.ps1`) — configure, start and check the solution on the developer's machine
 
+Written by `/idea` (the structured project inputs, kept with stable IDs from run to run):
+- `docs/harper/inputs/REQUIREMENTS.md`, `EDGE_CASES.md`, `JOURNEYS.md`, `TEST_SCENARIOS.md`,
+  `DECISIONS.md`, `COVERAGE.md`
+
 ## Project inputs
 
 Read as context by the phases (see `context-sources.md`), never written by CLike:
@@ -57,11 +61,16 @@ The current sources treat these paths as the primary candidate area for REQ work
 ### Candidate docs
 - `runs/kit/<REQ-ID>/docs/README_<REQ-ID>.md`
 - `runs/kit/<REQ-ID>/docs/KIT_<REQ-ID>.md`
+- `runs/kit/<REQ-ID>/docs/ACCEPTANCE.json` — criterion → blocking checks; required from every
+  executor, a local agent included
 - `runs/kit/<REQ-ID>/docs/AGENT_EXECUTION_CONTEXT.json`
+
+### Repository-root deliverables
+- `runs/kit/<REQ-ID>/root/...` — files that belong at the repository root (`scripts/`, `deploy/`,
+  root manifests), promoted there by the gate (see `git-and-promotion.md`)
 
 ### Follow-up promotion / integrity artifacts
 Current sources also reference additional artifacts such as:
-- `runs/kit/<REQ-ID>/docs/REQ_PROMOTION_MANIFEST.md`
 - `runs/kit/<REQ-ID>/docs/INTEGRITY_EVAL.json`
 
 These are required by some explicit follow-up KIT phases.

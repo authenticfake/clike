@@ -4,13 +4,17 @@
 
 The current extension supports a local-agent execution path for compatible
 Harper flows **and** for the standalone CLike chat modes (Free Q&A and Coding).
-Across all CLike modes, a request can run via the local agent (Claude Code, Codex CLI or
+Across all CLike modes, a request can run via the local agent (Claude Code, GPT Codex or
 `opencode`) instead of the cloud, governed by the Execution preference.
 
 This path is implemented in:
 - `extensions/vscode/local-agent-executors.js`
+- `extensions/vscode/agent-registry.js` (the agents, declared once), `opencode-catalog.js` (OpenCode's
+  models and permissions), `login-path.js` (the login shell's PATH), `ext-phases.js`
 - `extensions/vscode/utility.js`
 - `extensions/vscode/extension.js`
+- `orchestrator/services/local_agent/` (the packages and prompts of every phase; OpenCode's configuration,
+  served at `GET /v1/agents/opencode/config`)
 - `orchestrator/routes/v1.py` (free/coding local-execution package)
 - `gateway/providers_availability.py` and `gateway/routes/models.py` (provider/key availability)
 
@@ -85,12 +89,12 @@ The extension checks:
   stay on disk for the next run.
 
 ### Model of the local agent
-- `clike.claudeCode.model` (default `opus`) and `clike.localAgent.codex.model` are passed as
-  `--model` to every run, chat and Harper phases alike.
+- `clike.claudeCode.model` (default `opus`), `clike.localAgent.codex.model` and `clike.opencode.model` are
+  passed as `--model` to every run, chat and Harper phases alike.
 - `/agent-model list` lists the models you can set: Codex's from your Codex login, Claude Code's aliases and catalog ids, OpenCode's as `opencode models` lists them; `(cloud too)` marks those the cloud selector has as well. Agent and cloud models are chosen separately.
 - From the chat, in any mode: `/agent-model` shows the execution preference, the default agent and the models in use;
   `/agent-model claude sonnet` (or `opus`, `haiku`, an exact id) and
-  `/agent-model codex <model-id>` change them (workspace settings).
+  `/agent-model codex <model-id>` and `/agent-model opencode <provider/model>` change them (workspace settings).
 - `/agent-default claude|codex|opencode|auto` chooses which agent runs.
 
 ### Claude Code settings
@@ -201,12 +205,16 @@ executor, selected sandbox, and allowed write roots. This is intentionally a
 fail-fast condition; a read-only Codex launch cannot produce a valid KIT
 candidate.
 
-After Codex exits, CLike validates the collected candidate artifacts before
-submitting them to `/local-agent/complete`. For KIT, a result that contains only
-the local-agent input package under `runs/kit/<REQ-ID>/docs/**` is rejected with
-`LOCAL_AGENT_REQUIRED_OUTPUTS_MISSING`. At minimum, the candidate must include
-readable artifacts under the required `src`, `test`, and `ci` KIT roots unless a
-future active contract explicitly marks those output families as unsupported.
+After the agent exits, CLike validates the collected candidate artifacts before
+submitting them to `/local-agent/complete`. For KIT, the extension rejects a result
+without files under `src/`, `test/` and `ci/` (`test/` and `ci/` for the acceptance
+stage) or without `ci/LTC.json` with `LOCAL_AGENT_REQUIRED_OUTPUTS_MISSING`. The
+orchestrator then requires the same outputs as a cloud KIT: `ci/LTC.json`,
+`ci/HOWTO.md`, `docs/ACCEPTANCE.json`, `docs/README_<REQ-ID>.md` and
+`docs/KIT_<REQ-ID>.md` (only the profile and HOWTO for the acceptance stage),
+checked against every path of the candidate, so a repair that returns only what it
+changed is not refused; a result without them is refused
+(`kit_required_outputs_missing`).
 
 To diagnose a read-only launch, inspect the extension output line that starts
 with `[CLike] [local-agent:gpt_codex]`. A valid write-required Codex KIT launch
@@ -313,7 +321,8 @@ Attachment rules:
 - `/idea` requires at least one attachment; `/spec` and `/plan` do not.
 - **PDF** attachments are read for their text; **image** attachments are
   described via vision and used as evidence (native multimodal Read of the
-  Claude Code executor; Codex support for images/PDF may be limited).
+  Claude Code executor; with GPT Codex or OpenCode, image/PDF understanding
+  depends on the CLI and the model and may be limited).
 - Non-text binaries are excluded from RAG indexing; only their materialized copy
   reaches the agent.
 
@@ -335,10 +344,13 @@ Capabilities are shipped by `/init` from the template under
 - a UI **design profile** appropriate to the product (e.g. `startup-product-app`,
   `enterprise-console`, `developer-tooling-console`, `mobile-operator-app`).
 
-Figma source modes (work with both the Claude and Codex executors):
+Figma source modes (the attachment and none modes work with every executor):
 - **mcp** — remote Figma MCP at `https://mcp.figma.com/mcp`: highest fidelity
-  (node tree, Auto Layout, components, Variables). Configure it per local agent; a
-  cloud KIT (one generation call) cannot query it and uses the attachment mode.
+  (node tree, Auto Layout, components, Variables). It needs an agent that loads the
+  MCP server from its own configuration during a Harper run: GPT Codex and OpenCode
+  do; Claude Code's Harper runs load no MCP server (`--strict-mcp-config`), so with
+  Claude Code use the attachment mode. A cloud KIT (one generation call) cannot
+  query it and uses the attachment mode.
 - **attachment** — a Figma export attached to the request and materialized under
   `runs/<phase>/attachments/` (HTML > PDF > image fidelity).
 - **none** — no Figma source: CLike still generates a coherent, accessible
@@ -359,7 +371,7 @@ design profile + `figma-fidelity` + `journey-ui-states` (+ `design-tokens-sync`)
 per FE REQ in `/plan` → generate sources in `/kit` → verify in `/eval` and `/gate`.
 
 ### KIT
-Both local executors currently support:
+All three local executors support:
 - base `kit`
 - the acceptance-first stages (`clike.kit.acceptanceFirst`): the acceptance stage writes only
   `test/`, `ci/` and `docs/ACCEPTANCE_<REQ>.md`; the code stage implements against the locked tests
@@ -386,8 +398,8 @@ Every KIT prompt ends with an eval-readiness self-check (checks the LTC runs, fi
 tests, behaviour over internals, real library APIs, time-bounded tests, read-only project root).
 
 ### Telemetry of agent runs
-Claude Code runs with `--output-format stream-json --verbose`, Codex with `--json`: both stream
-events, so the chat's run card shows what the agent is doing (the tool it uses, the file it edits,
+Claude Code runs with `--output-format stream-json --verbose`, GPT Codex with `--json`, OpenCode with
+`--format json` (its events also carry its tokens and cost): all three stream events, so the chat's run card shows what the agent is doing (the tool it uses, the file it edits,
 the command it runs) while it works. For Claude, CLike keeps only the final `result` event of the
 stream as the run's output — the same envelope `--output-format json` prints — so the checks of a
 blocked, failed or interrupted run never read the tools' outputs. CLike records usage, the
@@ -434,7 +446,8 @@ project sets, so a project `opencode.json` cannot widen them. OpenCode does not 
 path rule needs the workspace to be a Git repository; elsewhere every write is refused.
 
 ### Free chat (Q&A)
-- Invocation is **read-only** (Claude Code in print mode; Codex `exec`).
+- Invocation is **read-only** (Claude Code in print mode; GPT Codex `exec`; OpenCode with a read-only
+  permission configuration).
 - **Harper free text** (Harper mode, not a slash command) is a conversation with
   the agent that may also create files: the orchestrator returns a `harper`
   package with an `output_root` (`generated/<id>`), the agent writes only there
@@ -472,7 +485,7 @@ the spawned process environment by default.
 An agent is used when its command is found (`clike.claudeCode.command`, `clike.localAgent.codex.command`,
 `clike.opencode.command`, or an absolute path there). Started from the Dock or a launcher, VS Code gives the
 extensions a bare PATH; CLike therefore reads the PATH of your login shell once at start-up and adds the entries
-it lacks, so an agent installed with Homebrew, nvm or in `~/.local/bin` is found as in the terminal (macOS and
+it lacks, so an agent installed by a package or version manager, or in `~/.local/bin`, is found as in the terminal (macOS and
 Linux; Windows resolves commands its own way). When no agent can answer, the chat names each one with its reason.
 
 ## Provider availability and executor gating
@@ -483,6 +496,9 @@ that holds the cloud API keys:
 - Cloud providers (`openai`, `anthropic`) are available when their API
   key env var is set to a non-empty value.
 - Local providers (`ollama`, through its OpenAI-compatible API) are available when their base URL responds.
+- OpenAI-compatible entries (`openai_compatible`) are available each on its own: when the entry is enabled,
+  its endpoint is valid and its key is set (`missing <KEY>` otherwise); a remote one counts as a cloud
+  provider, a local one as local.
 
 `GET /v1/providers` exposes this snapshot and `GET /v1/models` annotates each
 model with `available` / `unavailable_reason`. The orchestrator hides models whose
@@ -533,7 +549,8 @@ The contract includes:
 
 ## Local KIT prompt model
 
-The extension builds a dedicated local KIT prompt that instructs the executor to:
+The orchestrator builds the local KIT prompt (`orchestrator/services/local_agent/kit.py`) and sends it in
+the package; it instructs the executor to:
 - read `.clike/project.json`
 - read plan and core Harper docs
 - follow `AGENT_EXECUTION_CONTEXT.json`
@@ -547,13 +564,17 @@ Required candidate outputs explicitly listed by the prompt:
 - `runs/kit/<REQ-ID>/test/...`
 - `runs/kit/<REQ-ID>/ci/LTC.json`
 - `runs/kit/<REQ-ID>/ci/HOWTO.md`
-- `runs/kit/<REQ-ID>/ci/requirements.txt`
+- `runs/kit/<REQ-ID>/ci/requirements.txt` (only for Python KITs)
+- `runs/kit/<REQ-ID>/docs/ACCEPTANCE.json`
 - `runs/kit/<REQ-ID>/docs/README_<REQ-ID>.md`
 - `runs/kit/<REQ-ID>/docs/KIT_<REQ-ID>.md`
 
+The KIT rules in it (the format of `ACCEPTANCE.json`, MODIFIED/supersedes, where test support goes, free
+ports, the eval sandbox's runtimes) are one text with the cloud prompt's "KIT rules"; a test keeps them equal.
+
 ## Local eval prompt model
 
-The extension builds a dedicated local eval pre-pass prompt that instructs the executor to:
+The orchestrator builds the local eval pre-pass prompt (`AGENT_EVAL_PROMPT.md`); it instructs the executor to:
 - read `LTC.json`
 - read `AGENT_EXECUTION_CONTEXT.json`
 - read `HOWTO.md`
@@ -568,7 +589,9 @@ The extension builds a dedicated local eval pre-pass prompt that instructs the e
 If local-agent execution is requested but no suitable executor is available:
 - the extension logs availability
 - `local_agent_only` fails hard
-- other compatible preferences fall back to the cloud path
+- other compatible preferences fall back to the cloud path; with the catalog's
+  `routing.never_send_source_to_cloud`, only a local catalog model can take it,
+  and a cloud model is refused (`409 source_stays_local`) with nothing sent
 
 If local KIT fails:
 - `local_agent_only` fails hard

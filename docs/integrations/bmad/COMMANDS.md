@@ -171,7 +171,7 @@ BMAD QA may add advisory guidance after canonical eval. It does not decide pass/
 
 Gate remains CLike-only.
 
-The current MVP does not accept methodology flags for `/gate`. The parser returns a clear error for:
+The current release does not accept methodology flags for `/gate`. The parser returns a clear error for:
 
 ```text
 /gate REQ-001 --methodology bmad --agent qa
@@ -195,7 +195,7 @@ Cloud and local-agent runners use the same contract model with different enforce
 | --- | --- | --- |
 | `/idea --methodology bmad --agent analyst` | `docs/harper/IDEA.md` | `docs/harper/bmad/idea/BRIEF.md`, `PRFAQ_NOTES.md`, `ASSUMPTIONS.md`, `RESEARCH_QUESTIONS.md`, and other useful files under `docs/harper/bmad/idea/**` |
 | `/spec --methodology bmad --agent pm` | `docs/harper/SPEC.md` | `docs/harper/bmad/spec/PRD.md`, `EPICS.md`, `ACCEPTANCE_MODEL.md`, `SCOPE_DECISIONS.md`, and other useful files under `docs/harper/bmad/spec/**` |
-| `/spec --methodology bmad --agent ux` | none in the current MVP | `docs/harper/ux/DESIGN.md`, `EXPERIENCE.md`, `USER_JOURNEYS.md`, `INTERACTION_STATES.md`, `SPEC_UX_APPENDIX.md`, and other useful files under `docs/harper/ux/**` |
+| `/spec --methodology bmad --agent ux` | none in the current release | `docs/harper/ux/DESIGN.md`, `EXPERIENCE.md`, `USER_JOURNEYS.md`, `INTERACTION_STATES.md`, `SPEC_UX_APPENDIX.md`, and other useful files under `docs/harper/ux/**` |
 | `/plan --methodology bmad --agent architect` | `docs/harper/PLAN.md`, `docs/harper/plan.json`, `docs/harper/lane-guides/**` | `docs/harper/bmad/architecture/ARCHITECTURE.md`, `DECISIONS.md`, `INTEGRATION_BOUNDARIES.md`, `RISKS.md`, and other useful files under `docs/harper/bmad/architecture/**` |
 | `/plan --methodology bmad --agent pm` | `docs/harper/PLAN.md`, `docs/harper/plan.json`, `docs/harper/lane-guides/**` | `docs/harper/bmad/plan/STORIES.md`, `STORY_MAP.md`, `IMPLEMENTATION_READINESS.md`, and other useful files under `docs/harper/bmad/plan/**` |
 | `/kit REQ-001 --methodology bmad --agent developer` | Candidate files under `runs/kit/REQ-001/src`, `test`, `ci`, and contract docs | `runs/kit/REQ-001/docs/BMAD_DEV_STORY.md`, `IMPLEMENTATION_NOTES.md`, `SELF_REVIEW.md`, `RUNBOOK.md`, and other useful candidate docs under `runs/kit/REQ-001/docs/**` |
@@ -206,4 +206,4 @@ Canonical artifacts win on conflict. Companion artifacts are valid context for d
 
 ## Current Out Of Scope
 
-The current MVP does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime.
+The current release does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime.

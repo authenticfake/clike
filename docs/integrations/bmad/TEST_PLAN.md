@@ -136,7 +136,7 @@ Run these commands from the CLike chat UI in a test workspace:
 /finalize --methodology bmad --agent tech-writer
 ```
 
-Also verify that `/gate REQ-001 --methodology bmad --agent qa` is rejected with a clear MVP gate ownership message.
+Also verify that `/gate REQ-001 --methodology bmad --agent qa` is rejected with a clear gate ownership message.
 
 Manual smoke matrix:
 

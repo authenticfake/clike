@@ -34,7 +34,7 @@ async function handleHarperEDD(chat, msg, turn) {
     panel.webview.postMessage({ type: 'busy', on: false });
     return;
   }
-  const gateMethodologyError = 'Gate is CLike-owned. Methodology flags are not accepted for /gate in MVP.';
+  const gateMethodologyError = 'Gate is CLike-owned. Methodology flags are not accepted for /gate.';
   if (
     phase === 'gate' &&
     (msg.methodology || msg.agent || msg.methodology_context)

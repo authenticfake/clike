@@ -27,7 +27,7 @@ Each policy entry defines:
 
 Companion outputs are additive, consultative, and non-authoritative. They are valid context for later phases, but they do not supersede `IDEA.md`, `SPEC.md`, `PLAN.md`, `plan.json`, EvalRunner reports, gate results, telemetry, audit records, or promotion policy.
 
-For example, `spec/pm` may contribute to canonical `docs/harper/SPEC.md` through the normal SPEC phase and may also create companion PRD and acceptance-model material under `docs/harper/bmad/spec/**`. In contrast, `spec/ux` is companion-only in the MVP, has no canonical outputs, and explicitly forbids writing `docs/harper/SPEC.md`; UX contributes controlled companion context under `docs/harper/ux/**`, including `SPEC_UX_APPENDIX.md`, for `/plan` to consume later.
+For example, `spec/pm` may contribute to canonical `docs/harper/SPEC.md` through the normal SPEC phase and may also create companion PRD and acceptance-model material under `docs/harper/bmad/spec/**`. In contrast, `spec/ux` is companion-only in the current release, has no canonical outputs, and explicitly forbids writing `docs/harper/SPEC.md`; UX contributes controlled companion context under `docs/harper/ux/**`, including `SPEC_UX_APPENDIX.md`, for `/plan` to consume later.
 
 Gateway also enforces this split for cloud SPEC runs. When the resolved methodology context is `bmad` with agent `ux`, Gateway drops outputs outside `docs/harper/ux/**`, including `docs/harper/SPEC.md`. When the resolved agent is `pm`, Gateway allows `docs/harper/SPEC.md` and `docs/harper/bmad/spec/**` according to the artifact policy.
 
@@ -109,7 +109,7 @@ BMAD QA cannot replace EvalRunner, decide pass/fail, change `promotable`, change
 
 ## Gate Authority
 
-Gate remains CLike-owned. The current MVP rejects methodology flags for `/gate` so BMAD cannot enter gate authority.
+Gate remains CLike-owned. The current release rejects methodology flags for `/gate` so BMAD cannot enter gate authority.
 
 Gate behavior is not delegated to an LLM. BMAD cannot override block/pass decisions, cannot promote code, and cannot change gate policy.
 
@@ -121,4 +121,4 @@ Promotion remains a governed CLike action after candidate generation, eval, and 
 
 ## Current Out Of Scope
 
-The current MVP does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime. These items must remain explicitly documented as future roadmap or out of scope until implemented through CLike governance.
+The current release does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime. These items must remain explicitly documented as future roadmap or out of scope until implemented through CLike governance.

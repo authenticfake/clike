@@ -89,7 +89,10 @@ Prepares the optional local-agent `/eval` pre-pass package; never a verdict (the
 
 #### `POST /v1/harper/local-agent/complete`
 Normalizes a local-agent result (stdout/stderr/exit code and produced files) and validates its
-write roots.
+write roots. A KIT must deliver the same outputs as a cloud KIT (`ci/LTC.json`, `ci/HOWTO.md`,
+`docs/ACCEPTANCE.json`, `docs/README_<REQ-ID>.md`, `docs/KIT_<REQ-ID>.md`; the profile and HOWTO for
+an acceptance stage), checked against every path of the candidate, so a repair that returns only
+what it changed is not refused.
 
 Current request model used by these phase endpoints:
 - `cmd`
@@ -132,6 +135,13 @@ Current request model used by these phase endpoints:
 
 #### `GET /v1/models`
 Lists models from legacy orchestrator surface.
+
+#### `GET /v1/agents/opencode/config`
+The catalog's enabled local models as OpenCode configuration:
+`{schema_version: "clike.opencode_config.v1", config, models: ["clike/<name>", …]}`. The extension
+and the Harper benchmark pass it to OpenCode each time they start it, so the catalog's local models
+are OpenCode models with nothing written in OpenCode's own files. A key is named (`{env:NAME}`),
+never copied.
 
 #### `POST /v1/chat`
 Legacy chat endpoint used by extension and helper flows.
@@ -230,6 +240,12 @@ Confinement rules (also for `/v1/gate/check`):
   re-baselines the lock. `POST /v1/acceptance/accept` `{project_root, req_id, reason, author}`
   (reason ≥ 10 characters, else `422`) accepts the developer's edits that weaken nothing into the
   lock, audited in `acceptance_amendments.jsonl` → `{accepted, rejected: {file: [why]}, audit_id, ok}`.
+- Test-runner hooks anywhere in the KIT (a `conftest.py` with pytest hooks, a runner configuration
+  that leaves tests out, `sitecustomize.py`, a module shadowing the runner) are locked with the
+  tests: one added after the lock blocks the gate (`hook_added`, which `POST /v1/acceptance/accept`
+  can accept, audited), one changed to relax the run blocks it. A repair may fix a check's command
+  but never make it prove less (same runners and test paths; no filter, fallback, pipe or override),
+  and may fix a `ci/` script like a command, never add one.
 - `/v1/gate/check` rejects `mode=manual` (`400`): use `/v1/gate/override`.
 
 #### `POST /v1/gate/override`
@@ -238,6 +254,11 @@ Developer override of a gate. Body: `project_root`, `project_name`, `req_id`, `r
 to an audit log (`CLIKE_STATE_DIR/audit/gate_overrides.jsonl`) with a digest of the REQ artifacts
 and returned with `status: "OVERRIDE"` (never `PASS`), `gate: "pass"` (promotable) and an
 `override` object (`audit_id`, `author`, `reason`, `at`, `artifacts`).
+
+#### `POST /v1/eval/lock`
+Resolves the lockfile of a KIT manifest (`pyproject.toml`, `package.json`) in the eval sandbox,
+which reaches the package registries: a local agent with no network gets its `uv.lock` or
+`package-lock.json` without spending eval-check runs. The project root is confined like eval/gate.
 
 #### `POST /v1/acceptance/lock`
 Acceptance-first KIT: lock the tests and eval profile written by the acceptance stage before the
@@ -301,7 +322,9 @@ Basic gateway health endpoint.
 ### Model catalog
 
 #### `GET /v1/models`
-Returns model catalog with alias-aware information.
+Returns model catalog with alias-aware information. Each entry carries `available` and, when it
+is not, `unavailable_reason` (e.g. `missing <KEY>`): an OpenAI-compatible entry is available when it
+is enabled, its endpoint is valid and its key is set.
 
 #### `GET /v1/models/validate`
 Returns model catalog validation information.
@@ -329,6 +352,12 @@ Current request model includes:
 - `remote_name`
 - `max_completion_tokens`
 - `mode_contract`
+
+For an OpenAI-compatible model (`provider: openai_compatible`) the endpoint comes only from the
+catalog: the request's `base_url`, `provider` and `remote_name` are ignored. Errors: `400
+model_endpoint_invalid` (an entry that breaks the endpoint rules), `503 provider_not_configured`
+(its key is missing), `409 source_stays_local` (the catalog's `routing.never_send_source_to_cloud`
+refuses a cloud model; nothing is sent).
 
 ### Embeddings
 
@@ -386,8 +415,9 @@ Current request model includes:
 - `rag_files`
 
 The gateway route also contains logic for:
-- plan JSON derivation
 - candidate path enforcement
+- the rejection of an answer cut at the output limit or the context window (`output_truncated`,
+  with the tokens produced; nothing is written)
 - RAG retrieval and injection
 - telemetry writing
 - provider-specific execution
@@ -429,6 +459,10 @@ Top-by-file view.
 
 #### `GET /v1/metrics/harper/raw_file`
 Raw-by-file view.
+
+#### `GET /v1/metrics/harper/reqs`, `GET /v1/metrics/harper/reqs_file`
+Per-REQ analytics of a project (or a telemetry file): cost, time, repairs, failed evals, KPIs and
+an estimate for the next REQs (`estimate_reqs`).
 
 ### Telemetry UI
 

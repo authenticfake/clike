@@ -217,10 +217,12 @@ At this stage select:
 * **Model**
 * **Execution**
 
-  * `Auto`
   * `Cloud Only`
+  * `Prefer Agent`
+  * `Agent Only`
 
-> For `/idea`, the usual recommendation is **Auto** or **Cloud Only**.
+> For `/idea`, any execution works: a local agent and the cloud write the same project inputs, with
+> the same checks.
 
 ### Objective
 
@@ -266,8 +268,9 @@ At this stage select:
 * **Model**
 * **Execution**
 
-  * `Auto`
   * `Cloud Only`
+  * `Prefer Agent`
+  * `Agent Only`
 
 ### Objective
 
@@ -371,13 +374,13 @@ Use the local-agent path when you want implementation to be executed through **C
 #### First select the default local agent
 
 ```text
-/agent-default codex
+/agent-default claude
 ```
 
 or
 
 ```text
-/agent-default claude
+/agent-default codex
 ```
 
 or
@@ -406,6 +409,10 @@ You must already have installed at least one supported local agent:
 * Claude Code
 * GPT Codex
 * OpenCode
+
+Pick the agent's model with `/agent-model <claude|codex|opencode> <model>` (`/agent-model list`
+shows the models you can set). With OpenCode, a [local open-weight model](local-model.md) runs every
+Harper phase on your machine, with no cloud account.
 
 #### What happens here
 
@@ -436,7 +443,9 @@ Select:
 
 * the build is generated through the cloud path
 * candidate outputs still follow the Harper artifact model
-* no local Claude Code, Codex or OpenCode executor is required
+* no local Claude Code, GPT Codex or OpenCode executor is required
+* any OpenAI-compatible server (a hosted open-weight API, a model router, a local inference server)
+  can be the model: a catalog entry, not code (see [setup and runtime](setup-and-runtime.md))
 
 #### Best when
 

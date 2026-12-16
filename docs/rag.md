@@ -40,7 +40,9 @@ A document whose text did not change is not written again.
 the gateway, and searches (the chat context, the Memory panel) are semantic. Reads by path always come from
 the documents; a path indexed only in Qdrant (before the documents existed) is rebuilt from its chunks with
 their overlaps kept once. If embedding fails (the vector store down, no embedding model for the configured
-provider) the documents are stored anyway and the index answer says why semantic search lacks them.
+provider) the documents are stored anyway and the index answer says why semantic search lacks them. With the
+catalog's `routing.never_send_source_to_cloud`, a cloud embedding model is refused (`source_stays_local`): use
+a local embedding model or `CLIKE_VECTOR_STORE=local`.
 
 **Without Qdrant.** `CLIKE_VECTOR_STORE=local` (root `.env`) turns the vector store off: search is by
 keywords (SQLite full-text search, ranked with BM25), with no embeddings and no provider key. CLike outside
@@ -91,7 +93,8 @@ run, the next action). Ask uses the chat's execution choice: the cloud model, or
 a short read-only run, with no session and no chat history.
 
 **Search** lists the matching files instead.
-Ask in natural language, in any language (the search is semantic): each result is a file with the
+Ask in natural language, in any language (the search is semantic with the vector store; by keywords with
+`CLIKE_VECTOR_STORE=local`): each result is a file with the
 lines that answer — the question's words highlighted — and a link to open it. The semantic ranking is
 refined by the question's exact words, weighted by how rare they are among the candidates (`--accept`
 counts, `how` does not); words no candidate contains, e.g. of another language, change nothing. On the left, **Contents** lists what each memory holds

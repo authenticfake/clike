@@ -468,6 +468,7 @@ runs/kit/<REQ-ID>/src/
 runs/kit/<REQ-ID>/test/
 runs/kit/<REQ-ID>/ci/LTC.json
 runs/kit/<REQ-ID>/ci/HOWTO.md
+runs/kit/<REQ-ID>/docs/ACCEPTANCE.json   # required from every executor
 ```
 
 KIT must respect:
@@ -549,7 +550,9 @@ The local agent may:
 - diagnose failing checks
 - repair candidate artifacts inside the target REQ folder
 - improve LTC/HOWTO when they are not executable (changes to the locked `test/` and `ci/` are
-  governed: accepted ones audited, the others restored)
+  governed: accepted ones audited, the others restored); a check command may be fixed but never
+  weakened (same runners and test paths, no filter, fallback or override), a `ci/` script may be
+  fixed like a command but never added, and a test-runner hook may never be added
 
 The local agent must not:
 

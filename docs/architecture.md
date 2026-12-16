@@ -16,7 +16,7 @@ VS Code extension
         ▼
 Orchestrator (FastAPI, default port 8080)
   ├─ Harper workflow control
-  ├─ RAG APIs
+  ├─ RAG APIs and the document store (SQLite, in the state dir)
   ├─ eval/gate endpoints
   ├─ legacy chat/generate APIs
   ├─ agent code-action API
@@ -38,8 +38,8 @@ Gateway (FastAPI, default port 8000)
 Providers / infra
   ├─ OpenAI
   ├─ Anthropic
-  ├─ OpenAI-compatible endpoints (Ollama, ...)
-  └─ Qdrant (vector store for semantic search, used by the orchestrator)
+  ├─ OpenAI-compatible servers (hosted open-weight APIs, model routers, a local inference server)
+  └─ Qdrant (vector store for semantic search, used by the orchestrator; optional)
 ```
 
 ## Component responsibilities
@@ -71,11 +71,12 @@ Key implementation files:
   snapshot `cfg()` and the agent and execution defaults), `ext-http` (calls to the services), `ext-session-log`,
   `ext-attachments`, `ext-files` (generated and candidate files), `ext-editor` (coding commands' editor work),
   `ext-rag` (what is indexed), `ext-mcp-tools` (the MCP tool list), `ext-phases` (local-agent phases, run
-  telemetry). A module never requires `extension.js`; `test/extension-activation`, `module-imports` and
+  telemetry), `ext-chat-context` (shared by the chat's handlers). A module never requires `extension.js`; `test/extension-activation`, `module-imports` and
   `extension-surface` guard the split (activation and commands, every imported name exported and no require
   cycle, every handler kept)
 - `extensions/vscode/chat-ui.js`
-- `extensions/vscode/local-agent-executors.js`
+- `extensions/vscode/local-agent-executors.js`, `agent-registry.js` (the local agents, declared once),
+  `opencode-catalog.js` (OpenCode's models and permissions), `login-path.js` (the login shell's PATH)
 - `extensions/vscode/git.js`
 - `extensions/vscode/utility.js`
 - `extensions/vscode/auto-eval.js` (`/eval --fix`, `/gate --fix`), `promote-merge.js` (gate auto-merge),
@@ -111,6 +112,11 @@ Key implementation files:
 - `orchestrator/services/harper.py`
 - `orchestrator/services/phase_context.py`, `orchestrator/services/cloud_prompt/`
 - `orchestrator/phases/<phase>/` (phase.yaml, text.yaml, cloud_*.md)
+- `orchestrator/services/local_agent/` (packages and prompts; `opencode_config.py` behind
+  `GET /v1/agents/opencode/config`)
+- `orchestrator/services/doc_store.py` (documents kept whole, keyword search), `orchestrator/services/rag_store.py`
+  (the optional vector store)
+- `orchestrator/eval_state_seal.py` (the judge's sealed memory)
 
 ### Gateway
 The gateway is the model and provider execution layer.
@@ -123,6 +129,9 @@ Responsibilities:
 - executes embeddings
 - records telemetry (cloud and local-agent runs) and exposes telemetry views
 - retrieves RAG materials through the orchestrator's `/v1/rag` when requested by Harper flow
+- rejects an answer cut at its output limit (`output_truncated`), on every provider
+- reads the endpoint and key of an OpenAI-compatible model only from the catalog, and refuses a cloud model
+  under `routing.never_send_source_to_cloud` (`source_stays_local`)
 
 Key implementation files:
 - `gateway/app.py`
@@ -132,6 +141,8 @@ Key implementation files:
 - `gateway/routes/harper.py`
 - `gateway/routes/telemetry_api.py`
 - `gateway/routes/telemetry_ui.py`
+- `gateway/providers/` (`openai_compat.py`, `endpoints.py` for OpenAI-compatible servers, `anthropic.py`)
+- `gateway/model_resolver.py` (routing, the local-only policy)
 
 ## Harper architecture
 
@@ -191,11 +202,13 @@ The current architecture supports two execution paths for compatible Harper work
 
 ### Local agent path
 - the orchestrator's package carries `AGENT_EXECUTION_CONTEXT.json` and the prompt; the extension writes them
-  in the KIT tree
+  in the phase's run folder (`runs/kit/<REQ-ID>/docs/` for a KIT, `runs/<phase>/docs/` for a document phase)
 - extension invokes a local executor (`claude_code`, `gpt_codex` or `opencode`)
 - local executor writes within the write roots of its phase: Harper documents for IDEA … PLAN and
   EXTEND, candidate files under `runs/kit/<REQ-ID>/...` for KIT, the solution for FINALIZE
-- extension may still fall back to cloud path if local execution is unavailable or restricted
+- extension may still fall back to cloud path if local execution is unavailable or restricted (never to a
+  cloud model under `routing.never_send_source_to_cloud`: `409 source_stays_local`)
+- the worktree is compared before and after every agent run of a Harper phase (`agent-write-guard.js`)
 
 ## MCP position in architecture
 

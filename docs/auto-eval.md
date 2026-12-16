@@ -25,7 +25,7 @@ only when its own checks pass **and** it does not break what is already promoted
 | Repair with guidance | `/eval REQ-002 --fix "price() must stay in pricing.py; add the discount in checkout"` |
 | Continue after the loop stopped | run `/eval REQ-002 --fix ["hint"]` again: it restarts from the current files, with a new cycle budget |
 | Repair a failing gate | `/gate REQ-002 --fix ["hint"]` (see [Auto-gate](#auto-gate-gate---fix)) |
-| Stop an eval, a gate or a `--fix` loop | **Cancel** in the chat (or `cancel_run` over MCP): the eval running in the sandbox, the repair agent and the next cycles stop; a cancelled agent's files are not sent to the orchestrator |
+| Stop an eval, a gate or a `--fix` loop | **Cancel** in the chat (or `cancel_run` over MCP): the eval running in the sandbox, the repair agent and the next cycles stop; a cancelled agent's files are not sent to the orchestrator. A cancel or an error always releases the run, so MCP and `/autopilot` can start again without a reload |
 | Run it automatically after every `/kit` | `clike.autoEval.afterKit: true` (default `false`) |
 | Number of repair cycles | `clike.autoEval.maxCycles` (default `2`, max `5`) |
 | Extra cycles while improving | `clike.autoEval.extraCyclesOnProgress` (default `3`): after `maxCycles`, the loop goes on as long as each cycle leaves fewer failing checks, or fewer failing checks of the REQ itself (the regression of the promoted REQs runs only once those pass: its failures are new, not a step back) |
@@ -70,8 +70,10 @@ shows its path.
   processes in use, the zombies and PID 1. To recover: `podman restart docker_eval-sandbox_1`.
 - **Cloud**: the files named in the errors first, then tests, sources, the eval profile and CI, then
   the KIT docs (160k characters). CLike's own context files (`CLIKE_SELECTED_CAPABILITY_CONTEXT.*`,
-  `AGENT_PROMPT.md`, `FILE_REQUIREMENTS.json`…) and lockfiles are listed, not shown.
-- **Local agent** (Codex, Claude Code, OpenCode): the same errors in its prompt, and it can **re-run the failed
+  `AGENT_PROMPT.md`, `FILE_REQUIREMENTS.json`…) and lockfiles are listed, not shown. The failed
+  checks and the files to fix close the request, after the KIT rules and the self-check, right before
+  the answer.
+- **Local agent** (Claude Code, GPT Codex, OpenCode): the same errors in its prompt, and it can **re-run the failed
   checks in the real eval sandbox** while it repairs: `node .clike/bin/eval-check.mjs test:unit
   test:e2e` (composed workspace, provisioned variables, services of other REQs), so it iterates
   until they pass in one session. The extension serves the requests (it holds the token; the agent
@@ -184,7 +186,7 @@ full eval. To keep it short and stable:
 | Eval passes | `✔ AUTO-EVAL REQ-002: eval PASS after N repair cycle(s)` | `/gate REQ-002` |
 | Cycles exhausted | `still failing after N repair cycle(s)` and the failing checks | read the eval report, re-run with a hint, or fix manually |
 | No progress | `no progress: the same checks still fail` (same checks **and** same errors; different errors in the same check are progress; numbers, ids and random values such as session tokens printed by the test do not make an error different) | a hint usually helps; or the failure is environmental |
-| Repair request failed | `the KIT repair request failed` | see the error in the chat (provider, validation) |
+| Repair request failed | `the KIT repair request failed` | see the error in the chat (provider, validation). An answer cut at the model's output limit is rejected (`output_truncated`, with the tokens produced) and nothing is written: raise the model's output limit or narrow the repair with a hint |
 | Acceptance surface changed | `the acceptance surface (tests, ci/ or test-runner hooks) of REQ-002 changed after the lock: ci/LTC.json modified` | tests/LTC of that REQ (the candidate, or a promoted REQ its regression runs) were edited outside the governed path, or a test-runner hook was added (`src/conftest.py hook_added (pytest hooks: …)`): edited or added on purpose and nothing weakened → `/eval REQ-002 --accept "<why>"` (audited); otherwise restore them or re-run `/kit` |
 | REQ not KIT-ready | `stopped before a repair: not KIT-ready, the plan waits for your answers: …` (the plan marks it `kit_ready: false`; no hint given) | answer in the SPEC Note section and run `/spec`, `/plan`, `/kit`; or `/eval REQ-002 --fix "<your decisions>"` to give the answers to the repair |
 | Repair changed a locked test without proof | `stopped: the repair says a locked test is wrong … Its change is saved: runs/eval/<REQ>/proposed_test_fix_<ts>.patch` (the lock restored the test; the eval showed no error raised in the test itself) | review the patch: if the test is wrong, `/eval REQ-002 --accept "<why>"` applies it and records your reason (audited); if the code is wrong, `/eval REQ-002 --fix "<hint for the code>"` |
@@ -301,10 +303,11 @@ The eval sandbox has Python 3.12, Node 22, Java 21, Chromium's system libraries 
 client tools (`psql`, `pg_dump`, `pg_restore`, major 18: they also work with older servers; build
 argument `PG_CLIENT_MAJOR`). It has no container runtime and no privileges.
 
-With a local agent (Claude Code, Codex, OpenCode) the repair follows the same rules:
+With a local agent (Claude Code, GPT Codex, OpenCode) the repair follows the same rules:
 - the agent package carries the failed checks, the hint and the rules
   (`repair_context.auto_eval`), since the canonical eval reports stay in the sandbox;
-- the agent writes directly, so the extension snapshots `test/` and `ci/` before the repair and
+- the agent writes directly, so the extension snapshots `test/`, `ci/`, the areas' test roots and the
+  quality configurations before the repair and
   submits what changed to `POST /v1/acceptance/amend` (with the previous content). Accepted
   amendments are audited; rejected changes and deleted files are restored
   (`↺ AUTO-EVAL ... restored`).

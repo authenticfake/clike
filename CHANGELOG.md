@@ -196,6 +196,14 @@ fast as before.
 
 ### Fixed
 
+- **The documentation says what the code does.** Every page was read against the code after the work of
+  this release: the README, the extension's README and the services' READMEs show the open-weight models, the
+  third local agent, the optional vector store and the new safeguards; statements that had gone false are
+  corrected — the default execution (`agent only`, not `prefer agent`), the GPT Codex agent's default model,
+  palette commands and endpoints that do not exist, an `Auto` execution the chat no longer offers, `"req"`
+  for plan.json's `reqs`, `/ragIndex` options it never had, `/adopt` described as not implemented, KIT write
+  roots without `root/` — and the missing settings, commands, endpoints and error codes are listed. The gate's
+  methodology-flags message no longer says "in MVP".
 - **A document read from the vector store is no longer longer than the original.** Rebuilt from its chunks, it
   repeated every overlap (about 10% more text, duplicated lines in a dependency's sources given to a KIT); the
   overlaps are now kept once, and new documents are read whole anyway.
