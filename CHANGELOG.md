@@ -141,6 +141,18 @@ fast as before.
   registered commands, MCP tools and every comparison with a string literal match a snapshot. Twenty unused
   imports of `extension.js` are gone.
 
+- **The chat's handler split out of `extension.js`.** The chat's message handler, one 3,100-line function with
+  every message type inside, now sends each type to a handler in its own module (`ext-chat-harper-run` for the
+  Harper phases, `ext-chat-harper-edd` for /eval and /gate, `ext-chat-project` for /init and /adopt,
+  `ext-chat-send`, `ext-chat-session`, `ext-chat-files`), and the chained runs (/autopilot, the auto-eval and
+  auto-gate loops, the /finalize verification) and the eval preparation moved to `ext-chat-runs` and
+  `ext-chat-eval-prep`. `extension.js` goes from 6,800 to 3,000 lines. The code moved is token for token the
+  code it was; the handlers read the chat's state through live getters, so a value changed elsewhere is never
+  read stale. Two new tests guard it: a golden trace of the chat (every message type delivered to the chat
+  opened against a stand-in VS Code API, with what the extension posts back, the dialogs, the requests and the
+  processes it would start recorded in order), and the contract between the chat and its handler modules (every
+  value a handler reads is provided, every value it assigns can be assigned).
+
 - **Project documents kept whole.** The orchestrator now keeps every indexed document as it is, in one SQLite
   file in CLike's state directory: reads by path (a dependency's sources for a KIT, the attachments of a phase)
   return the document exactly. Qdrant still starts with the stack for semantic search; when it cannot embed (it

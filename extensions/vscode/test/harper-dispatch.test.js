@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { extensionSource } = require('./helpers/extension-source');
 
 const {
   getHarperSlashCommandName,
@@ -134,7 +135,7 @@ test('extension guard blocks Harper slash text from generic sendChat messages', 
 
 test('webview and extension keep explicit Harper slash routing guards', () => {
   const chatUi = fs.readFileSync(path.join(__dirname, '..', 'chat-ui.js'), 'utf8');
-  const extension = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  const extension = extensionSource();
 
   assert.match(chatUi, /function dispatchHarperSlashText/);
   assert.ok(
@@ -145,7 +146,7 @@ test('webview and extension keep explicit Harper slash routing guards', () => {
 });
 
 test('Cancel stops a Harper phase: the eval/gate request, the --fix cycles and the local agents', () => {
-  const extension = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  const extension = extensionSource();
   const api = fs.readFileSync(path.join(__dirname, '..', 'api.js'), 'utf8');
   // the chat Cancel and MCP cancel_run share one stop
   assert.match(extension, /if \(msg\.type === 'cancel'\) \{\r?\n\s+const agents = cancelHarperWork\(\);/);

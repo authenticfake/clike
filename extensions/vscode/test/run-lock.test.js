@@ -2,16 +2,15 @@
 // of the run — cancel, error, early return — must release it, so it is released in a finally.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const { extensionSource, moduleSource } = require('./helpers/extension-source');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+const source = moduleSource('extension.js');
 
 test('the /eval and /gate run releases the lock in a finally', () => {
-  const start = source.indexOf("if (msg.type === 'harperEDD' )");
-  assert.ok(start > 0, 'harperEDD handler');
-  const end = source.indexOf("if (msg.type === 'ragIndex')", start);
-  const block = source.slice(start, end);
+  // the chat sends harperEDD to its handler (ext-chat-harper-edd.js), which holds the whole run
+  assert.match(source, /if \(msg\.type === 'harperEDD' \) \{\s*const handled = await handleHarperEDD\(chat, msg, turn\);/);
+  const block = moduleSource('ext-chat-harper-edd.js');
+  assert.ok(block.includes('async function handleHarperEDD(chat, msg, turn)'), 'harperEDD handler');
   const take = block.search(/harperRun\.hold\(\);\s*panel\.webview\.postMessage\(\{ type: 'busy', on: true \}\);\s*try \{/);
   assert.ok(take > 0, 'the lock is taken right before the try');
   const release = /\} finally \{[^}]*harperRun\.release\(\);\s*\}/.exec(block.slice(take));
@@ -22,7 +21,7 @@ test('the /eval and /gate run releases the lock in a finally', () => {
 });
 
 test("nobody replaces the chat's postMessage but the panel itself (listeners use chatTaps)", () => {
-  const swaps = source.match(/\.postMessage\s*=\s*(?!=)/g) || [];
+  const swaps = extensionSource().match(/\.postMessage\s*=\s*(?!=)/g) || [];
   assert.equal(swaps.length, 1, 'only the panel wraps its postMessage');
   assert.match(source, /panel\.webview\.postMessage = \(message, \.\.\.args\) => \{\s*chatTaps\.emit\(message\);/);
 });
@@ -33,9 +32,12 @@ test('an MCP run and the autopilot claim the run before any await', () => {
   const claim = mcp.indexOf("externalRun.tryAcquire('mcp'");
   assert.ok(check > 0 && claim > check, 'MCP claims after its checks');
   assert.ok(!/\bawait\b/.test(mcp.slice(check, claim)), 'no await between the check and the claim');
-  const auto = source.slice(source.indexOf('async function handleAutopilotCommand('), source.indexOf('async function startAutopilot('));
+  const runs = moduleSource('ext-chat-runs.js');
+  const auto = runs.slice(runs.indexOf('async function handleAutopilotCommand(chat, '), runs.indexOf('async function startAutopilot(chat, '));
   const autoClaim = auto.indexOf("externalRun.tryAcquire('autopilot')");
   assert.ok(autoClaim > 0, 'the autopilot claims the run');
-  assert.ok(!/\bawait\b/.test(auto.slice(auto.indexOf("if (autopilotRun) return refuse"), autoClaim)), 'no await before the claim');
+  const autoCheck = auto.indexOf('if (chat.host.autopilotRun) return refuse');
+  assert.ok(autoCheck > 0 && autoClaim > autoCheck, 'the autopilot checks, then claims');
+  assert.ok(!/\bawait\b/.test(auto.slice(autoCheck, autoClaim)), 'no await before the claim');
   assert.match(auto.slice(autoClaim), /try \{\s*return await startAutopilot\(msg, say, refuse\);\s*\} finally \{\s*releaseRun\(\);\s*\}/);
 });

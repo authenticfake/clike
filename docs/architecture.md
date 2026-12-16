@@ -58,8 +58,16 @@ Responsibilities:
 - runs Git helper flows and promotion helpers
 
 Key implementation files:
-- `extensions/vscode/extension.js` (activation, the chat handler, the MCP tools' dispatch, the run feeds), with
-  what it no longer holds in `ext-*.js`: `ext-output` (the shared output channel), `ext-settings` (the settings
+- `extensions/vscode/extension.js` (activation, the chat panel and its message dispatch, the MCP tools'
+  dispatch, the run feeds), with what it no longer holds in `ext-*.js`. The chat's handlers are in `ext-chat-*.js`:
+  `ext-chat-harper-run` (the Harper phases and the agent commands), `ext-chat-harper-edd` (/eval and /gate),
+  `ext-chat-project` (/init, /adopt), `ext-chat-send` (a message sent, Apply), `ext-chat-session` (the webview
+  ready, history, mode and model), `ext-chat-files` (attachments, RAG, the sandbox tools), `ext-chat-runs`
+  (/autopilot, the auto-eval and auto-gate loops, the /finalize verification), `ext-chat-eval-prep`. Each
+  handler takes `chat` (live getters on the chat's values; `chat.host` on `extension.js`'s), the message and
+  `turn` (the dispatch's values for that message); `test/chat-context` checks that every value a handler reads
+  or assigns is provided, and `test/chat-dispatch` keeps a golden trace of how the chat answers every message
+  type. The other modules: `ext-output` (the shared output channel), `ext-settings` (the settings
   snapshot `cfg()` and the agent and execution defaults), `ext-http` (calls to the services), `ext-session-log`,
   `ext-attachments`, `ext-files` (generated and candidate files), `ext-editor` (coding commands' editor work),
   `ext-rag` (what is indexed), `ext-mcp-tools` (the MCP tool list), `ext-phases` (local-agent phases, run
