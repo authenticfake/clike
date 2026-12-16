@@ -4,10 +4,14 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
-A review of the whole chain looked for every way a red eval could turn green without the code passing the
-locked tests. A model that takes the shortest path to green finds them sooner than a person: they are closed
-before cheaper models go behind the gate. Every rule runs on text CLike already reads, so eval and gate are as
-fast as before.
+## [1.12.0] — 2026-12-16 — Any model behind the same gate
+
+Open-weight models — on a hosted server, a model router or the developer's own machine — and a third local
+agent now run every Harper phase, so a project's sources can stay on the machine and a run can cost no tokens.
+Before letting cheaper models behind the gate, a review of the whole chain looked for every way a red eval
+could turn green without the code passing the locked tests: a model that takes the shortest path to green
+finds them sooner than a person, and they are closed. Every rule runs on text CLike already reads, so eval and
+gate are as fast as before, and faster where packages were installed again and again.
 
 ### Added
 
