@@ -543,7 +543,8 @@ Current configuration keys exposed by the extension include:
 - `clike.chat.maxInMemoryMessages` — default `50`
 - `clike.chat.persistDir` — default `.clike/sessions`
 - `clike.chat.autoWriteGeneratedFiles` — default `true`
-- `clike.agentChat.approvals` — default `ask`
+- `clike.agentChat.approvals` — default `auto` (no prompts; writes outside `generated/` reported after the run);
+  `ask` asks before each edit or command
 
 ### Execution / local agent
 

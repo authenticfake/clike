@@ -66,10 +66,11 @@ With execution = agent, the chat **is** a conversation with Claude Code, GPT Cod
 - Free is read-only (questions only). Coding and **Harper free text** let the agent also create
   files, only under `generated/<id>/` (e.g. in Harper: "create a script that computes N!"); the
   Harper artifacts (SPEC, PLAN, KIT, ...) change only through the phase commands;
-- in **Coding** and **Harper**, every edit and command waits for your choice (**Allow**, **Allow all this turn**,
-  **Deny**) and writes outside `generated/` are denied without asking. Claude Code asks through
-  CLike, Codex runs through `codex app-server`. `clike.agentChat.approvals = auto` turns the
-  questions off (edits under `generated/` then run without asking). OpenCode does not ask: it
+- in **Coding** and **Harper** the agent works without asking (`clike.agentChat.approvals = auto`, the
+  default); after the run CLike checks what it wrote: files changed outside `generated/` are reported in
+  the chat, sensitive ones (git hooks, agent settings, CI) fail the run. With `ask`, every edit and command
+  waits for your choice (**Allow**, **Allow all this turn**, **Deny**) and writes outside `generated/` are
+  denied without asking (Claude Code asks through CLike, Codex runs through `codex app-server`). OpenCode does not ask: it
   writes only under `generated/<id>/`, runs no commands, fetches nothing, and is refused elsewhere
   (the workspace must be a Git repository; elsewhere every write is refused).
 

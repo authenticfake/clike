@@ -214,7 +214,7 @@ function cfg() {
     finalizeLocalCheck: c.get('finalize.localCheck', 'ask'),
     finalizeLocalCheckTimeoutMinutes: c.get('finalize.localCheckTimeoutMinutes', 30),
     autoEvalAfterKit: c.get('autoEval.afterKit', false),
-    agentChatApprovals: c.get('agentChat.approvals', 'ask'),
+    agentChatApprovals: c.get('agentChat.approvals', 'auto'),
     kitAcceptanceFirst: c.get('kit.acceptanceFirst', false),
     
     localAgentEnabled: c.get('localAgent.enabled', true),

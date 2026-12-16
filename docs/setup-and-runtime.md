@@ -273,7 +273,8 @@ Current extension settings include:
 
 ### Execution
 - `clike.execution.defaultPreference`
-- `clike.agentChat.approvals` (`ask`) — approvals of the agent chat's edits and commands
+- `clike.agentChat.approvals` (`auto`) — approvals of the agent chat's edits and commands: `auto` asks nothing and
+  checks the writes after the run, `ask` asks before each one
 
 ### Eval, gate, finalize
 - `clike.eval.regression` (`true`), `clike.gate.strictWarnings` (`false`), `clike.gate.autoPromote` (`merge`)

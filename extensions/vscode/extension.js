@@ -994,6 +994,11 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
       timeoutMinutes,
       out,
       extraEnv: agentEnv,
+      // approvals off (auto): what the agent wrote is checked after the run as in the Harper phases —
+      // sensitive paths fail it, files outside the output root are reported (agent-write-guard.js).
+      // OpenCode is bounded by its own permissions; with approvals each write was already asked.
+      guardWrites: writable && !approvals && executorId !== 'opencode',
+      allowedRoots: writable && pkg.output_root ? [String(pkg.output_root)] : [],
       onSpawn: (child) => {
         agentChild = child;
         if (typeof onSpawn === 'function') onSpawn(child);
@@ -1017,6 +1022,8 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
 
   const stdout = agentResult.stdout || '';
   const stderr = agentResult.stderr || '';
+  // files the agent changed outside the output root (approvals off): the chat says which
+  const outsideWrites = (agentResult.writes && agentResult.writes.outside) || [];
 
   // Determine the model actually used. Claude reports it in the JSON envelope
   // (authoritative, also reflects any fallback model); Codex has no machine
@@ -1038,7 +1045,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
     const synthesis =
       `Generated ${paths.length} file(s) under ${pkg.output_root}/:\n` +
       paths.map(p => '- ' + p).join('\n');
-    return { mode, badge, model: usedModel, synthesis, stdout, sessionId, files: paths.map(p => ({ path: p })) };
+    return { mode, badge, model: usedModel, synthesis, stdout, sessionId, files: paths.map(p => ({ path: p })), outsideWrites };
   }
 
   // free (Q&A) and harper: the answer text; harper also lists the files it wrote.
@@ -1049,7 +1056,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
     const synthesis = `${executorLabel} answered locally${usedModel ? ` using ${usedModel}` : ''}${where} (exit=${agentResult.exitCode}).`;
     return {
       mode, badge, model: usedModel, answer: answer || synthesis, synthesis, stdout, sessionId,
-      files: harperFiles.map(p => ({ path: p })),
+      files: harperFiles.map(p => ({ path: p })), outsideWrites,
     };
   }
   if (!answer) {
@@ -1059,7 +1066,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   }
   const modelSuffix = usedModel ? ` using ${usedModel}` : '';
   const synthesis = `${executorLabel} answered locally${modelSuffix} (read-only, exit=${agentResult.exitCode}).`;
-  return { mode, badge, model: usedModel, answer, synthesis, stdout, sessionId };
+  return { mode, badge, model: usedModel, answer, synthesis, stdout, sessionId, outsideWrites };
 }
 
 // ---- Helpers for apply & path context ----

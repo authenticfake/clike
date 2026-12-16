@@ -2166,7 +2166,7 @@ async function runLocalAgentSync({
   const timeoutMs = Math.max(1, Number(timeoutMinutes || 20)) * 60 * 1000;
 
   // E1: the run's real footprint, whatever the phase collects afterwards (agent-write-guard.js)
-  // (Harper phases; a chat with the agent is the developer's own session and is not guarded)
+  // (Harper phases, and the writable agent chat when its approvals are off)
   const writeGuard = guardWrites ? agentWriteGuard.snapshot(workspaceRootUri.fsPath) : null;
   const inspectWrites = () => {
     if (!writeGuard) return { changed: [], sensitive: [], restored: [], outside: [] };

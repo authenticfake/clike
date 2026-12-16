@@ -466,7 +466,10 @@ path rule needs the workspace to be a Git repository; elsewhere every write is r
   root, mirroring the cloud generation layout.
 - The chat bubble shows the agent badge plus the generated-file list; the files
   are already on disk and are clickable in the **Files** tab (no Apply step).
-- **Approvals** (`clike.agentChat.approvals`, default `ask`): each edit and
+- **Approvals** (`clike.agentChat.approvals`, default `auto`): with `auto` the agent works without asking
+  (Claude Code in acceptEdits, Codex in its sandbox) and, after the run, CLike checks what it wrote as in the
+  Harper phases: files changed outside `generated/<id>/` are reported in the chat, sensitive ones (git hooks,
+  agent settings and hooks, CI workflows) fail the run. With `ask`, each edit and
   command waits for **Allow** / **Allow all this turn** / **Deny** in VS Code
   (closing the dialog denies); writes outside `generated/<id>/` are denied
   without asking. Claude Code runs with `--permission-mode default` and

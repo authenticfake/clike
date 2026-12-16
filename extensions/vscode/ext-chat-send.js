@@ -217,6 +217,14 @@ async function handleSendChat(chat, msg, turn) {
         }
         // Live bubble label: agent badge plus the model actually used.
         const liveBadge = localOut.model ? `${localOut.badge} · ${localOut.model}` : localOut.badge;
+        // approvals off: files the agent changed outside the output root, said once (CLike never commits them)
+        const outside = Array.isArray(localOut.outsideWrites) ? localOut.outsideWrites : [];
+        if (outside.length) {
+          const shown = outside.slice(0, 12).join(', ') + (outside.length > 12 ? `, … (${outside.length} in all)` : '');
+          panel.webview.postMessage({ type: 'echo', message:
+            `⚠ ${localOut.badge} also changed files outside generated/: ${shown}. Review them (git status); ` +
+            'clike.agentChat.approvals = ask makes the agent ask before each edit and denies writes there.' });
+        }
         if (localOut.mode === 'coding') {
           // Clean bubble (agent badge + file list), Files tab populated and
           // active. Files are already on disk, so no Apply/base64 preview.

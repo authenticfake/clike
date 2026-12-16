@@ -4,6 +4,14 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
+### Changed
+
+- **The agent chat no longer asks before each edit or command** (`clike.agentChat.approvals` now `auto` by
+  default). In Coding mode and Harper free text, Claude Code and GPT Codex work without prompts; after the run
+  CLike checks what they wrote, as in the Harper phases: files changed outside `generated/` are reported in
+  the chat, sensitive ones (git hooks, agent settings and hooks, CI workflows) fail the run. `ask` restores
+  a question per edit or command.
+
 ### Fixed
 
 - **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
