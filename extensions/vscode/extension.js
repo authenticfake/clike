@@ -922,7 +922,9 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   let streamResult = null;
   let streamError = '';
   let sessionId = (session && session.id) || '';
+  let toolEvents = 0;
   const handleEvent = (event) => {
+    if (event.kind === 'tool') toolEvents += 1;
     if (event.kind === 'session') sessionId = event.id;
     if (event.kind === 'result') streamResult = event;
     if (event.kind === 'error') streamError = event.text;
@@ -1055,6 +1057,11 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
     if (!paths.length) {
       const blocked = classifyBlockedLocalAgentOutput({ stdout, stderr });
       if (blocked) throw new Error(`${blocked.code}: ${blocked.message}`);
+      // a model that only wrote text (it imitated an earlier answer instead of using its write tool)
+      if (!toolEvents) {
+        throw new Error(`${executorLabel} replied with text only and wrote no file: the model did not use its write tool. ` +
+          'Send the request again, or start without the earlier turns (＋ New chat), or choose a stronger model (Agent model).');
+      }
       throw new Error(`${executorLabel} completed without generating any files under ${pkg.output_root}/.`);
     }
     const synthesis =

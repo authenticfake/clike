@@ -29,6 +29,13 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   `generated/<id>/` folder; an agent that edited a file of an earlier message (another folder under
   `generated/`) was refused — a smaller local model retried for minutes and the run ended with no file. The
   agents may now write anywhere under `generated/`, and the chat lists the files of the run wherever they are.
+- **An agent that answers with text only says so.** A model that wrote no file because it did not use its
+  write tool (a smaller local model, or one imitating CLike's summary of an earlier turn) now gets a clear
+  message with what to do (send again, start a new chat, choose a stronger model). In the history sent to the
+  agent, CLike's summary of an earlier Coding turn reads as a note, not as an answer to copy.
+- **An eval environment left half-made is made again.** A run cancelled while the sandbox created a REQ's
+  Python environment left it without pip, and every later eval and gate of that REQ failed with "No module
+  named pip". An environment without pip is now created again.
 - **Attachments survive a change of agent.** `/agent-default`, `/agent-model` and `/agent-session` no longer
   take the files attached (they use none) nor clear them: attach, switch the agent, then `/idea` keeps them.
 - **`/status`, `/where` and `/switch` answer in the chat.** They wrote only to the history, seen after the

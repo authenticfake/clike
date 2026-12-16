@@ -69,7 +69,13 @@ async function handleSendChat(chat, msg, turn) {
   : historyForThisModel;
 
  
-  const messages = source.map(b => ({ role: b.role, content: b.content }));
+  // CLike's own summary of an agent's Coding turn ("Generated N file(s) under …") is a note, not an answer to
+  // imitate: a smaller model copied it as its reply instead of writing the files
+  const asNote = (text) => {
+    const m = /^Generated (\d+) file\(s\) under ([^\n]+?)\/?:\n([\s\S]*)$/.exec(String(text || ''));
+    return m ? `[CLike note: in that turn the agent wrote these files on disk: ${m[3].replace(/^- /gm, '').split('\n').filter(Boolean).join(', ')}]` : text;
+  };
+  const messages = source.map(b => ({ role: b.role, content: b.role === 'assistant' ? asNote(b.content) : b.content }));
   const projectId = getProjectId();
   const { orchestratorUrl, routes } = cfg();
   try { 

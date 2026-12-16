@@ -2709,6 +2709,12 @@ class EvalRunner:
             return venv_dir / "Scripts" / "python.exe"
         return venv_dir / "bin" / "python"
 
+    def _venv_has_pip(self, venv_dir: Path) -> bool:
+        """pip installed in the venv (its package in site-packages): a complete `python -m venv`."""
+        if os.name == "nt":
+            return (venv_dir / "Lib" / "site-packages" / "pip").is_dir()
+        return any(p.is_dir() for p in (venv_dir / "lib").glob("python*/site-packages/pip"))
+
     def _venv_bin(self, venv_dir: Path) -> Path:
         if os.name == "nt":
             return venv_dir / "Scripts"
@@ -2769,6 +2775,11 @@ class EvalRunner:
         venv_dir = self._venv_dir(req_id)
         venv_py = self._venv_python(venv_dir)
         cases: List[EvalCase] = []
+
+        # A venv left half-made (a run cancelled while `python -m venv` was installing pip) has its python but
+        # no pip: every later eval and gate failed on "No module named pip". It is made again.
+        if venv_py.exists() and not self._venv_has_pip(venv_dir):
+            shutil.rmtree(venv_dir, ignore_errors=True)
 
         if not venv_py.exists():
             try:
