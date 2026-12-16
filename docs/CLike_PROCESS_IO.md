@@ -15,7 +15,7 @@ Current runtime split:
 |---|---|
 | **VS Code Extension** | Chat UX, slash commands, workspace file collection, local file writes, local-agent actuation, Git promotion, extension operational MCP server. |
 | **Orchestrator** | Harper control plane, phase message composition (prompts in `orchestrator/phases/`), project context sources, RAG APIs, local-agent package generation, local-agent result normalization, canonical eval/gate endpoints (run in the isolated eval sandbox), service/read-only MCP server. |
-| **Gateway** | Model routing, provider calls (OpenAI, Anthropic, Ollama through its OpenAI-compatible API), embeddings, Harper phase execution of the `composed_messages` the orchestrator sends, telemetry APIs. |
+| **Gateway** | Model routing, provider calls (the cloud providers, Ollama, and any OpenAI-compatible server through the `openai_compatible` kind: a hosted open-weight API, a model router, a local inference server), embeddings, Harper phase execution of the `composed_messages` the orchestrator sends, telemetry APIs. |
 | **Local Agent Executors** | Optional non-interactive execution through **Claude Code**, **GPT Codex** or **OpenCode** for compatible local flows. They are actuators, not final gate authorities. |
 | **Human Harper Orchestrator** | Final product/engineering authority. Approves scope, reviews outputs, runs/accepts evidence, and controls promotion. |
 
@@ -43,6 +43,7 @@ Each phase lists **Inputs**, **LLM / Agent Responsibilities**, **Outputs**, and 
 
 **Outputs**
 - `docs/harper/IDEA.md`
+- The project inputs under `docs/harper/inputs/` (`REQUIREMENTS.md`, `EDGE_CASES.md`, `JOURNEYS.md`, `TEST_SCENARIOS.md`, `DECISIONS.md`, `COVERAGE.md`)
 
 **Consumers**
 - `/spec`
@@ -160,10 +161,12 @@ runs/kit/<REQ-ID>/src/                # Candidate source files
 runs/kit/<REQ-ID>/test/               # Candidate tests
 runs/kit/<REQ-ID>/ci/LTC.json         # Machine-readable validation contract
 runs/kit/<REQ-ID>/ci/HOWTO.md         # Human-readable execution recipe
-runs/kit/<REQ-ID>/ci/requirements.txt # Optional REQ-local tooling/deps
+runs/kit/<REQ-ID>/ci/requirements.txt # Python KITs: REQ-local tooling/deps
 runs/kit/<REQ-ID>/ci/FILE_REQUIREMENTS.json, ci/TARGET_CONTRACT.json  # written by CLike from the plan
 runs/kit/<REQ-ID>/docs/README_<REQ-ID>.md
 runs/kit/<REQ-ID>/docs/KIT_<REQ-ID>.md
+runs/kit/<REQ-ID>/docs/ACCEPTANCE.json   # required: criterion → blocking checks
+runs/kit/<REQ-ID>/root/               # repository-root deliverables (scripts/, deploy/, root manifests)
 runs/kit/<REQ-ID>/docs/AGENT_EXECUTION_CONTEXT.json  # local-agent package context when used
 ```
 
@@ -244,18 +247,20 @@ Supported execution preferences:
 
 | Value | Meaning |
 |---|---|
-| `auto` | CLike chooses the normal path. |
 | `cloud_only` | Force cloud/provider path. |
 | `prefer_local_agent` | Prefer local agent when supported and available; fallback can occur. |
-| `local_agent_only` | Require local agent; fail if unavailable or unsupported. |
-| `hybrid` | Allow local-agent-assisted execution where supported. |
+| `local_agent_only` | Require local agent; fail if unavailable or unsupported (default of `clike.execution.defaultPreference`). |
 
 Legacy values are normalized at runtime:
 
 | Legacy | Current |
 |---|---|
+| `auto` | `cloud_only` |
+| `hybrid` | `prefer_local_agent` |
 | `prefer_claude_code` | `prefer_local_agent` |
 | `claude_code_only` | `local_agent_only` |
+
+With `routing.never_send_source_to_cloud` in the catalog, a cloud model is refused (`409 source_stays_local`) and nothing is sent: a fallback reaches only a local model.
 
 ### 3.2 Supported Executors
 
@@ -287,13 +292,15 @@ The extension is allowed to:
 4. collect candidate artifacts from `runs/kit/<REQ-ID>/...`;
 5. post results to `/local-agent/complete`.
 
+`/local-agent/complete` refuses a KIT without the outputs a cloud KIT must deliver (`ci/LTC.json`, `ci/HOWTO.md`, `docs/ACCEPTANCE.json`, the README and KIT docs). Only the agent flags CLike knows are used, never wider permissions from the package. The worktree is compared before and after every agent run of a Harper phase: a write to a path that runs code later (git hooks, CI workflows, agent settings, MCP server lists) fails the run; other files outside the phase are listed and never committed by CLike.
+
 The extension is not allowed to reinterpret the Harper contract or promote files directly as part of local-agent execution.
 
 ### 3.4 Local-Agent Hard Rules
 
 In `/kit`, local agents must:
 
-- write only under `runs/kit/<REQ-ID>/src`, `runs/kit/<REQ-ID>/test`, `runs/kit/<REQ-ID>/ci`, and `runs/kit/<REQ-ID>/docs`;
+- write only under `runs/kit/<REQ-ID>/src`, `runs/kit/<REQ-ID>/test`, `runs/kit/<REQ-ID>/ci`, `runs/kit/<REQ-ID>/docs`, and `runs/kit/<REQ-ID>/root` (repository-root deliverables; not in the acceptance stage);
 - never modify canonical `src/`, `test/`, `tests/`, `docs/harper/PLAN.md`, or `docs/harper/plan.json`;
 - never run Git commands;
 - inspect `PLAN.md`, `plan.json`, dependency KITs, canonical source roots, and canonical test roots before generating;
@@ -329,7 +336,7 @@ POST /v1/eval/run
 ```
 
 **Engine**
-- The LTC commands, run in the `eval-sandbox` container (no credentials, no LLM) on a workspace composed from the canonical tree, the dependency KITs and the candidate KIT.
+- The LTC commands, run in the `eval-sandbox` container (no credentials, no LLM) on a workspace composed from the canonical tree, the dependency KITs and the candidate KIT, with the package caches of every ecosystem shared on the eval volume; static checks (linters, type checkers, scans) run beside the other checks (`CLIKE_EVAL_PARALLEL_STATIC`, default 2).
 
 **Inputs**
 - `profile`: validation profile.
@@ -615,6 +622,7 @@ POST /v1/rag/search
 POST /v1/rag/fetch
 POST /v1/rag/fetch_by_paths
 POST /v1/rag/purge
+POST /v1/rag/sources
 ```
 
 ### 10.3 RAG in Harper
@@ -674,6 +682,9 @@ Supported operational tools:
 - `harper_next_action`
 - `harper_run_phase`
 - `harper_run_status`
+- `harper_init`
+- `cancel_run`
+- `harper_autopilot`
 - `eval_run`
 - `gate_check`
 - `harper_kit_next`
@@ -728,14 +739,16 @@ Promotion must never be confused with candidate generation.
 ```text
 GET  /health
 GET  /v1/models
+GET  /v1/agents/opencode/config
 POST /v1/chat
 POST /v1/generate
 POST /agent/code
 POST /v1/harper/idea|spec|plan|kit|eval|extend|finalize
 POST /v1/harper/local-agent/complete
-POST /v1/eval/run
+POST /v1/eval/run, /v1/eval/lock
+GET  /v1/eval/progress, /v1/eval/roots
 POST /v1/gate/check, /v1/gate/override
-POST /v1/acceptance/lock, /v1/acceptance/amend
+POST /v1/acceptance/lock, /v1/acceptance/amend, /v1/acceptance/accept
 GET  /v1/eval/tools, POST /v1/eval/tools/*
 POST /v1/rag/*
 MCP  /mcp
@@ -747,12 +760,14 @@ MCP  /mcp
 GET  /health
 GET  /v1/models
 GET  /v1/models/validate
+GET  /v1/providers
 POST /v1/chat/completions
 POST /v1/embeddings
 POST /v1/harper/run
 POST /v1/harper/telemetry
 GET  /v1/metrics/harper/ui
-GET  /v1/metrics/harper/files|projects|aggregate|series|top|raw
+GET  /v1/metrics/harper/files|projects|aggregate|series|top|raw|reqs
+POST /v1/metrics/login, /v1/metrics/logout
 ```
 
 ---

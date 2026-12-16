@@ -14,7 +14,9 @@ Open **CLike: Chat (Q&A / Harper / Coding)**.
 | **Harper** | the governed delivery process | IDEA → SPEC → PLAN → KIT → EVAL → GATE → FINALIZE |
 
 **Execution** (selector in the chat): *cloud* (the model chosen in the model selector, through the
-gateway) or *agent* (Claude Code / Codex / OpenCode on your machine). `/agent-model` shows what is in use.
+gateway) or *agent* (Claude Code / GPT Codex / OpenCode on your machine). `/agent-model` shows what is in use.
+A model on your machine, in either execution: [local model](local-model.md). Every model and agent answers
+in the language of your latest message.
 
 **Layout** (`clike.chat.theme`, or the Layout selector in the chat): the default **cockpit** keeps
 the chat on the left and, on the right, the mode, execution, models, agent, methodology (Harper or
@@ -50,7 +52,7 @@ commands.
 
 ### Talking to the agent directly
 
-With execution = agent, the chat **is** a conversation with Claude Code, Codex or OpenCode:
+With execution = agent, the chat **is** a conversation with Claude Code, GPT Codex or OpenCode:
 
 - each mode keeps one agent session: the next message resumes it, so the agent remembers the
   conversation (`/agent-session` shows the sessions, `/agent-session new` starts a fresh one);
@@ -67,7 +69,8 @@ With execution = agent, the chat **is** a conversation with Claude Code, Codex o
   **Deny**) and writes outside `generated/` are denied without asking. Claude Code asks through
   CLike, Codex runs through `codex app-server`. `clike.agentChat.approvals = auto` turns the
   questions off (edits under `generated/` then run without asking). OpenCode does not ask: it
-  writes only under `generated/<id>/`, runs no commands, fetches nothing, and is refused elsewhere.
+  writes only under `generated/<id>/`, runs no commands, fetches nothing, and is refused elsewhere
+  (the workspace must be a Git repository; elsewhere every write is refused).
 
 ## 2. A first Harper project
 
@@ -112,7 +115,9 @@ are small IDEAs to start with.
 
 ## 3. What CLike guarantees
 
-- **Tests are locked** at the first eval: a repair cannot weaken them. If a test is itself wrong
+- **Tests are locked** at the first eval: a repair cannot weaken them, nor the commands of the checks
+  that run them, nor add a test-runner hook (a `conftest.py` hook, a runner configuration that leaves
+  tests out) that changes the verdict. If a test is itself wrong
   (Python or JS/TS), the repair fixes the test (assertions unchanged) and the gate asks for your review.
 - **The test environment is created for you**: sessions, ids, a disposable PostgreSQL database per
   REQ and the services of other REQs (e.g. the API of REQ-001 for the integration tests of
@@ -130,7 +135,7 @@ are small IDEAs to start with.
 
 | Setting / command | Effect |
 |---|---|
-| `/eval REQ --accept "reason"` | accept, audited, a deliberate edit of the REQ's locked tests or `ci/LTC.json` (nothing weakened) without a new `/kit` |
+| `/eval REQ --accept "reason"` | accept, audited, a deliberate edit of the REQ's locked tests or `ci/LTC.json` (nothing weakened), or a test-runner hook you added after the lock (`hook_added`), without a new `/kit` |
 | `/eval REQ --fix ["hint"]` | auto-eval: up to `clike.autoEval.maxCycles` (2) governed repairs, plus `clike.autoEval.extraCyclesOnProgress` (3) while the failures decrease; rerun to continue, the hint guides the fix |
 | `clike.autoEval.afterKit` | auto-eval after every `/kit` |
 | `/autopilot [N]`, `clike.autopilot.quotaWaitMinutes` (30), `clike.autopilot.quotaRetries` (8) | every REQ unattended (`/kit` → `/eval --fix` → `/gate`); parks a REQ that needs you, waits and retries on a provider quota; `/autopilot stop`, `/autopilot status` |
@@ -183,6 +188,8 @@ the repairs. Overrides, promotion and git are not exposed. Codex: approve the CL
 | "No local agent is available" | install/log in `claude`, `codex` or `opencode`, or switch execution to cloud |
 | `Harper <phase> failed: output_truncated` | the model stopped at its output limit and nothing was written: run the phase again with a model that has a larger output limit, or split the REQ |
 | `LOCAL_AGENT_SENSITIVE_WRITE` | the agent wrote a file that runs code later unattended (git hooks, editor tasks, agent settings, MCP lists, CI workflows…) or a test-runner hook outside the KIT: the run is not used and git's own files are restored; review the listed files (`git status`) before you run the phase again ([details](local-agents.md#what-the-agent-wrote-wherever-it-wrote-it)) |
+| `409 source_stays_local` | the catalog's `routing.never_send_source_to_cloud` refused a cloud model and nothing was sent: choose a local catalog model ([local model](local-model.md)) or the agent execution |
+| `LOCAL_AGENT_MODEL_INVALID` | the agent's model is not one it accepts: the error names the closest one; choose it with `/agent-model list` |
 | An answer from the agent seems to forget the conversation | `/agent-session` — a failed resume starts a new session |
 | Browser (Playwright) checks are slow the first time | Chromium is downloaded on first use in the sandbox |
 | `EVAL BLOCKED — missing in docker/eval.env` | set the named value in `docker/eval.env` and rebuild; `EVAL BLOCKED — CLike cannot create yet` → `/eval REQ --fix` declares it |

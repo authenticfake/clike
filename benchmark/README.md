@@ -55,8 +55,9 @@ agent CLI runs in the workspace with its own login, results validated by `/local
 orchestrator/.venv/bin/python benchmark/run_benchmark.py --runner agent --executor claude_code --max-reqs 2
 ```
 
-With `--executor opencode --agent-model clike/<name>`, OpenCode runs on a local model of the catalog, which the
-runner passes to it as the extension does (nothing to configure in OpenCode).
+With `--executor opencode --agent-model clike/<name>`, OpenCode runs on a local model of the catalog
+([local model](../docs/local-model.md)), which the runner passes to it as the extension does (nothing to
+configure in OpenCode).
 
 Several catalog models on the same projects, side by side (cloud runner; open-weight models are
 catalog entries like any other, see [setup and runtime](../docs/setup-and-runtime.md)):

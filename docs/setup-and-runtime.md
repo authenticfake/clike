@@ -44,8 +44,9 @@ There is no `--reload` in containers: rebuild the images after code changes.
 `eval-sandbox` runs the LTC commands of eval/gate (they are authored by models during `/kit`).
 It holds no credentials (it refuses to start if any are present), lives only on the dedicated
 `evalnet` network (it cannot reach the gateway or Qdrant), runs non-root on a read-only root
-filesystem with a 1 GB tmpfs `/tmp` and its work dirs (venvs, `node_modules`, npm cache,
-Playwright browsers) on the `eval_work` volume (`CLIKE_EVAL_BASE_DIR=/var/clike-eval`), all capabilities dropped and resource limits, and sees the
+filesystem with a 1 GB tmpfs `/tmp` and its work dirs (venvs, `node_modules`, Playwright browsers) and the
+package caches of every ecosystem (pip, uv, npm, Go, Maven, Gradle, NuGet, Cargo — shared by every eval and
+regression; a value the KIT sets itself wins) on the `eval_work` volume (`CLIKE_EVAL_BASE_DIR=/var/clike-eval`), all capabilities dropped and resource limits, and sees the
 projects directory read-only. Egress is allowed so that dependency installs work; for offline
 evaluation (dependencies already available) start the stack with:
 
@@ -54,6 +55,11 @@ podman-compose -f docker-compose.yml -f compose.eval-offline.yml up -d
 ```
 
 The sandbox runs with an init (`init: true`) that reaps the processes the checks orphan.
+
+The results the judge keeps between runs on that volume (the "already failing" checks of the promoted tree,
+the regressions kept for reuse) are sealed with a key that exists only in the sandbox process's memory: a
+file it did not write is ignored and the checks run again. A restart of the sandbox forgets them, so the first
+eval after it runs those checks again.
 
 ### Eval tools
 `eval-tools` installs the native tools an eval needs (`orchestrator/eval_tools_catalog.yaml`:
@@ -73,6 +79,7 @@ Gate integrity state (acceptance locks, override audit log) lives in `docker/run
 
 ### Ollama (optional)
 Started only with `podman-compose --profile ollama up -d`; an init container ensures `nomic-embed-text` is present.
+A local chat model can also run outside the stack, on any platform: [local model](local-model.md).
 
 ### Documents and Qdrant
 The orchestrator keeps the indexed documents whole in `CLIKE_STATE_DIR/rag/documents.sqlite`: reads by
@@ -88,7 +95,12 @@ no embeddings).
   `/health` requires `Authorization: Bearer <token>`. Without it the services answer `503`.
 - `CLIKE_ALLOWED_HOSTS` — optional override of accepted `Host` names
   (default `localhost,127.0.0.1,::1,gateway,orchestrator`).
-- provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …).
+- provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …, and the `*_API_KEY` an OpenAI-compatible
+  catalog entry names).
+- `CLIKE_VECTOR_STORE` — `local` runs without Qdrant (documents kept whole, keyword search).
+- `CLIKE_TELEMETRY_DUMP_RETENTION_DAYS` — full prompts, raw provider answers and rejected artifacts
+  (`prompt_debug/`, `llm_provider_raw/`, `clike_raw/`, `rejected/`): kept for 30 days by default;
+  `0` keeps them (read by the gateway).
 
 ### Compose (`docker/.env`)
 - `CLIKE_PROJECTS_DIR` — host folder containing your projects; mounted read-only at the same path
@@ -108,6 +120,9 @@ no embeddings).
 - `CLIKE_EVAL_ALLOWED_ROOTS` — additional allowed roots (path-separator list).
 - `CLIKE_ALLOW_INLINE_LTC` — `1` to accept inline-only LTC profiles (default: the workspace profile
   file is authoritative).
+- `CLIKE_EVAL_REGRESSION_WORKERS` (`auto`: what the sandbox's memory and CPUs sustain, at most 4; a number up
+  to 8) and `CLIKE_EVAL_PARALLEL_STATIC` (2, `0` = in sequence) — promoted REQs regressed at the same time,
+  and the REQ's static checks run beside its tests.
 
 ### Orchestrator
 - `CLIKE_CLOUD_MAX_PROMPT_CHARS` — largest cloud prompt CLike sends (default `600000` chars, about
@@ -137,11 +152,6 @@ Important environment variables in compose:
 - `HARPER_TELEMETRY_DIR=/workspace/telemetry`
 - `CLIKE_TELEMETRY_RETENTION_DAYS` — delete every telemetry file, cost records included, older than N
   days; unset or `0` keeps the cost records (default).
-- `CLIKE_TELEMETRY_DUMP_RETENTION_DAYS` — full prompts, raw provider answers and rejected artifacts
-  (`prompt_debug/`, `llm_provider_raw/`, `clike_raw/`, `rejected/`): kept for 30 days by default;
-  `0` keeps them.
-- OpenAI Responses calls are sent with `store: false`: the provider does not keep the request and its
-  answer for later retrieval (CLike never reuses a stored response).
 - `GATEWAY_DUMP_DIR=/app/runs/gateway_dumps`
 - `RAG_BASE_URL=http://orchestrator:8080/v1/rag`
 - `RAG_TOP_K=12`
@@ -162,6 +172,9 @@ It defines:
 - routing
 - scoring weights
 
+Calls to the Responses API are sent with `store: false`: the provider does not keep the request and its
+answer for later retrieval (CLike never reuses a stored response).
+
 ### Open-weight models (OpenAI-compatible servers)
 
 Any server that speaks the OpenAI chat API — a hosted open-weight API, a model router, a local inference
@@ -178,9 +191,9 @@ server — is one catalog entry of kind `openai_compatible`:
     enabled: true
     context_window: 131072
     max_output_tokens: 32768
-    pricing:
-      input_per_1k: 0.0003
-      output_per_1k: 0.0012
+    pricing:                         # from the server's price list
+      input_per_1k: <input price>
+      output_per_1k: <output price>
     license: apache-2.0              # read the model's license before using it for a customer
 ```
 
@@ -190,7 +203,7 @@ validator at start-up and on every call:
 - `api_key_env` names a provider key: `*_API_KEY`, never a `CLIKE_*` variable. It is required for a remote
   server; a local server without a key gets the placeholder `EMPTY`.
 - A remote `base_url` uses `https`. Plain `http` is accepted only for a local server: loopback, a private
-  address, `localhost`, `host.containers.internal`, or a single-label host such as a compose service
+  address, `localhost`, `host.containers.internal`, `host.docker.internal`, or a single-label host such as a compose service
   (`http://inference:8000/v1`). Link-local addresses are never local.
 - The URL carries no credentials, query or fragment.
 - Only an entry with `enabled: true` can be called; keep templates disabled.
@@ -231,6 +244,10 @@ Current examples include:
 - `local.codegen`
 - `cloud.codegen`
 
+With `routing.never_send_source_to_cloud: true`, only a local model (Ollama, or an OpenAI-compatible entry with
+`local: true` on a local `base_url`) receives Harper phases, chat and embeddings; a cloud model, chosen or
+routed, is refused with `409 source_stays_local` and nothing is sent.
+
 Current routing map includes:
 - `idea -> plan.fast`
 - `spec -> plan.fast`
@@ -265,6 +282,9 @@ Current extension settings include:
 - `clike.evalTools.install` (`ask` | `always` | `never`)
 - `clike.kit.acceptanceFirst` (`false`)
 - `clike.finalize.verify`, `clike.finalize.verifyMaxCycles` — `/finalize` solution verification
+- `clike.finalize.localCheck` (`ask` | `always` | `off`, machine), `clike.finalize.localCheckTimeoutMinutes`
+  (30) — the local check `/finalize` writes, run on this machine without your credentials; the time-out stops
+  everything it started
 
 ### Local agents
 - `clike.localAgent.enabled`
@@ -314,7 +334,7 @@ Automation is **off by default** (see [git-and-promotion.md](git-and-promotion.m
   SecretStorage (*CLike: Copy Extension MCP Token*)
 
 Security-relevant settings (service URLs, agent binaries/flags/permission and sandbox modes, MCP
-server, Git remote/push/auto-commit) are **machine-scoped**: a workspace cannot override them.
+server, Git remote/push/auto-commit, the `/finalize` local check) are **machine-scoped**: a workspace cannot override them.
 
 ## Local workspace assumptions
 
@@ -341,7 +361,8 @@ Useful runtime checks:
 A normal local startup sequence is:
 1. configure `.env` (provider keys, `CLIKE_API_TOKEN`) and `docker/.env` (`CLIKE_PROJECTS_DIR`)
 2. `cd docker && podman-compose up -d --build` (Qdrant, gateway, then orchestrator once the gateway
-   is healthy; add `--profile ollama` for local models)
+   is healthy; add `--profile ollama` for the Ollama runtime; a local chat model can run outside the
+   stack: [local model](local-model.md))
 3. in VS Code run *CLike: Set Service Token*
 4. open the CLike chat, fetch models and verify health from the extension
 5. initialize or switch the Harper project if needed

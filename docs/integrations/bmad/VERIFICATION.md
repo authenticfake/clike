@@ -238,7 +238,7 @@ handleEval -> /v1/eval/run -> EvalRunner.run_profile
 
 BMAD QA advisory can be attached only after canonical eval completes. It must not mutate `status`, `passed`, `failed`, `promotable`, `blocking_failures`, or gate-related fields.
 
-Gate remains CLike-owned. Verify that this command is rejected in the current MVP:
+Gate remains CLike-owned. Verify that this command is rejected in the current release:
 
 ```text
 /gate REQ-001 --methodology bmad --agent qa

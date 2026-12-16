@@ -24,8 +24,8 @@ from day one.
   tests, the areas' READMEs and `docs/`. You (or another agent) can keep working in the project
   while `/adopt` runs: in a git repository, the files that changed meanwhile are named in the chat
   and left exactly as they are.
-- **Work done outside CLike is fine.** A change committed without CLike is reconciled by
-  `/adopt --refresh`; it is never treated as an error.
+- **Work done outside CLike is fine.** A change committed without CLike is never treated as an error;
+  `/adopt --refresh` (being built) will reconcile it with the Harper documents.
 
 What CLike adds to the repository, and only this:
 
@@ -172,14 +172,14 @@ on. `/idea --extend` reads the folder of the release it targets as its requireme
 ones as history. One file per need reads best: what it is for, what changes, the acceptance criteria,
 what is out of scope.
 
-**Extending an existing module.** Name the area in the input (`Area: aigateway`) and say what changes
+**Extending an existing module.** Name the area in the input (`Area: gateway`) and say what changes
 in what it already does. Every new REQ gets its `area` (or `areas`, for a journey across modules); a
 change to behaviour a delivered REQ verifies becomes a `MODIFIED` REQ that amends it and declares the
 checks it supersedes, the rest are `ADDED` REQs through the module's existing seams.
 
 ```markdown
-# aigateway — token budget per tenant
-Area: aigateway
+# gateway — token budget per tenant
+Area: gateway
 ## What changes
 Today a call over the rate limit is slowed down; from this release, over the monthly budget it is refused (429).
 ## Acceptance
@@ -198,11 +198,11 @@ area.
 
 ```markdown
 # New module: notifications
-New area: notifications (folder notifications/, Python, the stack of aigateway)
+New area: notifications (folder notifications/, Python, the stack of gateway)
 ## Role
-Listens to the foundation events and notifies users on Teams and by e-mail.
+Listens to the platform events and notifies users by chat and e-mail.
 ## Interfaces
-- Consumes tenant.budget.warning (from aigateway).
+- Consumes tenant.budget.warning (from gateway).
 - Exposes GET/PUT /v1/users/{id}/preferences (called by the portal).
 ## Acceptance
 - A tenant.budget.warning event notifies the tenant admins.
@@ -213,13 +213,13 @@ CLike checks the plan: in a project of areas a new REQ without an area, an area 
 and no REQ declares, or a new area inside an existing one rejects the release (the documents are
 restored). A project without areas works as before: no area is asked.
 
-### 5. When the code moves outside CLike
+### 5. When the code moves outside CLike (being built)
 
 ```text
 /adopt --refresh
 ```
 
-Reconciles the Harper documents and the baseline with the code as it is now, and records the changes
+Will reconcile the Harper documents and the baseline with the code as it is now, and record the changes
 made outside CLike as known.
 
 ## A monorepo of several services

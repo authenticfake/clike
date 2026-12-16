@@ -82,7 +82,9 @@ One source, `.clike/skills/`:
   run (`clike.agentSkills.autoSync`) install the skills as native skills of the agents
   (`.claude/skills/`, `.agents/skills/`) in the open Agent Skills format, keep a CLike block of rules
   in `CLAUDE.md` and `AGENTS.md`, and add a guard hook that refuses writes to the REQ's tests and CI
-  during `/eval`. Skills and files CLike does not manage are never touched.
+  during `/eval`. Skills and files CLike does not manage are never touched. OpenCode reads the CLike
+  block of `AGENTS.md`; it is held by the permission configuration CLike gives it for the phase, and
+  every agent run is checked by comparing the worktree before and after it.
 - **Cloud** — the skills `/plan` selects for a REQ go into the prompt, every skill whole and its
   frontmatter once; a skill for other phases (a gate review) is listed, not rendered, in the KIT; a
   plan that names a skill folded into another gets its successor.

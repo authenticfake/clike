@@ -77,6 +77,8 @@ Common outputs:
 - `LTC.json`
 - `HOWTO.md`
 - candidate README / KIT docs
+- `docs/ACCEPTANCE.json` (criterion → blocking checks; required from every executor, a local agent
+  included)
 - `AGENT_EXECUTION_CONTEXT.json` in local-agent flows
 
 Entry:
@@ -149,7 +151,9 @@ only phase-specific differences are the expected outputs, allowed write paths,
 phase prompt, and phase validation.
 
 The write policy for these phases is narrow:
-- `/idea` writes only `docs/harper/IDEA.md`.
+- `/idea` writes `docs/harper/IDEA.md` and the project inputs under `docs/harper/inputs/`
+  (`REQUIREMENTS.md`, `EDGE_CASES.md`, `JOURNEYS.md`, `TEST_SCENARIOS.md`, `DECISIONS.md`,
+  `COVERAGE.md`).
 - `/spec` writes only `docs/harper/SPEC.md`.
 - `/plan` writes `docs/harper/PLAN.md` and `docs/harper/plan.json`, plus
   `docs/harper/lane-guides/<lane>.md` for each detected lane.
@@ -223,6 +227,9 @@ Current gate characteristics:
 - warnings (failed non-blocking checks) are reported but do not block unless strict
   (`clike.gate.strictWarnings`, `CLIKE_GATE_STRICT_WARNINGS=1`)
 - regression failures of promoted REQs block (`GATE_BLOCKED_REGRESSION`)
+- a test-runner hook added after the lock (a `conftest.py` hook, a runner configuration that leaves
+  tests out, `sitecustomize.py`) blocks the gate (`hook_added`; the developer may accept it with
+  `/eval REQ --accept "<why>"`, audited)
 - can update REQ status
 - participates in promotion decisions
 - may be linked with Git merge behavior through extension settings
@@ -258,7 +265,7 @@ offers to configure and start the solution on the developer's machine. See `comm
 
 ## Cloud and local agents get the same context
 
-A local agent (Codex, Claude Code, OpenCode) reads the workspace; a cloud model sees only its prompt. CLike
+A local agent (Claude Code, GPT Codex, OpenCode) reads the workspace; a cloud model sees only its prompt. CLike
 puts in the prompt what the local agent would read, bounded:
 
 - **KIT** (base, acceptance stage, follow-ups, repairs): TECH_CONSTRAINTS, IDEA, SPEC, the REQ and
@@ -277,7 +284,11 @@ puts in the prompt what the local agent would read, bounded:
   local KIT and FINALIZE packages as workspace copies.
 - A cloud run that cannot fit is refused with its size (`cloud_context_too_large`): see
   `CLIKE_CLOUD_MAX_PROMPT_CHARS` / `CLIKE_CLOUD_MAX_OUTPUT_CHARS` in `setup-and-runtime.md`; the
-  local agents have no such limit.
+  local agents have no such limit. An answer cut at the output limit is rejected
+  (`output_truncated`) on every provider, and nothing is written.
+- The rules that decide a KIT's verdict (acceptance format, MODIFIED/supersedes, where test support
+  goes, free ports, the sandbox's runtimes) are one text, in the local agent's package and in the
+  cloud prompt as its "KIT rules".
 
 ## History scope and core context
 

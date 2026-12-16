@@ -85,7 +85,8 @@ runs/kit/<REQ-ID>/src
 runs/kit/<REQ-ID>/test
 runs/kit/<REQ-ID>/ci
 runs/kit/<REQ-ID>/docs
-runs/kit/<REQ-ID>/reports
+runs/kit/<REQ-ID>/root      # repository-root deliverables (KIT)
+runs/kit/<REQ-ID>/reports   # eval pre-pass only
 ```
 
 ### Local Agent Actuator
@@ -155,6 +156,9 @@ Tools include:
 - `harper_next_action`;
 - `harper_run_phase`;
 - `harper_run_status`;
+- `harper_init`;
+- `cancel_run`;
+- `harper_autopilot`;
 - `eval_run` (optionally `fix`);
 - `gate_check`;
 - `harper_kit_next`;
@@ -259,6 +263,8 @@ The orchestrator normalizes:
 - stderr;
 - exit code;
 - generated files;
+- required outputs (the same as a cloud KIT: `ci/LTC.json`, `ci/HOWTO.md`, `docs/ACCEPTANCE.json`,
+  the README and KIT docs; checked against every path of the candidate);
 - warnings;
 - errors;
 - execution metadata.
@@ -306,15 +312,19 @@ It should not bypass the extension operational flow for phase execution.
 
 ## Gateway Capabilities
 
-The gateway abstracts cloud model providers.
+The gateway abstracts the model providers of the catalog.
 
-### Cloud Model Routing
+### Model Routing
 
-The gateway supports cloud model families such as:
+The gateway routes to:
 
-- OpenAI GPT models;
-- OpenAI Codex-oriented models;
-- Anthropic Claude models.
+- the cloud providers' models;
+- any OpenAI-compatible server (`openai_compatible`: a hosted open-weight API, a model router, a
+  local inference server), declared in the catalog;
+- a local model served by Ollama.
+
+With `routing.never_send_source_to_cloud` in the catalog, a cloud model is refused for Harper
+phases, chat and embeddings (`409 source_stays_local`); only a local model receives the source.
 
 It provides endpoints such as:
 
@@ -341,10 +351,10 @@ CLike has two execution frontiers:
 
 ```text
 Cloud frontier:
-Extension → Orchestrator → Gateway → OpenAI/Anthropic
+Extension → Orchestrator → Gateway → cloud providers / OpenAI-compatible servers / local model
 
 Local frontier:
-Extension → Orchestrator → Agent package → Extension actuator → Claude/Codex/OpenCode
+Extension → Orchestrator → Agent package → Extension actuator → Claude Code / GPT Codex / OpenCode
 ```
 
 The gateway owns the cloud frontier. The extension owns the local actuator frontier.
@@ -388,6 +398,13 @@ RAG can be reindexed using:
 
 Model 2 MCP tools can check whether docs are indexed and reindex when empty.
 
+### Document store
+
+Indexed documents are kept whole in one SQLite file in the orchestrator's state directory: a read
+by path (a dependency's sources for a KIT, the attachments of a phase) returns the document exactly.
+Qdrant adds semantic search and is optional: with `CLIKE_VECTOR_STORE=local` CLike searches by
+keywords, with no embeddings.
+
 ## Local Agent Capabilities
 
 CLike supports local software generation agents.
@@ -411,6 +428,8 @@ It may receive prompts through stdin or another configured prompt transport.
 OpenCode can execute the same local packages (`opencode run --format json`, prompt on stdin) on any
 model its configuration lists, CLike's local catalog models included, and answers the Free and Coding
 chat with each mode's permissions (no per-edit approvals: it is refused outside the output root).
+The catalog's local models reach OpenCode from the orchestrator (`GET /v1/agents/opencode/config`)
+each time it starts, with their sampling and limits; nothing is written in OpenCode's own files.
 
 ### Agent Restrictions
 
@@ -420,6 +439,8 @@ Agents must not:
 - modify `docs/harper/PLAN.md` or `docs/harper/plan.json` outside the phases that own them (PLAN,
   `/extend`, `/idea --extend`; delivered REQs stay read-only);
 - run Git commands;
+- write git hooks, CI workflows, agent settings or MCP server lists (the worktree is compared
+  before and after every run, and such a write fails it);
 - promote files;
 - decide final eval/gate pass status;
 - bypass the orchestrator.

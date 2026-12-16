@@ -212,8 +212,8 @@ This makes MCP useful as an informational surface for external agents or tools w
   (locked tests, gate, write rules, no overrides from MCP), one phase at a time: of two calls made at the same
   moment (two clients, or a client and the autopilot) one starts and the other is told that CLike is running
   another Harper phase.
-- CLike's own Harper agent runs load no MCP server (Claude: `--strict-mcp-config`): the eval checks
-  they need go through the file bridge, without token or network.
+- Claude Code's Harper runs load no MCP server (`--strict-mcp-config`); the eval checks every local
+  agent needs go through the file bridge, without token or network.
 
 
 ## Using CLike from Claude Code and Codex (H2)

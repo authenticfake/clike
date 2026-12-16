@@ -31,20 +31,20 @@ BMAD is not a hard dependency. CLike does not invoke the official BMAD package-r
 
 ## Execution Boundaries
 
-For cloud Harper runs, the orchestrator resolves the methodology context and sends it to Gateway. Gateway is cloud-only prompt composition. It renders the resolved methodology context into the cloud LLM prompt, but it does not resolve methodology identity and it is not a universal methodology prompt builder.
+For cloud Harper runs, the orchestrator resolves the methodology context and sends it to Gateway. Gateway composes the prompt for every model it routes, cloud or local (an OpenAI-compatible server). It renders the resolved methodology context into that prompt, but it does not resolve methodology identity and it is not a universal methodology prompt builder.
 
 ```text
-VS Code -> Orchestrator -> methodology resolver -> Gateway -> cloud LLM prompt
+VS Code -> Orchestrator -> methodology resolver -> Gateway -> model prompt
 ```
 
-For local-agent runs, the orchestrator resolves the same methodology context and injects it into the local-agent package. The package is the boundary that creates `AGENT_*_CONTEXT.json` and `AGENT_*_PROMPT.md` for Claude Code, Codex CLI or OpenCode. Local-agent prompt construction is not routed through Gateway.
+For local-agent runs, the orchestrator resolves the same methodology context and injects it into the local-agent package. The package is the boundary that creates `AGENT_*_CONTEXT.json` and `AGENT_*_PROMPT.md` for Claude Code, GPT Codex or OpenCode. Local-agent prompt construction is not routed through Gateway.
 
 ```text
-VS Code -> Orchestrator -> methodology resolver -> local_agent_package -> AGENT_*_CONTEXT / AGENT_*_PROMPT -> Claude Code, Codex CLI or OpenCode
+VS Code -> Orchestrator -> methodology resolver -> local_agent_package -> AGENT_*_CONTEXT / AGENT_*_PROMPT -> Claude Code, GPT Codex or OpenCode
 ```
 
-EvalRunner remains authoritative for eval. BMAD QA can attach operational advisory guidance after canonical eval, but it cannot decide pass/fail, change promotability, promote code, or affect gate. Gate is CLike-only and does not accept methodology authority in the current MVP.
+EvalRunner remains authoritative for eval. BMAD QA can attach operational advisory guidance after canonical eval, but it cannot decide pass/fail, change promotability, promote code, or affect gate. Gate is CLike-only and does not accept methodology authority in the current release.
 
 ## Roadmap Boundaries
 
-The current MVP does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA/Test Architect, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime. Those topics are documented as future roadmap areas only. Any future implementation must preserve CLike governance, controlled roots, auditability, dry-run or approval behavior where relevant, and the existing eval/gate authority model.
+The current release does not implement BMAD runtime execution, `npx bmad-method` runtime invocation, the BMAD importer, TEA/Test Architect, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime. Those topics are documented as future roadmap areas only. Any future implementation must preserve CLike governance, controlled roots, auditability, dry-run or approval behavior where relevant, and the existing eval/gate authority model.

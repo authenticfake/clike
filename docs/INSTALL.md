@@ -1,8 +1,8 @@
 # INSTALL
 
-How to install CLike on a developer machine: the services (orchestrator, gateway, eval sandbox,
-vector store), the VS Code extension, the optional local agents, and the MCP connections that let
-Claude Code and Codex use CLike.
+How to install CLike on a developer machine: the services (orchestrator, gateway, eval sandbox, and
+the vector store for semantic search, optional), the VS Code extension, the optional local agents and
+local model, and the MCP connections that let Claude Code and GPT Codex use CLike.
 
 ## 1. Requirements
 
@@ -11,7 +11,7 @@ Claude Code and Codex use CLike.
 | VS Code | 1.85 or newer | the CLike chat and commands |
 | Podman 5 + `podman-compose` (or Docker Compose v2) | — | the services |
 | Container VM memory | **at least 4 GB, 6 GB recommended** | eval sandbox (tests, browser e2e) |
-| Provider API keys | OpenAI and/or Anthropic | cloud execution |
+| Provider API keys | the cloud providers you use, or the key an OpenAI-compatible catalog entry names | cloud execution (a [local model](local-model.md) needs none) |
 | Claude Code CLI (`claude`), Codex CLI (`codex`) and/or OpenCode (`opencode`) | logged in | agent execution (optional) |
 | Node.js 22+, Python 3.12 + [`uv`](https://docs.astral.sh/uv/) | — | only to build or develop CLike |
 
@@ -38,10 +38,12 @@ cp docker/.env.example docker/.env   # where your projects live, sandbox memory 
 |---|---|---|
 | `.env` | `CLIKE_API_TOKEN` | a secret shared by the services and the extension: `openssl rand -hex 32` |
 | `.env` | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | the providers you use in cloud execution |
+| `.env` | the `*_API_KEY` an OpenAI-compatible catalog entry names | a hosted open-weight server (a local one needs none: [local model](local-model.md)) |
+| `.env` | `CLIKE_VECTOR_STORE` | `local` to run without the vector store (documents kept whole, keyword search) |
 | `docker/.env` | `CLIKE_PROJECTS_DIR` | the host folder that contains your projects (mounted read-only) |
 | `docker/.env` | `CLIKE_EVAL_SANDBOX_MEM_LIMIT` | below the VM memory: `3g` with a 6 GB VM, `1g` with 2 GB |
 | `docker/.env` | `CLIKE_EVAL_MIN_FREE_GB` | free space an eval needs on the eval volume: `10` (default; and at least 15%) |
-| `docker/.env` | `CLIKE_EVAL_REGRESSION_WORKERS` | promoted REQs regressed at the same time: `2` (default), `1` with a small VM or sandbox |
+| `docker/.env` | `CLIKE_EVAL_REGRESSION_WORKERS` | promoted REQs regressed at the same time: `auto` (default: what the sandbox's memory and CPUs sustain), a number up to 8, `1` with a small VM or sandbox |
 | `docker/.env` | `CLIKE_EVAL_PARALLEL_STATIC` | the REQ's static checks (lint, types, scans) run beside its tests: `2` (default), `0` = in sequence |
 
 Your projects live under `CLIKE_PROJECTS_DIR`: the eval sandbox reads them from there.
@@ -95,6 +97,7 @@ CLike runs Claude Code, Codex or OpenCode with **their own login** (never with t
 ```bash
 claude            # log in once (subscription), then exit
 codex login       # or an API key login
+opencode auth login   # only for OpenCode's own cloud providers; the catalog's models need none
 ```
 
 OpenCode uses its own providers (`opencode models` lists them); CLike's local catalog models appear

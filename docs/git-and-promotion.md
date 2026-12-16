@@ -264,3 +264,6 @@ The current sources justify making these rules explicit:
 - no assumption that candidate files are final until eval/gate and promotion
 - gate outcomes can deny promotion
 - promotion must stay artifact-aware and REQ-aware
+- the worktree is compared before and after every local-agent run of a Harper phase: a write to git
+  hooks or to git configuration that runs commands fails the run and git's own files are restored at
+  once; files outside the phase are listed in the chat and never committed by CLike

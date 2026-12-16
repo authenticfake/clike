@@ -21,7 +21,7 @@ const BMAD_PHASE_ROLES = {
   finalize: { defaultAgent: 'tech-writer', allowedAgents: ['tech-writer'] },
 };
 
-const GATE_METHODOLOGY_FLAGS_ERROR = 'Gate is CLike-owned. Methodology flags are not accepted for /gate in MVP.';
+const GATE_METHODOLOGY_FLAGS_ERROR = 'Gate is CLike-owned. Methodology flags are not accepted for /gate.';
 const HARPER_SLASH_COMMANDS = Object.freeze([
   'idea',
   'spec',

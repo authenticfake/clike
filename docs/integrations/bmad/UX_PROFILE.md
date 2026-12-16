@@ -8,7 +8,7 @@ The UX role is available during `spec`:
 /spec --methodology bmad --agent ux
 ```
 
-This command keeps CLike ownership of `SPEC.md` while asking the methodology profile to emphasize user experience. In the current MVP, SPEC UX is companion-only: it must not overwrite canonical `docs/harper/SPEC.md`. The role should help express who the user is, what journey they are completing, what states they encounter, what feedback they receive, and how errors or empty states should behave.
+This command keeps CLike ownership of `SPEC.md` while asking the methodology profile to emphasize user experience. In the current release, SPEC UX is companion-only: it must not overwrite canonical `docs/harper/SPEC.md`. The role should help express who the user is, what journey they are completing, what states they encounter, what feedback they receive, and how errors or empty states should behave.
 
 ## Companion UX Artifacts
 

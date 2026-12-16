@@ -30,7 +30,8 @@ This documentation reflects the current source tree in the inspected package and
 - `howto-mcp-bmad-claude.md` — from `/init` to `/finalize` with BMAD, driven by Claude Code through MCP
 - `api-reference.md` — endpoint census for orchestrator, gateway, and agent surfaces
 - `agent-operating-model.md` — developer→agent and agent→CLike operating models, methodology profiles
-- `architecture/ADOPT_AND_IDEA_EXTEND.md` — `/idea --extend` (implemented: release cascade of a delivered project with ADDED/MODIFIED/REMOVED requirements) and the `/adopt` proposal for brownfield repositories (not implemented)
+- `architecture/ADOPT_AND_IDEA_EXTEND.md` — `/idea --extend` (implemented: release cascade of a delivered project with ADDED/MODIFIED/REMOVED requirements) and `/adopt` for projects not built with CLike (both implemented; using them: `adopt.md`)
+- `adopt.md` — `/adopt`: an existing project brought into CLike in place, area by area
 - `development.md` — developer guide: local runs, tests, golden snapshots, lint baseline, hygiene, CI, rebuild, eval sandbox and **eval environment** (`docker/eval.env`, provisioned variables, test databases, services of other REQs)
 - `../SECURITY.md` — security model, known limitations, vulnerability reporting
 - `../CHANGELOG.md` — release notes
@@ -51,7 +52,8 @@ The VS Code extension currently provides:
 The orchestrator currently provides:
 - Legacy `/v1/chat` and `/v1/generate` (`/v1/apply` was removed in the 2026-10 hardening)
 - Harper workflow APIs under `/v1/harper/*`
-- RAG APIs under `/v1/rag/*`
+- RAG APIs under `/v1/rag/*`; project documents kept whole in SQLite, semantic search on Qdrant (optional: `CLIKE_VECTOR_STORE=local` searches by keywords)
+- The catalog's local models as OpenCode's configuration (`GET /v1/agents/opencode/config`)
 - Eval/Gate endpoints
 - Agent endpoint for code-action style tasks
 - Router resolution endpoint
@@ -61,7 +63,7 @@ The orchestrator currently provides:
 ### Gateway
 The gateway currently provides:
 - Model catalog and validation
-- Provider-routed chat completions
+- Provider-routed chat completions: the cloud providers and any OpenAI-compatible server (`openai_compatible`: a hosted open-weight API, a model router, a local inference server), declared in the catalog
 - Embeddings
 - Harper phase execution via `/v1/harper/run`
 - Telemetry APIs and telemetry UI

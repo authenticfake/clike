@@ -14,7 +14,7 @@ validation differ.
 Developer
 → VS Code extension
 → Orchestrator builds an execution package (prompt, contract, write roots, expected outputs)
-→ Extension runs the local agent (Claude Code, Codex CLI or OpenCode)
+→ Extension runs the local agent (Claude Code, GPT Codex or OpenCode)
 → Orchestrator normalizes the result
 → RAG / Git / Eval / Gate continue through CLike
 ```
@@ -32,7 +32,7 @@ equivalent and CLike governance stays canonical.
 |---|---|
 | Harper phase semantics | UI |
 | Execution strategy and local-agent eligibility | Workspace access |
-| Executor hints | Confined local filesystem writes |
+| Executor hints | Confined local filesystem writes; the agent's command line (only the flags CLike knows; a wider permission only from the developer's settings) |
 | Prompt contracts, allowed write roots, expected outputs | Local CLI execution (argv, no shell; prompt on stdin on Windows) |
 | Fallback policy | stdout/stderr/exit-code and generated-file collection |
 | Result normalization | Git integration |
@@ -40,6 +40,11 @@ equivalent and CLike governance stays canonical.
 Local agents are executors only. They must not promote files, run Git operations, or write
 directly to canonical `test/` or `tests/` roots, nor to `src/` outside `/finalize`. They authenticate through their own CLI
 session: cloud API keys are removed from their environment.
+
+The worktree is compared before and after every agent run of a Harper phase: a write to a path that
+runs code later with nobody in front of it (git hooks, CI workflows, agent settings, MCP server
+lists…) fails the run, and the other files outside the phase are listed in the chat and never
+committed by CLike ([local agents](local-agents.md#what-the-agent-wrote-wherever-it-wrote-it)).
 
 ### Free chat (Q&A) and Coding via local agent
 

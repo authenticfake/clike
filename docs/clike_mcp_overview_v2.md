@@ -18,7 +18,7 @@ At functional level, CLike provides:
 
 - a VS Code extension as the developer and agent operational surface;
 - a FastAPI orchestrator as the Harper workflow brain;
-- a gateway for cloud model routing and embeddings;
+- a gateway for model routing (cloud providers and any OpenAI-compatible server, local ones included) and embeddings;
 - RAG for repository and documentation grounding;
 - local-agent execution through Claude Code, GPT Codex and OpenCode;
 - eval-driven validation and gate-driven promotion;
@@ -206,6 +206,7 @@ runs/kit/<REQ-ID>/src
 runs/kit/<REQ-ID>/test
 runs/kit/<REQ-ID>/ci
 runs/kit/<REQ-ID>/docs
+runs/kit/<REQ-ID>/root    # repository-root deliverables
 ```
 
 The agent must not write directly to canonical `src/`, `test/`, or `tests/`.
@@ -289,6 +290,8 @@ Typical tools:
 - `harper_run_phase`;
 - `harper_run_status`;
 - `cancel_run` (stops a run started over MCP);
+- `harper_init` (`/init` of the open folder, in place);
+- `harper_autopilot` (`/autopilot`: start, status, stop);
 - `eval_run`;
 - `gate_check`;
 - `harper_kit_next`;
@@ -351,13 +354,13 @@ It does not physically execute local CLI agents.
 
 ### Gateway
 
-The gateway abstracts cloud providers.
+The gateway abstracts the model providers of the catalog.
 
 It owns:
 
-- OpenAI calls;
-- Anthropic calls;
-- cloud model routing;
+- provider calls: the cloud providers and any OpenAI-compatible server, local ones included;
+- model routing, and the `routing.never_send_source_to_cloud` policy (a cloud model is refused with
+  `409 source_stays_local`);
 - embeddings;
 - provider-specific request/response adaptation.
 
@@ -420,8 +423,8 @@ CLike Orchestrator
         v
 Gateway
         |
-        +--> OpenAI
-        +--> Anthropic
+        +--> cloud providers
+        +--> OpenAI-compatible / local models
         +--> embeddings
 ```
 

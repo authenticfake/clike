@@ -1,6 +1,7 @@
 # Brownfield and evolution: `/adopt` and `/idea --extend`
 
-- **Status:** F0 done; F2 core implemented (`/idea --extend`, 2026-10-18, see §12); F1, F3, F4 open
+- **Status:** F0 done; F2 core implemented (`/idea --extend`, 2026-10-18, see §12); F3 implemented
+  (`/adopt`, 1.6.9, 2026-10-31, see [`../adopt.md`](../adopt.md)); `--refresh` in progress; F1, F4 open
 - **Date:** 2026-10-15, updated 2026-10-18
 - **Scope:** how CLike (1) takes over a project it did not create, whether hand-written, built with
   another agent or method, or a CLike project that drifted, and (2) evolves a CLike project
@@ -379,7 +380,7 @@ hot fixes), or adopted earlier:
 | **F0** ✅ done | D1 validator for `/extend`; D2 reproduced and fixed; D3 code files in `context.yaml`; D4 `/init` merge mode | each has a failing test before the fix and a passing one after |
 | **F1** | `project.json` roots and commands honored everywhere; KIT mirror of declared roots; `PROMOTION.json` delete/rename | a fixture repo with `backend/app` and `frontend/src` goes KIT → eval → gate → promotion; existing CLike projects unchanged (the full suite passes) |
 | **F2** ◐ core done (§12) | `/idea --extend` cascade with ADDED/MODIFIED/REMOVED, supersedes and lock retirement, living SPEC, impact, integration acceptance (contract and live) | **B2B pilot:** the real financial-data adapter behind `EvidencePort` as a MODIFIED change of REQ-006, gated with superseded checks audited and the live check attached |
-| **F3** | `/adopt`: survey, baseline run, map-reduce analysis, proposal, baseline lock, characterization | a non-CLike fixture repository is adopted, and a deliberately breaking change to an adopted area is blocked by the regression |
+| **F3** ✅ done (1.6.9) | `/adopt`: survey, baseline run, map-reduce analysis, proposal, baseline lock, characterization | a non-CLike fixture repository is adopted, and a deliberately breaking change to an adopted area is blocked by the regression |
 | **F4** | importers (Spec Kit, BMAD and CLAUDE.md/AGENTS.md first, then Kiro and OpenSpec); `--refresh` drift | **VoiceSurveyAgent pilot** (built with CLike, grown outside it): `--refresh` reconciles it, `/idea --extend` evolves it |
 
 ## 10. Risks and open questions
@@ -406,10 +407,9 @@ hot fixes), or adopted earlier:
 
 Decisions taken while implementing, which refine §6:
 
-- **One entry point.** `/idea --extend` is the command for every evolution. Taking over a project
-  not built with CLike (§7) will run inside the same command when there is no plan (state
-  detection), instead of a separate `/adopt` the developer has to learn. Until F3, a project without
-  a plan gets a message pointing to `docs/reference/` and `docs/inputs/v2/`.
+- **One entry point for evolution.** `/idea --extend` is the command for every evolution. Taking
+  over a project not built with CLike (§7) became its own command, `/adopt` (F3, see
+  [`../adopt.md`](../adopt.md)); `/idea --extend` then evolves the adopted project.
 - **Release folders.** The release inputs live in `docs/inputs/vN/` (requirements) and
   `docs/reference/vN/` (background). The targeted release is `--release vN`, else the highest folder
   above the releases already in `plan.json`, else the next one. Earlier releases and unversioned

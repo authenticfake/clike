@@ -41,7 +41,7 @@ The orchestrator also discovers companion artifacts server-side from controlled 
 
 ## SPEC PM And UX Safety
 
-SPEC has a deliberate ownership split in the current MVP.
+SPEC has a deliberate ownership split in the current release.
 
 `/spec --methodology bmad --agent pm` may update canonical `docs/harper/SPEC.md` through normal CLike SPEC governance and may produce PM companion artifacts under `docs/harper/bmad/spec/**`.
 
@@ -110,6 +110,6 @@ Methodology identity is separate from:
 
 BMAD enriches the work style for a phase. It does not decide where execution runs, what model is used, what files can be written, or whether a REQ is promotable.
 
-## Current MVP Boundaries
+## Current Boundaries
 
 The current integration does not implement a BMAD runtime, `npx bmad-method` runtime invocation, the BMAD importer, TEA/Test Architect, Party Mode, MCP write tools, multi-agent `/spec --agents pm,ux`, or automatic latest BMAD tracking at runtime. It does not add a hard dependency on BMAD packages.

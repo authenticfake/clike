@@ -21,7 +21,7 @@ methodology: each phase is guided by the BMAD role that owns it, and CLike keeps
 | 8 | FINALIZE | `harper_run_phase {phase: "finalize", methodology: "bmad", agent: "tech-writer"}` | tech-writer | solution running and configured, `FINALIZE_REPORT.md`, setup/start scripts |
 
 Roles allowed per phase: idea → analyst; spec → pm, ux; plan → architect, pm; kit → developer;
-finalize → tech-writer; `/idea --extend` → analyst, pm (default), architect, ux. The gate is
+eval → qa (default), developer, advisory only; finalize → tech-writer; `/idea --extend` → analyst, pm (default), architect, ux. The gate is
 CLike's alone: no methodology there.
 
 ## Step by step

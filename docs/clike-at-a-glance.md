@@ -24,10 +24,11 @@ Details: [context-sources.md](context-sources.md), [commands.md](commands.md).
 
 - **VS Code chat** — three modes: Harper (the lifecycle), Coding, Q&A; with approvals for agent
   actions.
-- **Claude Code**, **Codex** and **OpenCode** as local agents — they read the workspace and write the KIT
+- **Claude Code**, **GPT Codex** and **OpenCode** as local agents — they read the workspace and write the KIT
   candidate, under the same packages and write rules.
-- **Cloud models** through the gateway (OpenAI, Anthropic, others) — they receive the same context
-  a local agent would read, within an explicit budget.
+- **Models** through the gateway — cloud providers, any OpenAI-compatible server, or a
+  [local open-weight model](local-model.md) on the developer's machine; they receive the same
+  context a local agent would read, within an explicit budget.
 - **Methodology** — native Harper, or BMAD roles per phase (analyst, pm, ux, architect, developer,
   qa, tech-writer) as guidance; CLike's contracts always win.
 
@@ -66,13 +67,19 @@ Details: [commands.md](commands.md) (`/idea --extend`), [architecture/ADOPT_AND_
 
 ## Governance
 
-- **Locked acceptance** — tests cannot be weakened; a test fix is audited and marked for review.
+- **Locked acceptance** — tests, check commands, CI scripts and test-runner hooks cannot be
+  weakened; a hook added after the lock blocks the gate (`hook_added`); a test fix is audited and
+  marked for review.
 - **Regression of delivered REQs** — their behaviour checks run with every candidate; a declared
   change supersedes only the checks it names.
 - **Gate** — evidence-based; when nothing changed since a passing eval, its verdict is reused.
 - **Promotion** — 3-way merge per file; a conflict is never written, it is reported.
 - **Diagnosis** — flaky checks, shared files a candidate replaced, a shared conftest dropped.
 - **Git** — REQ branches, merge on gate, tags per phase and release.
+- **Agent runs** — the worktree is compared before and after every run; a write that would run
+  code later (git hooks, CI workflows, agent settings) fails it.
+- **Source stays local** — with `routing.never_send_source_to_cloud` a cloud model is refused
+  (`409 source_stays_local`), never used as a fallback.
 - **Audit and telemetry** — overrides, amendments, cost per run.
 
 Details: [auto-eval.md](auto-eval.md), [../SECURITY.md](../SECURITY.md).
@@ -84,7 +91,8 @@ Everything runs locally with Podman or Docker:
 - **Eval sandbox** — runs the checks with PostgreSQL, services and browsers; installs native tools
   from a catalog on request (`/tools`); shares installs; no network to providers, no secrets.
 - **Orchestrator and gateway** — phase prompts and contracts, local-agent packages, providers and
-  model routing, project documents kept whole, semantic search on Qdrant; service token, localhost only, state the agents cannot write.
+  model routing, project documents kept whole, semantic search on Qdrant (optional:
+  `CLIKE_VECTOR_STORE=local` searches by keywords); service token, localhost only, state the agents cannot write.
 - **Memory panel** — the project's RAG memory and CLike's own guide, queried in any language next
   to the chat; the memory follows the KITs (files removed from a KIT leave it).
 - **Release from `/finalize`** — a passing finalize checks the local start on the developer's

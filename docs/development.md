@@ -9,6 +9,8 @@
 | `extensions/vscode/` | VS Code extension (CommonJS, `package-lock.json`) |
 | `configs/` | Model catalog and routing |
 | `docker/` | Compose stack (Podman or Docker) |
+| `scripts/` | Local open-weight model (`local-model.sh`, `local-model.ps1`, see [local model](local-model.md)), unattended `/autopilot` |
+| `benchmark/` | Harper benchmark (`run_benchmark.py`, pilot projects) |
 | `tools/` | Repository tooling (hygiene check) |
 | `docs/` | Documentation |
 
@@ -43,7 +45,8 @@ default `auto`: about 2 GB and 2 CPUs of the sandbox each, at most 4; or a numbe
 at most 8): each has its own work dir, venv, test databases and
 service ports, and the report keeps the plan order. More workers need more sandbox memory.
 The REQ's own static checks run beside its tests (`CLIKE_EVAL_PARALLEL_STATIC`, default `2`), and the
-checks share the eval volume's pip and uv caches: the image's `uv` is a small wrapper
+checks share the eval volume's package caches (pip, uv, npm, Go, Maven with its resolver locks, Gradle, NuGet,
+Cargo; a value the KIT sets itself wins): the image's `uv` is a small wrapper
 (`orchestrator/docker/uv-shared-cache.sh`) that replaces a per-run uv cache inside the eval volume
 with the shared one.
 
@@ -153,9 +156,17 @@ Notable suites:
 - **Contract fixtures**: gateway tests never import orchestrator code; they use methodology
   contexts recorded in `gateway/tests/fixtures/methodology_contexts/`, kept in sync by
   `orchestrator/tests/test_gateway_methodology_context_fixtures.py` (`CLIKE_GOLDEN_UPDATE=1` to refresh).
-- **Security suites**: `test_service_auth.py` and `test_confinement.py` in both services; in the
-  extension `service-auth`, `mcp-request-guard`, `safe-workspace`, `chat-ui-webview` and `git-sync`
-  (the latter runs against real temporary Git repositories).
+- **Security suites**: `test_service_auth.py` and `test_confinement.py` in both services,
+  `test_eval_state_seal.py` in the orchestrator; in the extension `service-auth`, `mcp-request-guard`,
+  `safe-workspace`, `chat-ui-webview`, `agent-write-guard` and `git-sync` (the latter runs against real
+  temporary Git repositories).
+- **Extension refactoring nets**: `chat-dispatch` keeps a golden trace of the chat (every message type
+  delivered to the chat opened against a stand-in VS Code API, with what the extension posts back, the
+  dialogs, the requests and the processes it would start, recorded in order; regenerate with
+  `CLIKE_DISPATCH_UPDATE=1` only after an intended change, and review the diff); `chat-context` checks the
+  contract between the chat and its `ext-chat-*` handler modules; `extension-activation`, `module-imports`
+  and `extension-surface` guard the `ext-*` modules; `agent-registry` fails when a setting, the
+  orchestrator's executor list, the benchmark or the autopilot scripts drift from the agent registry.
 
 ## Static analysis
 
