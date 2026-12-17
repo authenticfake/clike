@@ -33,7 +33,7 @@ function extensionMcpToolsList() {
           extend: { type: 'boolean', description: 'with phase idea: /idea --extend, the next release (inputs from docs/inputs/vN/)' },
           release: { type: 'string', description: 'with extend: target release, e.g. v2' },
           dry_run: { type: 'boolean', description: 'with extend: write only the EXTEND report' },
-          attachments: { type: 'array', items: { type: 'string' }, description: 'workspace-relative files to attach (e.g. docs/inputs/brief.docx): /idea needs at least one' },
+          attachments: { type: 'array', items: { type: 'string' }, description: 'workspace-relative files to attach (e.g. docs/inputs/brief.docx). /idea needs a source: these attachments, or the files already in docs/inputs/ (docs/reference/ for background)' },
           methodology: { type: 'string', enum: ['bmad'] },
           agent: { type: 'string', description: 'BMAD role (analyst, pm, architect, ux, developer, qa, tech-writer)' },
           confirm: { type: 'boolean', description: 'answer yes to the confirmations the chat would ask (e.g. /finalize with REQs not promoted); without it such a run stops with the reason' },

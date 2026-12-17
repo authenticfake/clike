@@ -49,11 +49,12 @@ function opencodeModePermission(mode, outputRoot = '') {
 /**
  * OPENCODE_CONFIG_CONTENT with the catalog's providers. A value the user already exports is kept and
  * wins on a provider clash (their providers are theirs); one that is not JSON is left alone, untouched.
- * A `permission` from CLike (the chat mode's governance) always wins: it is not the user's to widen.
+ * A `permission` from CLike (the chat mode's governance) always wins: it is not the user's to widen; so do
+ * the `mcp` servers a Harper phase run leaves out.
  */
-function opencodeEnv(doc, baseEnv = process.env, { permission = null } = {}) {
+function opencodeEnv(doc, baseEnv = process.env, { permission = null, mcp = null } = {}) {
   const ours = (doc && doc.config && doc.config.provider) || {};
-  if (!Object.keys(ours).length && !permission) return {};
+  if (!Object.keys(ours).length && !permission && !mcp) return {};
   let theirs = {};
   const existing = String((baseEnv && baseEnv.OPENCODE_CONFIG_CONTENT) || '').trim();
   if (existing) {
@@ -66,6 +67,8 @@ function opencodeEnv(doc, baseEnv = process.env, { permission = null } = {}) {
   }
   const merged = { ...theirs, provider: { ...ours, ...(theirs.provider || {}) } };
   if (permission) merged.permission = permission;
+  // a Harper phase run: the MCP servers left out (agent-mcp-isolation.js) win over the user's entries
+  if (mcp) merged.mcp = { ...(theirs.mcp || {}), ...mcp };
   return { OPENCODE_CONFIG_CONTENT: JSON.stringify(merged) };
 }
 

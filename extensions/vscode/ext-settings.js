@@ -241,6 +241,9 @@ function cfg() {
     codexSandboxMode: c.get('localAgent.codex.sandboxMode', 'auto'),
     codexTimeoutMinutes: explicitSetting(c, 'localAgent.codex.timeoutMinutes'),
 
+    // the MCP servers an agent may load in a Harper phase run (agent-mcp-isolation.js)
+    phaseMcpServers: c.get('localAgent.phaseMcpServers', ['figma']),
+
     opencodeEnabled: c.get('opencode.enabled', true),
     opencodeCommand: c.get('opencode.command', 'opencode'),
     opencodeModel: c.get('opencode.model', ''),

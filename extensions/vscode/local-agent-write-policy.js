@@ -503,7 +503,7 @@ function evaluateDocumentPhaseInputPreflight({
     if (!(Number(attachmentCount) > 0) && !(Number(sourceFileCount) > 0)) {
       return {
         ok: false,
-        code: 'IDEA_REQUIRES_CURRENT_ATTACHMENT',
+        code: 'IDEA_REQUIRES_SOURCE',
         message:
           'Cannot run /idea without a source: attach a document or put the requirements in docs/inputs/ ' +
           '(docs/reference/ for background) and retry.',

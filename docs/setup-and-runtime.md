@@ -293,6 +293,7 @@ Current extension settings include:
 - `clike.localAgent.allowEval`
 - `clike.localAgent.restrictToKitPhases`
 - `clike.localAgent.timeoutMinutes` — used by executors without their own timeout set (see [local-agents.md](local-agents.md#timeouts))
+- `clike.localAgent.phaseMcpServers` — the MCP servers an agent may load in a Harper run (default `["figma"]`; see [local-agents.md](local-agents.md#frontend-from-figma-framework-agnostic))
 
 ### Claude Code
 - `clike.claudeCode.enabled`

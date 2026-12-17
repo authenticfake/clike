@@ -57,7 +57,7 @@ PRD creation/update/validation, epics, stories, UX positioning, acceptance model
 
 ### CLike adaptation
 
-CLike adapts these concepts into canonical SPEC plus bounded PRD and UX companion artifacts. The UX role remains companion-only in MVP.
+CLike adapts these concepts into canonical SPEC plus bounded PRD and UX companion artifacts. The UX role remains companion-only.
 
 ### Artifact outputs
 

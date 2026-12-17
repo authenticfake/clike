@@ -17,6 +17,7 @@ const autopilot = require('./autopilot');
 const { safePanel, panelPost } = require('./safe-panel');
 const { syncAgentSkills, lockedRootsEnv } = require('./agent-skills');
 const { agentWriteScope } = require('./agent-write-guard');
+const { configuredMcpServers, phaseMcpIsolation } = require('./agent-mcp-isolation');
 const { extractSessionId, sessionToResume, rememberSession, resumeArgs } = require('./agent-sessions');
 const KIT_SESSIONS_KEY = 'clike.kitAgentSessions';
 const { applyLatestTestFix, revertAppliedTestFix } = require('./rejected-test-fix');
@@ -467,10 +468,24 @@ async function executeLocalAgentPackage({
   assertAgentModelValid(selectedExecutor, executorConfig);
   // OpenCode: the catalog's local models are its models too (clike/<name>), and its model is checked
   // against the list it really accepts, before the run
+  // only the MCP servers of clike.localAgent.phaseMcpServers are loaded into the run (agent-mcp-isolation.js)
+  const mcpIsolation = phaseMcpIsolation(
+    selectedExecutor,
+    configuredMcpServers(selectedExecutor, toFsPath(wsroot), { command: executorConfig.command }),
+    settings.phaseMcpServers,
+  );
+  if (mcpIsolation.dropped.length || mcpIsolation.kept.length) {
+    log(`[harperRun][agent] MCP servers: kept=${mcpIsolation.kept.join(',') || '-'} left out=${mcpIsolation.dropped.join(',') || '-'}`);
+  }
   let agentEnv = {};
   if (selectedExecutor === 'opencode') {
     const oc = await opencodeState();
-    agentEnv = oc.env;
+    agentEnv = {
+      ...opencodeEnv(oc.doc, process.env, { mcp: mcpIsolation.opencodeMcp }),
+      // the project's skills from .agents/skills only: .claude/skills holds the same ones (OpenCode read each
+      // twice) and ~/.claude/skills the user's own, which a phase run does not take
+      OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
+    };
     const check = validateAgentModel({ executorId: 'opencode', model: executorConfig.model, opencodeModels: oc.models });
     if (!check.ok) {
       const error = new Error(`${check.code}: ${check.message}`);
@@ -609,7 +624,7 @@ async function executeLocalAgentPackage({
         ...(launcherArgs.includes('--model') ? [] : buildLocalAgentModelArgs(selectedExecutor, executorConfig)),
         // the reasoning depth of a Harper phase (Codex high by default; Claude Code its own default)
         ...buildLocalAgentEffortArgs(selectedExecutor, executorConfig, launcherArgs),
-      ])),
+      ]), mcpIsolation),
       promptTransport,
       // the time spent waiting for eval checks in the sandbox does not eat the agent's own budget
       timeoutMinutes: agentTimeoutMinutes(Number(invocation.timeout_seconds || 1800) / 60, evalCheck),

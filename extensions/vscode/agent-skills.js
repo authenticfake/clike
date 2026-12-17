@@ -1,6 +1,7 @@
 'use strict';
 // Agent skills: the project's CLike skills (.clike/skills, one source) installed as native skills
-// for the local agents — .claude/skills for Claude Code, .agents/skills for Codex — in the open
+// for the local agents — .claude/skills for Claude Code, .agents/skills for Codex and OpenCode (its Harper
+// runs skip .claude/skills: OPENCODE_DISABLE_CLAUDE_CODE_SKILLS, so each skill is read once) — in the open
 // Agent Skills format (frontmatter `name`, `description`, string `metadata`; CLike's own fields go
 // under metadata), plus a CLike block in CLAUDE.md / AGENTS.md with the rules that must always hold,
 // and a Claude Code hook that refuses writes to the locked acceptance surface during /eval.
