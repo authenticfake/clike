@@ -44,7 +44,7 @@ cp docker/.env.example docker/.env   # where your projects live, sandbox memory 
 | `docker/.env` | `CLIKE_EVAL_SANDBOX_MEM_LIMIT` | below the VM memory: `3g` with a 6 GB VM, `1g` with 2 GB |
 | `docker/.env` | `CLIKE_EVAL_MIN_FREE_GB` | free space an eval needs on the eval volume: `10` (default; and at least 15%) |
 | `docker/.env` | `CLIKE_EVAL_REGRESSION_WORKERS` | promoted REQs regressed at the same time: `auto` (default: what the sandbox's memory and CPUs sustain), a number up to 8, `1` with a small VM or sandbox |
-| `docker/.env` | `CLIKE_EVAL_PARALLEL_STATIC` | the REQ's static checks (lint, types, scans) run beside its tests: `2` (default), `0` = in sequence |
+| `docker/.env` | `CLIKE_EVAL_PARALLEL_STATIC` | the REQ's static checks (lint, types, scans run by the tool itself, not through a project script) run beside its tests: `2` (default), `0` = in sequence |
 
 Your projects live under `CLIKE_PROJECTS_DIR`: the eval sandbox reads them from there.
 A project elsewhere (another client folder, a repository you cannot move) is mounted on its own,

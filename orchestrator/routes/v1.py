@@ -527,10 +527,23 @@ def _agent_turn_messages(msgs: List[Dict[str, Any]], body: Dict[str, Any]) -> Li
     """A resumed local-agent session (agentSessionResume) already holds the conversation: send the
     context (system messages: instructions, RAG, attachments) and the new user turn only."""
     if not body.get("agentSessionResume"):
-        return msgs
+        return _without_repeated_user_turns(msgs)
     system = [m for m in msgs or [] if str(m.get("role") or "").lower() == "system"]
     users = [m for m in msgs or [] if str(m.get("role") or "").lower() == "user"]
     return [*system, *users[-1:]]
+
+
+def _without_repeated_user_turns(msgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A request sent again after a failed turn has no answer between the copies: keep it once, so the
+    agent does not read the same request several times in a row."""
+    out: List[Dict[str, Any]] = []
+    for m in msgs or []:
+        prev = out[-1] if out else None
+        if (prev is not None and str(m.get("role") or "").lower() == "user" == str(prev.get("role") or "").lower()
+                and str(m.get("content") or "").strip() == str(prev.get("content") or "").strip()):
+            continue
+        out.append(m)
+    return out
 
 
 def _local_execution_package(

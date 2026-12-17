@@ -807,6 +807,19 @@ def _runs_tests(command: str) -> bool:
     return any(_BUILD_TEST_GOALS_RE.search(m.group("rest") + " ") for m in _BUILD_TOOL_RE.finditer(command))
 
 
+# a project's own script or task runner: what it writes cannot be read from the command (lead-generation
+# REQ-001: `ci/check.py web-lint` copies the web app into a workspace the component tests copy into too)
+_SCRIPT_RUNNERS = frozenset({"make", "just", "task", "bash", "sh", "zsh", "invoke", "nox", "tox", "rake"})
+_SCRIPT_FILE_RE = re.compile(r"\.(?:py|m?js|cjs|ts|mts|sh|bash|rb|pl|php|ps1)$")
+
+
+def _runs_project_script(command: str) -> bool:
+    return any(
+        prog in _SCRIPT_RUNNERS or prog.startswith(("npm:", "pnpm:", "yarn:", "bun:")) or _SCRIPT_FILE_RE.search(prog)
+        for prog in ltc_profile.programs(command)
+    )
+
+
 def parallel_static_checks() -> int:
     raw = os.getenv("CLIKE_EVAL_PARALLEL_STATIC", "").strip()
     try:
@@ -824,7 +837,7 @@ def _runs_beside_others(case: Dict[str, Any], *, setup_failed: bool = False) -> 
     if not tokens & _PARALLEL_STATIC_TOKENS or tokens & (_TEST_CHECK_TOKENS | _SEQUENTIAL_TOKENS):
         return False
     command = str(case.get("run") or "")
-    if not command or _runs_tests(command) or _WRITES_FILES_RE.search(command):
+    if not command or _runs_tests(command) or _WRITES_FILES_RE.search(command) or _runs_project_script(command):
         return False
     # a formatter runs beside the others only when it visibly only checks
     return not (tokens & _FORMAT_TOKENS) or bool(_CHECK_ONLY_RE.search(command))

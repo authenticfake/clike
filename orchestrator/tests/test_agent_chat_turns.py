@@ -23,6 +23,12 @@ class AgentTurnTests(unittest.TestCase):
     def test_new_session_gets_the_whole_conversation(self):
         self.assertEqual(_agent_turn_messages(MSGS, {}), MSGS)
 
+    def test_a_request_sent_again_after_a_failed_turn_is_kept_once(self):
+        msgs = [{"role": "user", "content": "sqrt"}, {"role": "user", "content": "sqrt "}, {"role": "user", "content": "sqrt"}]
+        self.assertEqual(_agent_turn_messages(msgs, {}), msgs[:1])
+        answered = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "ok"}, {"role": "user", "content": "a"}]
+        self.assertEqual(_agent_turn_messages(answered, {}), answered)
+
     def test_resumed_session_gets_context_and_the_new_turn(self):
         self.assertEqual(
             [m["content"] for m in _agent_turn_messages(MSGS, {"agentSessionResume": True})],

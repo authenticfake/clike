@@ -276,8 +276,8 @@ def test_which_own_checks_run_beside_the_others():
 
     beside = {
         "lint": "ruff check src", "typecheck": "mypy --strict src", "sast": "bandit -q -r src",
-        "dependency-audit": "pip-audit -r requirements.txt", "web-lint": "node ci/web.mjs lint",
-        "format": "ruff format --check src", "license": "python ci/licenses.py",
+        "dependency-audit": "pip-audit -r requirements.txt", "web-lint": "npx eslint src",
+        "format": "ruff format --check src", "license": "pip-licenses --fail-on GPL", "types": "python -m mypy src",
     }
     for name, command in beside.items():
         assert _runs_beside_others({"name": name, "run": command}), name
@@ -289,6 +289,11 @@ def test_which_own_checks_run_beside_the_others():
         "unit": "pytest -q", "build": "npm run build", "install": "pip install -r r.txt",
         "web-build": "node ci/web.mjs build", "e2e": "npx playwright test",
         "lint-go": "go vet ./... && go test ./...", "lint-npm": "npm run lint && npm test",
+        # a project's own script or task: what it writes is not in the command (lead-generation REQ-001: the web
+        # lint copied the app into the workspace the component tests copy into, side by side they broke)
+        "web-lint": "python ci/check.py web-lint --scope REQ-001", "web-types": "node ci/web.mjs types",
+        "license": "python ci/licenses.py", "audit": "npm run audit", "security": "make security",
+        "secrets": "./ci/secrets.sh", "typecheck": "bash -c 'mypy src'",
     }
     for name, command in in_sequence.items():
         assert not _runs_beside_others({"name": name, "run": command}), name

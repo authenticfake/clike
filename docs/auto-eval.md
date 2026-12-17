@@ -440,8 +440,10 @@ promoted version with the candidate overlaid. An eval without CLike's regression
   not static has finished (installs, builds), nothing waits for it, and the report keeps the
   profile's order. Coverage, test runs, builds, installs, formatters or linters that write
   (`--fix`, `--write`, `ktlint -F`, `cargo fmt` without `--check`, `rubocop -a`, `spotlessApply`), Maven and
-  Gradle goals that run the tests (`test`, `verify`, `check`, `build`, `package`…) and checks with a setup of
-  their own stay in sequence. The verdicts are the
+  Gradle goals that run the tests (`test`, `verify`, `check`, `build`, `package`…), checks with a setup of
+  their own, and checks run through the project's own script or task runner (`python ci/check.py lint`,
+  `node ci/web.mjs types`, `npm run lint`, `make lint`, `bash …`: what such a script writes is not in the
+  command) stay in sequence. The verdicts are the
   same; only the waiting goes.
 - **Every check has its duration** (`duration_s` in the report cases), and the report's `timings`
   say where the eval spent its time: setup, the REQ's checks, the regression and each promoted REQ
