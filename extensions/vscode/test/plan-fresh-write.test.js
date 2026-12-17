@@ -20,14 +20,15 @@ Module._load = function (request, parent, isMain) {
           createDirectory: async (uri) => fs.mkdirSync(uri.fsPath, { recursive: true }),
         },
       },
-      window: { createOutputChannel: () => ({ appendLine() {} }), showErrorMessage() {}, showWarningMessage() {} },
+      window: { createOutputChannel: () => ({ appendLine() {} }), showErrorMessage() {}, showWarningMessage() {}, showInformationMessage() {} },
       Uri: { joinPath: (base, ...parts) => ({ fsPath: path.join(base.fsPath, ...parts) }), file: (p) => ({ fsPath: p }) },
     };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
-const { saveKitCommand } = require('../utility');
-Module._load = originalLoad;
+const { saveKitCommand, saveGateCommand } = require('../utility');
+// the gate's report writer requires vscode when it runs: the stand-in stays until the tests end
+test.after(() => { Module._load = originalLoad; });
 
 test('the end of /kit keeps what changed in plan.json during the run', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clike-plan-'));
@@ -43,5 +44,21 @@ test('the end of /kit keeps what changed in plan.json during the run', async () 
   const after = JSON.parse(fs.readFileSync(planPath, 'utf8')).reqs[1];
   assert.equal(after.status, 'in_progress');
   assert.deepEqual(after.supersedes, [{ check: 'REQ-001#test/x.py::test_a', reason: 'declared during the run' }]);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a failed gate keeps a done REQ done, and moves an open one to in_progress', async () => {
+  // lead-generation: the gate of REQ-001's old KIT, after release v3, set the finished REQ back to in_progress
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clike-plan-'));
+  const planPath = path.join(root, 'docs', 'harper', 'plan.json');
+  fs.mkdirSync(path.dirname(planPath), { recursive: true });
+  fs.writeFileSync(planPath, JSON.stringify({ reqs: [{ id: 'REQ-001', status: 'done' }, { id: 'REQ-002', status: 'open' }] }));
+  const failed = { gate: 'fail', status: 'FAIL', cases: [] };
+  const first = await saveGateCommand({ fsPath: root }, null, 'REQ-001', failed, { appendLine() {} });
+  const second = await saveGateCommand({ fsPath: root }, null, 'REQ-002', failed, { appendLine() {} });
+  const reqs = JSON.parse(fs.readFileSync(planPath, 'utf8')).reqs;
+  assert.deepEqual(reqs.map((r) => r.status), ['done', 'in_progress']);
+  assert.equal(first.keptDone, true);
+  assert.equal(second.keptDone, false);
   fs.rmSync(root, { recursive: true, force: true });
 });

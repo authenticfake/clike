@@ -40,6 +40,9 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   turns reach the agent as context (what was asked, which files were written) and the latest message as
   the current request: as a plain dialogue, a smaller local model went on with it, copying the earlier
   answers instead of writing the files.
+- **A failed gate leaves a finished REQ done.** The gate of a REQ already done, whose KIT is not promoted,
+  set it back to in progress in `plan.json` and `PLAN.md`, though its promoted code had not changed (an old
+  KIT gated after later releases). It stays done now, and the chat says why.
 - **Eval checks run through a project's own script stay in sequence.** A lint or type check run through
   the project's script or task runner (`python ci/check.py …`, `node ci/….mjs`, `npm run …`, `make …`) could
   run beside the next checks, and such a script may write: two of them copying the web app into the same

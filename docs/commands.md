@@ -315,6 +315,9 @@ non-blocking checks) do not block unless `clike.gate.strictWarnings`; regression
 block with `GATE_BLOCKED_REGRESSION`. When nothing changed since a passing `/eval` (same files,
 LTCs and REQ statuses), the gate reuses that verdict instead of running everything again; the
 acceptance integrity and required outputs are still checked (see `auto-eval.md`, *Speed*).
+A passing gate promotes the KIT and marks the REQ done; a failing one leaves it in progress, but a REQ
+that was already done stays done (its promoted code is unchanged). A KIT written before later releases
+replaces what they promoted, so it fails there: a finished REQ changes through a new REQ (`/idea --extend`).
 
 ### `/gate <REQ-ID> --fix ["hint"]`
 Auto-gate: when the gate fails (checks, regression, required outputs), a KIT repair with the same
