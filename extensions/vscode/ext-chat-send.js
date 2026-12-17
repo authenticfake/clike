@@ -8,8 +8,8 @@ const { cfg, cfgChat, computeProfileHint, effectiveHistoryScope, explicitProvide
 const { appendSessionJSONL, loadSessionFiltered, loadSessionFilteredHarper } = require('./ext-session-log');
 const { partitionAttachments } = require('./ext-attachments');
 const { getProjectId, preIndexRag } = require('./utility');
-const { buildLocalAgentDisplayLabel, describeLocalAgentUnavailability, executionPreferenceRequestsLocalAgent, localAgentSupportsPhase, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
-const { newSession, sessionKey } = require('./agent-chat');
+const { buildLocalAgentDisplayLabel, describeLocalAgentUnavailability, executionPreferenceRequestsLocalAgent, getExecutorConfig, localAgentSupportsPhase, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
+const { newSession, resumesAgentSession, sessionKey } = require('./agent-chat');
 const { chatErrorText, postJson, withTimeout } = require('./ext-http');
 const { saveGeneratedFiles } = require('./ext-files');
 const { CHAT_NEXT } = require('./ext-chat-context');
@@ -130,8 +130,11 @@ async function handleSendChat(chat, msg, turn) {
 
   // Native agent chat (H1): one agent session per (mode, agent), resumed message after message.
   const agentSessions = context.workspaceState.get('clike.agentSessions') || {};
+  const agentChatMode = msg.type === 'sendGenerate' ? 'coding' : activeMode;
+  // OpenCode on a local model writes each turn from the conversation, not from a resumed session (agent-chat.js)
   const agentSessionKeyValue = selectedLocalExecutor
-    ? sessionKey(msg.type === 'sendGenerate' ? 'coding' : activeMode, selectedLocalExecutor)
+    && resumesAgentSession(selectedLocalExecutor, agentChatMode, (getExecutorConfig(selectedLocalExecutor, settingsLA) || {}).model)
+    ? sessionKey(agentChatMode, selectedLocalExecutor)
     : '';
   const agentSession = agentSessionKeyValue
     ? (agentSessions[agentSessionKeyValue] || newSession(selectedLocalExecutor))

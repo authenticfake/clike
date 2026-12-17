@@ -40,6 +40,10 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   turns reach the agent as context (what was asked, which files were written) and the latest message as
   the current request: as a plain dialogue, a smaller local model went on with it, copying the earlier
   answers instead of writing the files.
+- **OpenCode on a local model starts each Coding turn clean.** In Coding and Harper free text it no longer
+  resumes its session: each message writes in a new folder, and the resumed model went on in the previous
+  one, rewriting the same files for minutes. It gets the earlier turns as context and the latest message as
+  the request. Cloud models through OpenCode, Claude Code and Codex keep their session.
 - **A failed gate leaves a finished REQ done.** The gate of a REQ already done, whose KIT is not promoted,
   set it back to in progress in `plan.json` and `PLAN.md`, though its promoted code had not changed (an old
   KIT gated after later releases). It stays done now, and the chat says why.

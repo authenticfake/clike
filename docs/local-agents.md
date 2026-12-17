@@ -439,9 +439,13 @@ language of the instructions, the context or earlier turns; after the user's tur
 language when its common words make it clear (Italian, English, Spanish, French, German, Portuguese).
 
 OpenCode answers the Free and Coding chat too, one session per mode (`opencode run --format json`, then
-`--session <id>`). What it may do is its permission configuration, set by CLike for the mode and passed with the
-catalog's models: Free reads only; Coding and Harper free text write only under the output root
-(`generated/<id>`); no command and no web fetch in any mode. CLike's permissions replace any the user or the
+`--session <id>`). On a model served on this machine (the `local`, `clike`, `ollama`, `lmstudio`, `mlx`,
+`vllm` providers) Coding and Harper free text do not resume the session: each message writes in a new folder,
+and a smaller model resumed with the earlier turns went on in the previous folder, rewriting the same files.
+It gets the earlier turns as context (what was asked, which files were written) and the latest message as
+the request. What it may do is its permission configuration, set by CLike for the mode and passed with the
+catalog's models: Free reads only; Coding and Harper free text write only under `generated/` (this message's
+folder, or an earlier message's files when the request goes on with them); no command and no web fetch in any mode. CLike's permissions replace any the user or the
 project sets, so a project `opencode.json` cannot widen them. OpenCode does not ask before each edit (the
 `ask` approvals of Claude Code and Codex): it writes under the output root and is refused everywhere else. The
 path rule needs the workspace to be a Git repository; elsewhere every write is refused.
