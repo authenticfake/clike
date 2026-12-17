@@ -16,12 +16,23 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   and OpenCode loaded every server of the user's and the project's configuration, CLike's own included, into
   an unattended run. Now the three agents load the allowed servers and leave out the others. OpenCode's
   runs read the project's skills once, from `.agents/skills`.
+- **`/extend`, `/idea --extend` and `/adopt` write patches, not whole documents.** IDEA, SPEC, PLAN and plan.json
+  grow with each release (one project: plan.json 1.1 MB, PLAN.md 281 KB): written back whole they were cut at the
+  model's output limit and lost REQs, and a cloud cascade was refused above 240k characters. The model now returns
+  `docs/harper/plan.patch.json` (the new REQs, plus `set` and `append` for top-level fields) and
+  `docs/harper/IDEA|SPEC|PLAN.patch.md` (the new lines under the headings of their sections), and CLike merges them
+  with every agent and cloud model: REQs added by id, lines added to their sections, new headings at the end of
+  their parent, nothing replaced or deleted, snapshot and REQ-IDs table recounted. A local agent may still edit the
+  documents in place. The existing checks run on the merged documents; `CLIKE_CLOUD_MAX_OUTPUT_CHARS` is gone.
 
 ### Fixed
 
 - **The `/idea` MCP tool says what it needs.** Its description asked for at least one attachment; `/idea`
   also runs on the files already in `docs/inputs/`. The error without any source is `IDEA_REQUIRES_SOURCE`.
 - **No more "MVP" in the phase prompts** (SPEC, PLAN, BMAD UX role): the same rules, worded without it.
+- **A cloud provider error stops `/idea` and `/extend` with its message.** The gateway turned it into an empty
+  placeholder file for these two phases, and the chat then reported "no new REQ was added" instead of, for example,
+  the provider's credit error.
 
 - **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
   soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost

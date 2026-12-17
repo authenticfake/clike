@@ -86,13 +86,10 @@ def test_a_cloud_run_that_cannot_fit_is_refused_with_its_size(monkeypatch):
     with pytest.raises(harper.GatewayUpstreamError) as err:
         harper._check_cloud_budget({"phase": "kit"}, [{"role": "user", "content": "x" * 2000}])
     assert err.value.status == 413 and err.value.code == "cloud_context_too_large" and "local agent" in err.value.detail
+    # a release cascade returns patches (P7): large documents no longer refuse it, only the context budget counts
     monkeypatch.setenv("CLIKE_CLOUD_MAX_PROMPT_CHARS", "10000000")
-    monkeypatch.setenv("CLIKE_CLOUD_MAX_OUTPUT_CHARS", "100")
-    cascade = {"phase": "extend", "extend": {"mode": "cascade"}, "core_blobs": {"PLAN.md": "p" * 500}}
-    with pytest.raises(harper.GatewayUpstreamError) as err:
-        harper._check_cloud_budget(cascade, [{"role": "user", "content": "small"}])
-    assert "write back" in err.value.detail
-    harper._check_cloud_budget({"phase": "extend", "core_blobs": {"PLAN.md": "p" * 500}}, [{"role": "user", "content": "x"}])
+    cascade = {"phase": "extend", "extend": {"mode": "cascade"}, "core_blobs": {"PLAN.md": "p" * 500000, "plan.json": "j" * 900000}}
+    harper._check_cloud_budget(cascade, [{"role": "user", "content": "small"}])
 
 
 def test_dependency_sources_are_found_past_the_first_page_of_the_collection(monkeypatch):

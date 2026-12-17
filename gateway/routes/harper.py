@@ -2407,13 +2407,15 @@ async def run(req: HarperRunRequest,  request: Request):
     has_files = isinstance(provider_files, list) and len(provider_files) > 0
     has_text = bool(system_md_txt)
 
-    if (phase or "").lower() in fail_hard_phases:
-        if provider_ok is False:
-            raise HTTPException(
-                502,
-                f"provider failed for phase={phase}: {provider_errors or ['unknown provider failure']}",
-            )
+    # a provider error stops every phase: there is nothing usable in the answer (an /idea or /extend went on with
+    # an empty placeholder file, and the chat reported a plan error instead of the provider's message)
+    if provider_ok is False:
+        raise HTTPException(
+            502,
+            f"provider failed for phase={phase}: {provider_errors or ['unknown provider failure']}",
+        )
 
+    if (phase or "").lower() in fail_hard_phases:
         if not has_text and not has_files:
             raise HTTPException(
                 502,

@@ -273,12 +273,17 @@ function isLaneGuideFile(rel) {
 // report. Everything else under docs/harper/ (including AGENT_* internals) and
 // all src/test/runs roots remain forbidden.
 // TECH_CONSTRAINTS: /idea --extend extends it by addition; /extend gets it restored (release-extend.js).
+// with the patches CLike merges into the documents after the run (harper-patch.js)
 const EXTEND_ALLOWED_EXACT = [
   'docs/harper/IDEA.md',
   'docs/harper/SPEC.md',
   'docs/harper/PLAN.md',
   'docs/harper/plan.json',
   'docs/harper/TECH_CONSTRAINTS.yaml',
+  'docs/harper/plan.patch.json',
+  'docs/harper/PLAN.patch.md',
+  'docs/harper/SPEC.patch.md',
+  'docs/harper/IDEA.patch.md',
 ];
 // The run guide only /adopt writes: accepted when its package lists it in allowed_write_roots
 const EXTEND_PACKAGE_ONLY = ['docs/harper/HOWTO_RUN.md'];
@@ -433,8 +438,9 @@ function validateLocalAgentRequiredOutputs({
     const presentPaths = artifactList.map(getArtifactPath).filter(Boolean);
     const present = new Set(presentPaths);
     const missingOutputs = [];
-    if (!present.has('docs/harper/PLAN.md')) missingOutputs.push('docs/harper/PLAN.md');
-    if (!present.has('docs/harper/plan.json')) missingOutputs.push('docs/harper/plan.json');
+    // a document changed in place or by its patch (merged after the run, harper-patch.js)
+    if (!present.has('docs/harper/PLAN.md') && !present.has('docs/harper/PLAN.patch.md')) missingOutputs.push('docs/harper/PLAN.md');
+    if (!present.has('docs/harper/plan.json') && !present.has('docs/harper/plan.patch.json')) missingOutputs.push('docs/harper/plan.json');
     if (!presentPaths.some(isExtendAuditPath)) {
       missingOutputs.push('docs/harper/EXTEND_<date>_<first_req>_<last_req>.md');
     }

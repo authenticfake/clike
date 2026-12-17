@@ -87,6 +87,11 @@ accepted_result_paths:
 - docs/harper/EXTEND_*.md
 - docs/harper/TECH_CONSTRAINTS.yaml
 - docs/harper/HOWTO_RUN.md
+# the document patches the extension merges after the run (extensions/vscode/harper-patch.js)
+- docs/harper/plan.patch.json
+- docs/harper/PLAN.patch.md
+- docs/harper/SPEC.patch.md
+- docs/harper/IDEA.patch.md
 # /idea --extend: the release deltas of the project inputs and of the BMAD/UX companions (extend_cascade.py)
 - docs/harper/inputs/RELEASE_v*.md
 - docs/harper/bmad/releases/v*/*.md

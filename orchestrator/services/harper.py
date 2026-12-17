@@ -34,7 +34,7 @@ from services.capabilities import (
     enrich_plan_json_text,
 )
 from services.context_envelope import build_context_envelope
-from services.extend_cascade import cascade_options, context_phases, extend_options
+from services.extend_cascade import context_phases, extend_options
 from services.execution_policy import (
     normalize_execution_preference,
     resolve_execution_policy,
@@ -213,9 +213,8 @@ async def _post_phase_run(payload: Dict[str, Any]) -> Dict[str, Any]:
 def _check_cloud_budget(payload: Dict[str, Any], composed: List[Dict[str, Any]]) -> None:
     """Refuse, with sizes, a cloud run that cannot fit, instead of overflowing the model silently.
 
-    Prompt: CLIKE_CLOUD_MAX_PROMPT_CHARS (default 600k chars, ~150k tokens). A release cascade
-    returns IDEA, SPEC, PLAN and plan.json whole: CLIKE_CLOUD_MAX_OUTPUT_CHARS (default 240k chars,
-    ~60k tokens) bounds what it must write back."""
+    Prompt: CLIKE_CLOUD_MAX_PROMPT_CHARS (default 600k chars, ~150k tokens). What a run writes back is
+    not bounded here: /idea --extend returns patches of its documents, not the documents whole (P7)."""
     prompt_chars = sum(len(str(msg.get("content") or "")) for msg in composed)
     max_prompt = int(os.getenv("CLIKE_CLOUD_MAX_PROMPT_CHARS", "600000") or 600000)
     phase = str(payload.get("phase") or "")
@@ -227,19 +226,6 @@ def _check_cloud_budget(payload: Dict[str, Any], composed: List[Dict[str, Any]])
             "instead of receiving it, or raise CLIKE_CLOUD_MAX_PROMPT_CHARS for a model with a larger context.",
             "cloud_context_too_large",
         )
-    if phase == "extend" and cascade_options(payload):
-        docs = payload.get("core_blobs") or {}
-        output_chars = sum(len(str(v or "")) for k, v in docs.items()
-                           if str(k).rsplit("/", 1)[-1] in {"IDEA.md", "SPEC.md", "PLAN.md", "plan.json"})
-        max_output = int(os.getenv("CLIKE_CLOUD_MAX_OUTPUT_CHARS", "240000") or 240000)
-        if output_chars > max_output:
-            raise GatewayUpstreamError(
-                413,
-                f"/idea --extend must return IDEA, SPEC, PLAN and plan.json whole ({output_chars} chars, ~{output_chars // 4} "
-                f"tokens), over what a cloud model can write back ({max_output} chars): run it with a local agent "
-                "(Codex / Claude Code), which edits the files in place.",
-                "cloud_context_too_large",
-            )
 
 
 async def _normalize_message(msg: Dict[str, Any]) -> Dict[str, Any]:

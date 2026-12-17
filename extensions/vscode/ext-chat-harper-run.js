@@ -10,7 +10,7 @@ const path = require('path');
 const planReadiness = require('./plan-readiness');
 const releaseExtend = require('./release-extend');
 const vscode = require('vscode');
-const { buildHarperBody, defaultCoreForPhase, getProjectId, getProjectNameFromWorkspace, preIndexRag, readPlanJson, runKitCommand, saveKitCommand } = require('./utility');
+const { buildHarperBody, defaultCoreForPhase, getProjectId, getProjectNameFromWorkspace, preIndexRag, readPlanJson, replacePlanStatusSections, runKitCommand, saveKitCommand } = require('./utility');
 const { cfg, computeProfileHint, effectiveHistoryScope, explicitProviderForModel, getDefaultExecutionPreference, getDefaultLocalAgentExecutor, getWorkspaceRoot, normalizeAgentDefaultInput, persistLocalAgentDefault } = require('./ext-settings');
 const { buildLocalAgentDisplayLabel, detectLocalAgentAvailability, executionPreferenceRequestsLocalAgent, getExecutorConfig, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveLocalAgentTimeoutMinutes, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
 const { log, out } = require('./ext-output');
@@ -18,6 +18,7 @@ const { agentRunTelemetry, isDocumentLocalAgentPhase, isLocalAgentEligiblePhase,
 const { appendSessionJSONL, loadSessionFiltered, loadSessionFilteredHarper } = require('./ext-session-log');
 const { clikeGitSync, toFsPath } = require('./git');
 const { carryReleaseFields, readPlanText, validateExtendPlan } = require('./extend-guard');
+const { applyHarperPatches } = require('./harper-patch');
 const { callHarper, fetchJson } = require('./ext-http');
 const { AGENTS, AGENT_ALIASES, findAgent } = require('./agent-registry');
 const { agentModelListMessage, readCodexModelSlugs, validateAgentModel } = require('./agent-model-validation');
@@ -1002,6 +1003,15 @@ async function handleHarperRun(chat, msg, turn) {
       const root = toFsPath(wsroot);
       const isAgent = String(_out?.execution?.selected || '').trim() === 'local_agent';
       if (!Array.isArray(_out.files)) _out.files = [];
+      // P7: the patches of the documents (plan.patch.json, PLAN/SPEC/IDEA.patch.md) merged first: the checks
+      // below read the merged documents (harper-patch.js)
+      const patches = applyHarperPatches({ root, files: _out.files, isAgent, refreshPlanMd: replacePlanStatusSections });
+      if (patches.applied.length) {
+        const said = patches.applied.map((a) => `${a.target.replace('docs/harper/', '')} (+${a.added.length}${a.replaced.length ? `, ${a.replaced.length} REQ(s) replaced` : ''}${a.extended.length ? `, ${a.extended.length} section(s) extended` : ''})`);
+        panel.webview.postMessage({ type: 'echo', message: `ℹ ${commandLabel}: patches merged — ${said.join('; ')}` });
+        log(`[extend] patches merged: ${JSON.stringify(patches.applied)}`);
+      }
+      for (const w of [...patches.warnings, ...patches.errors]) panel.webview.postMessage({ type: 'echo', message: `⚠ ${commandLabel}: ${w}` });
       const returnedPlan = _out.files.find((f) => String(f?.path || '').replace(/^\.?\//, '') === 'docs/harper/plan.json');
       let verdict;
       if (msg.__adopt) {
