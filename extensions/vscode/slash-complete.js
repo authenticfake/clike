@@ -26,7 +26,7 @@ function createSlashCompleter(bmadRoles, agents) {
       sig: [{ t: '[--area <name>]', key: 'flag:--area' }, { t: '[--dry-run]', key: 'flag:--dry-run' }] },
     '/status': { group: 'Start & project', harper: true, desc: 'Harper project / context status', sig: [] },
     '/where': { group: 'Start & project', harper: true, desc: 'Harper workspace / doc-root path', sig: [] },
-    '/switch': { group: 'Start & project', harper: true, desc: 'Switch to another Harper project', sig: [{ t: '<name|path>', key: 'text' }] },
+    '/switch': { group: 'Start & project', harper: true, desc: 'Open another project (a path, or a folder beside this one)', sig: [{ t: '<name|path>', key: 'text' }] },
     '/idea': { group: 'Harper phases', harper: true, phase: 'idea', desc: 'Formalize IDEA.md; --extend: the next release',
       sig: [{ t: '[--extend', key: 'flag:--extend' }, { t: '[--from attachment]', key: 'flag:--from' }, { t: '[--release vN]', key: 'flag:--release' },
         { t: '[--dry-run]]', key: 'flag:--dry-run' }, { t: '[--methodology bmad', key: 'flag:--methodology' }, { t: '[--agent <role>]]', key: 'flag:--agent' }] },

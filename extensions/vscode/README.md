@@ -188,7 +188,8 @@ These are used across Free / Coding / Harper flows.
 - `cockpit` (default): chat on the left, the project on the right (mode and execution, agent and
   model, methodology, release and phases, REQs, next action, last eval), a run card for the
   command in flight
-- `classic`, `pro`, `studio`, `paper`: the same features in a single column
+- `classic`, `pro`, `studio`, `paper`: the same features in a single column (agent and its model in the
+  toolbar)
 
 What each area shows and the settings that change the UI: [docs/chat-ui.md](https://github.com/authenticfake/clike/blob/main/docs/chat-ui.md).
 
@@ -257,11 +258,13 @@ Type commands directly in the chat input.
 ### General
 
 - **`/help`** — shows the quick help overlay
-- **`/status`** — shows current Harper/project context status
+- **`/status`** — mode, execution, agent and its model, cloud model, history scope
 - **`/where`** — shows current workspace / doc-root path
-- **`/switch <name|path>`** — switches to another Harper project
+- **`/switch <name|path>`** — opens another project: a path, or the name of a folder beside this one
+  (VS Code reloads the window on it)
 - **`/agent-default claude|codex|opencode|auto`** — the local agent CLike prefers; says when the agent
-  is not installed, with the command that installs it
+  is not installed, with the command that installs it, and when Execution is cloud (the agent answers only
+  with Execution on agent)
 - **`/agent-model [claude|codex|opencode] [model]`** — show or set the local agent's model;
   `/agent-model list` lists the models you can set
 
@@ -493,8 +496,13 @@ The extension currently contributes these key VS Code commands.
 The chat header contains:
 
 - mode selector
-- model selector
+- cloud model selector (dimmed when Execution is agent only: not used)
+- execution selector (cloud only, prefer agent, agent only)
+- agent selector and agent model selector (the models the chosen agent's CLI accepts; for `auto`, those of
+  the agent it picks)
 - history scope selector
+
+In the cockpit layout they are in the side panel; in the other layouts in the toolbar.
 
 ### Prompt area
 
@@ -535,7 +543,8 @@ Current configuration keys exposed by the extension include:
 - `clike.chat.maxInMemoryMessages` — default `50`
 - `clike.chat.persistDir` — default `.clike/sessions`
 - `clike.chat.autoWriteGeneratedFiles` — default `true`
-- `clike.agentChat.approvals` — default `ask`
+- `clike.agentChat.approvals` — default `auto` (no prompts; writes outside `generated/` reported after the run);
+  `ask` asks before each edit or command
 
 ### Execution / local agent
 

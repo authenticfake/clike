@@ -922,7 +922,9 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   let streamResult = null;
   let streamError = '';
   let sessionId = (session && session.id) || '';
+  let toolEvents = 0;
   const handleEvent = (event) => {
+    if (event.kind === 'tool') toolEvents += 1;
     if (event.kind === 'session') sessionId = event.id;
     if (event.kind === 'result') streamResult = event;
     if (event.kind === 'error') streamError = event.text;
@@ -934,6 +936,8 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   const writable = (mode === 'coding' || mode === 'harper') && !!pkg.output_root;
   // OpenCode's governance is its permission configuration (below): edits only under the output root
   const approvals = writable && settings.agentChatApprovals === 'ask' && typeof askApproval === 'function' && executorId !== 'opencode';
+  // where the agent may write: the generated area (generated/), not only this message's folder
+  const generatedArea = String(pkg.output_root || '').replace(/\\/g, '/').split('/').filter(Boolean)[0] || '';
   // OpenCode: the catalog's local models, the mode's permissions, and its model checked before the run
   let agentEnv = {};
   if (executorId === 'opencode') {
@@ -960,7 +964,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
     const decide = createApprovalGate({
       ask: (request) => askApproval({ ...request, executorLabel }),
       workspaceRoot: wsrootUri.fsPath,
-      writeRoot: path.join(wsrootUri.fsPath, String(pkg.output_root || 'generated')),
+      writeRoot: path.join(wsrootUri.fsPath, generatedArea || 'generated'),
       onEvent: handleEvent,
     });
     if (executorId === 'claude_code') {
@@ -984,6 +988,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
 
   let agentChild = null;
   let agentResult;
+  const agentStartedAt = Date.now();
   try {
     const running = runLocalAgentSync({
       workspaceRootUri: wsrootUri,
@@ -994,6 +999,11 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
       timeoutMinutes,
       out,
       extraEnv: agentEnv,
+      // approvals off (auto): what the agent wrote is checked after the run as in the Harper phases —
+      // sensitive paths fail it, files outside the output root are reported (agent-write-guard.js).
+      // OpenCode is bounded by its own permissions; with approvals each write was already asked.
+      guardWrites: writable && !approvals && executorId !== 'opencode',
+      allowedRoots: writable && generatedArea ? [generatedArea] : [],
       onSpawn: (child) => {
         agentChild = child;
         if (typeof onSpawn === 'function') onSpawn(child);
@@ -1017,6 +1027,20 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
 
   const stdout = agentResult.stdout || '';
   const stderr = agentResult.stderr || '';
+  // files the agent changed outside the output root (approvals off): the chat says which
+  const outsideWrites = (agentResult.writes && agentResult.writes.outside) || [];
+  // the files of this run: this message's folder, else what the agent changed during the run anywhere in the
+  // generated area (it went on with the files of an earlier message)
+  // the folder the files are in: this message's, or the generated area when the agent used an earlier one
+  function filesRoot(paths) {
+    const own = String(pkg.output_root || '');
+    return paths.every((p) => p.startsWith(own + '/')) ? own : generatedArea;
+  }
+  async function chatAgentFiles() {
+    const own = await collectGeneratedFilePaths(wsrootUri, pkg.output_root);
+    if (own.length || !generatedArea || generatedArea === String(pkg.output_root)) return own;
+    return collectGeneratedFilePaths(wsrootUri, generatedArea, { sinceMs: agentStartedAt - 1000 });
+  }
 
   // Determine the model actually used. Claude reports it in the JSON envelope
   // (authoritative, also reflects any fallback model); Codex has no machine
@@ -1029,27 +1053,32 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   }
 
   if (mode === 'coding') {
-    const paths = await collectGeneratedFilePaths(wsrootUri, pkg.output_root);
+    const paths = await chatAgentFiles();
     if (!paths.length) {
       const blocked = classifyBlockedLocalAgentOutput({ stdout, stderr });
       if (blocked) throw new Error(`${blocked.code}: ${blocked.message}`);
+      // a model that only wrote text (it imitated an earlier answer instead of using its write tool)
+      if (!toolEvents) {
+        throw new Error(`${executorLabel} replied with text only and wrote no file: the model did not use its write tool. ` +
+          'Send the request again, or start without the earlier turns (＋ New chat), or choose a stronger model (Agent model).');
+      }
       throw new Error(`${executorLabel} completed without generating any files under ${pkg.output_root}/.`);
     }
     const synthesis =
-      `Generated ${paths.length} file(s) under ${pkg.output_root}/:\n` +
+      `Generated ${paths.length} file(s) under ${filesRoot(paths)}/:\n` +
       paths.map(p => '- ' + p).join('\n');
-    return { mode, badge, model: usedModel, synthesis, stdout, sessionId, files: paths.map(p => ({ path: p })) };
+    return { mode, badge, model: usedModel, synthesis, stdout, sessionId, files: paths.map(p => ({ path: p })), outsideWrites };
   }
 
   // free (Q&A) and harper: the answer text; harper also lists the files it wrote.
   const answer = String((streamResult && streamResult.text) || parser.text() || '').trim();
-  const harperFiles = mode === 'harper' && pkg.output_root ? await collectGeneratedFilePaths(wsrootUri, pkg.output_root) : [];
+  const harperFiles = mode === 'harper' && pkg.output_root ? await chatAgentFiles() : [];
   if (mode === 'harper' && (answer || harperFiles.length)) {
-    const where = harperFiles.length ? `, wrote ${harperFiles.length} file(s) under ${pkg.output_root}/` : '';
+    const where = harperFiles.length ? `, wrote ${harperFiles.length} file(s) under ${filesRoot(harperFiles)}/` : '';
     const synthesis = `${executorLabel} answered locally${usedModel ? ` using ${usedModel}` : ''}${where} (exit=${agentResult.exitCode}).`;
     return {
       mode, badge, model: usedModel, answer: answer || synthesis, synthesis, stdout, sessionId,
-      files: harperFiles.map(p => ({ path: p })),
+      files: harperFiles.map(p => ({ path: p })), outsideWrites,
     };
   }
   if (!answer) {
@@ -1059,7 +1088,7 @@ async function runLocalChatAgent({ pkg, executorId, settings, wsrootUri, out, se
   }
   const modelSuffix = usedModel ? ` using ${usedModel}` : '';
   const synthesis = `${executorLabel} answered locally${modelSuffix} (read-only, exit=${agentResult.exitCode}).`;
-  return { mode, badge, model: usedModel, answer, synthesis, stdout, sessionId };
+  return { mode, badge, model: usedModel, answer, synthesis, stdout, sessionId, outsideWrites };
 }
 
 // ---- Helpers for apply & path context ----
@@ -2454,8 +2483,16 @@ function createCockpitFeed(panel, context, runs = null) {
   function agentInfo() {
     const c = vscode.workspace.getConfiguration('clike');
     const state = context.workspaceState.get('clike.uiState') || {};
+    const executor = normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor());
+    // auto: the agent it picks in this mode (as a message would), so the model menu is that agent's
+    let resolved = executor;
+    if (executor === 'auto') {
+      const phase = state.mode === 'coding' ? 'coding' : state.mode === 'harper' ? 'kit' : 'free';
+      try { resolved = resolveSelectedLocalAgentExecutor(cfg(), 'auto', phase) || ''; } catch { resolved = ''; }
+    }
     return {
-      executor: normalizeLocalAgentExecutor(state.localAgentExecutor || getDefaultLocalAgentExecutor()),
+      executor,
+      resolved,
       execution: state.executionPreference || getDefaultExecutionPreference(),
       // the model each agent runs with, by alias (agent-registry.js)
       model_of: Object.fromEntries(AGENTS.map((a) => [a.alias, c.get(a.settings.model, a.defaults.model) || ''])),
@@ -2468,6 +2505,8 @@ function createCockpitFeed(panel, context, runs = null) {
         opencode: catalog.opencode.models || [],
       },
       opencode_problem: catalog.opencode.problem || '',
+      // OpenCode's list is being read (the first state goes before it)
+      opencode_loading: !!catalog.opencode.loading,
     };
   }
 
@@ -2479,18 +2518,24 @@ function createCockpitFeed(panel, context, runs = null) {
       try { project = buildCockpitState(ws.fsPath, { methodology: prefs().methodology }); } catch (err) { log(`[cockpit] state: ${err?.message || err}`); }
     }
     await refreshCatalog();
-    // OpenCode's models only when it is the agent (a CLI call, cached for a minute)
-    const executorNow = normalizeLocalAgentExecutor((context.workspaceState.get('clike.uiState') || {}).localAgentExecutor || getDefaultLocalAgentExecutor());
-    if (executorNow === 'opencode') {
-      try {
-        const oc = await opencodeState();
-        catalog.opencode = { models: oc.models, problem: oc.problem };
-      } catch (err) { log(`[cockpit] opencode models: ${err?.message || err}`); }
-    }
-    panel.webview.postMessage({
+    const send = () => panel.webview.postMessage({
       type: 'cockpitState',
       state: { project, agent: agentInfo(), prefs: prefs(), tools: catalog.tools, theme: getChatTheme(), running: inflight > 0, history: history() },
     });
+    // OpenCode's models only when it is the agent (a CLI call of seconds, cached for a minute): the state
+    // goes first with what is known, so the agent and its model never wait for the CLI; the list follows
+    const executorNow = normalizeLocalAgentExecutor((context.workspaceState.get('clike.uiState') || {}).localAgentExecutor || getDefaultLocalAgentExecutor());
+    if (executorNow === 'opencode') {
+      if (!catalog.opencode.models) { catalog.opencode.loading = true; send(); }
+      try {
+        const oc = await opencodeState();
+        catalog.opencode = { models: oc.models, problem: oc.problem };
+      } catch (err) {
+        catalog.opencode = { ...catalog.opencode, loading: false };
+        log(`[cockpit] opencode models: ${err?.message || err}`);
+      }
+    }
+    send();
     if (pendingTheme && inflight === 0) reloadTheme();
   }
 
@@ -2677,6 +2722,12 @@ async function cmdOpenChat(context) {
   ), { successor: () => clikeChatPanel });
 
   clikeChatPanel = panel;
+  // The webview's first messages (webview_ready, fetchModels) come as soon as its page loads, before
+  // the handler below is wired (it waits for the history and the init summary): kept and replayed,
+  // never lost. A lost webview_ready left the model menu empty.
+  const earlyMessages = [];
+  let receiveMessage = (msg) => { earlyMessages.push(msg); };
+  panel.webview.onDidReceiveMessage((msg) => receiveMessage(msg));
 
   const originalPostMessage = panelPost(panel);
   // the run card's "now" line: what the handlers say while a command runs
@@ -2865,12 +2916,10 @@ async function cmdOpenChat(context) {
 
             // optional utility
       if (msg.type === 'echo') {
-        await appendSessionJSONL(state.mode, {
-          role: 'assistant',
-          content: typeof msg.message === 'string' ? msg.message : JSON.stringify(msg.message || '', null, 2),
-          model: 'system'
-        });
-        
+        const content = typeof msg.message === 'string' ? msg.message : JSON.stringify(msg.message || '', null, 2);
+        await appendSessionJSONL(state.mode, { role: 'assistant', content, model: 'system' });
+        // shown now, not only after the chat is reopened (/status)
+        panel.webview.postMessage({ type: 'echo', message: content });
       }
       if (msg.type === 'autopilot') {
         await handleAutopilotCommand(msg);
@@ -2884,12 +2933,27 @@ async function cmdOpenChat(context) {
         const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
         const p = ws ? ws.uri.fsPath : '(no workspace)';
         await appendSessionJSONL(state.mode, { role:'assistant', content:`Workspace: ${p}`, model:'system' });
-        
+        panel.webview.postMessage({ type: 'echo', message: `Workspace: ${p}` });
+
       }
       if (msg.type === 'switchProject') {
-        // Note: for multi-project we could store a pointer in .clike/config.json
-        await appendSessionJSONL(state.mode, { role:'assistant', content:`(placeholder) Switched project to: ${String(msg.name||'')}`, model:'system' });
-       
+        // switching project = opening its folder in VS Code: a path, or the name of a folder beside this one
+        const name = String(msg.name || '').trim();
+        const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
+        const target = !name ? '' : (path.isAbsolute(name) || name.startsWith('~'))
+          ? name.replace(/^~(?=$|[\\/])/, require('os').homedir())
+          : (ws ? path.join(path.dirname(ws.uri.fsPath), name) : '');
+        let isDir = false;
+        try { isDir = !!target && fsSync.statSync(target).isDirectory(); } catch { isDir = false; }
+        if (!isDir) {
+          const why = !name ? 'Usage: /switch <name|path> — a path, or the name of a folder beside this project.'
+            : (path.isAbsolute(name) || name.startsWith('~')) ? `No folder ${name}.`
+              : `No folder "${name}" beside this project: give its path, or the name of a folder beside it.`;
+          panel.webview.postMessage({ type: 'echo', message: `⚠ ${why}` });
+        } else {
+          panel.webview.postMessage({ type: 'echo', message: `↪ Opening ${target} (VS Code reloads the window on it).` });
+          await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target), { forceNewWindow: false });
+        }
       }
       if (msg.type === 'webview_ready') {
         await handleWebviewReady(chat, msg, turn);
@@ -2982,13 +3046,14 @@ async function cmdOpenChat(context) {
   // Cockpit (side panel of the cockpit layout, autocompletion in every layout): its messages never
   // touch the busy state, a run in progress stays as it is.
   const cockpit = createCockpitFeed(panel, context, { render: () => (activeRunFeed() || runs).render() });
-  panel.webview.onDidReceiveMessage((msg) => {
+  receiveMessage = (msg) => {
     if (msg && cockpit.handles(msg.type)) return cockpit.handle(msg);
     const done = cockpit.track(msg && msg.type, handleWebviewMessage(msg));
     // what the project looks like after the message: a phase, a gate, a setting changed
     Promise.resolve(done).finally(() => cockpit.refresh(msg && msg.type === 'webview_ready' ? 0 : 300));
     return done;
-  });
+  };
+  for (const msg of earlyMessages.splice(0)) receiveMessage(msg);
   clikeRunChatMessage = handleWebviewMessage;
 
   // Native tools of the eval sandbox (eval-tools.js): what the REQ declares or runs and the

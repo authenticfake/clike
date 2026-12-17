@@ -16,6 +16,21 @@ function newSession(executorId) {
     : { id: '', started: false };
 }
 
+// OpenCode providers that serve a model on this machine (CLike's catalog models are local ones too)
+const LOCAL_OPENCODE_PROVIDERS = new Set(['local', 'clike', 'ollama', 'lmstudio', 'llamacpp', 'llama.cpp', 'mlx', 'vllm']);
+
+/**
+ * Whether a chat turn resumes the agent's session. Not for OpenCode on a local model in Coding and Harper
+ * free text: each message writes in a new folder under generated/, and a smaller model resumed with the
+ * earlier turns went on in the previous folder, rewriting the same files in a loop. It gets the earlier
+ * turns as context (what was asked, which files were written) and the latest message as the request.
+ */
+function resumesAgentSession(executorId, mode, model) {
+  if (executorId !== 'opencode' || !['coding', 'harper'].includes(String(mode || '').toLowerCase())) return true;
+  const provider = String(model || '').split('/')[0].trim().toLowerCase();
+  return !LOCAL_OPENCODE_PROVIDERS.has(provider);
+}
+
 // Coding and Harper free text may write (under the generated root); Free is read-only.
 function isWritableMode(mode) {
   return mode === 'coding' || mode === 'harper';
@@ -177,4 +192,4 @@ function createAgentStreamParser(executorId) {
   };
 }
 
-module.exports = { buildAgentChatArgs, codexSandbox, createAgentStreamParser, newSession, sessionKey };
+module.exports = { buildAgentChatArgs, codexSandbox, createAgentStreamParser, newSession, resumesAgentSession, sessionKey };

@@ -22,13 +22,14 @@ chosen agent cannot answer, the chat says which one answers instead; when none c
 agent with its reason (turned off in the settings, or not found).
 
 Beside the editor (narrow) the cockpit becomes one column with the side panel in a drawer (☰).
-The other layouts (`classic`, `pro`, `studio`, `paper`) have the same features.
+The other layouts (`classic`, `pro`, `studio`, `paper`) have the same features; the Agent and Agent model
+selectors sit in their toolbar, after Execution.
 
 ## What it does
 
 | Area | Shows | You can |
 |---|---|---|
-| **Mode & settings** | mode (Free · Coding · Harper), execution (cloud / agent), cloud model, local agent and its model, history scope | change any of them; the agent models listed are the ones the CLI accepts |
+| **Mode & settings** | mode (Free · Coding · Harper), execution (cloud / agent), cloud model, local agent and its model, history scope | change any of them; the agent models listed are the ones the CLI accepts, for the agent chosen (for `auto`, the agent it picks in the current mode); with Execution on agent only the cloud model is dimmed (not used), with Execution on cloud the agent model is |
 | **Methodology** | Harper native or BMAD, with the role per phase where BMAD allows more than one | choose it; it is added to the commands the cockpit proposes |
 | **Project** | release, REQs done / in progress / open, phases IDEA → FINALIZE; 100% only when every REQ is done and the last `/finalize` passed (a failed one stays the next action, with its reason) | — |
 | **Next action** | the next command by the autopilot's rules (phase order, dependencies, last eval), with alternatives | **Run** it, or **▶ Autopilot** for every REQ unattended |
@@ -59,7 +60,7 @@ VS Code settings (`Ctrl/Cmd+,`, search `clike`), or `settings.json`:
 | `clike.localAgent.preferredExecutor` | `gpt_codex` | the local agent selected at start |
 | `clike.chat.maxInMemoryMessages` | `50` | how many messages the chat keeps on screen (older ones stay in the history) |
 | `clike.chat.persistDir` | `.clike/sessions` | where the conversations of the **History** are saved |
-| `clike.agentChat.approvals` | `ask` | in Coding mode, whether the chat asks before each edit or command of the local agent (OpenCode never asks: it is refused outside the output root) |
+| `clike.agentChat.approvals` | `auto` | in Coding mode, whether the chat asks before each edit or command of the local agent: `auto` asks nothing and, after the run, reports files changed outside `generated/` (sensitive ones fail the run); `ask` asks each time (OpenCode never asks: it is refused outside the output root) |
 
 After a successful `/finalize` the project's `README.md` opens rendered (reading mode), as the
 gate opens its promotion report.

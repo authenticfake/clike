@@ -178,7 +178,8 @@ async function collectDocumentPhaseCandidateFileArtifacts(
 // List the files the agent generated under <wsroot>/<relRoot>. The files are
 // already on disk (the agent wrote them), so we only need their relative paths
 // for the Files tab — no content, no base64 image dumps in the chat bubble.
-async function collectGeneratedFilePaths(wsrootUri, relRoot) {
+async function collectGeneratedFilePaths(wsrootUri, relRoot, { sinceMs = 0 } = {}) {
+  // sinceMs: only the files changed since then (an agent run's own files in the whole generated area)
   const segments = String(relRoot || '').split('/').filter(Boolean);
   if (!segments.length) return [];
   const rootUri = vscode.Uri.joinPath(wsrootUri, ...segments);
@@ -197,6 +198,11 @@ async function collectGeneratedFilePaths(wsrootUri, relRoot) {
       if (ftype === vscode.FileType.Directory) {
         await walk(childUri, childRel);
       } else if (ftype === vscode.FileType.File) {
+        if (sinceMs) {
+          let mtime = 0;
+          try { mtime = (await vscode.workspace.fs.stat(childUri)).mtime || 0; } catch { mtime = 0; }
+          if (mtime < sinceMs) continue;
+        }
         paths.push(`${relRoot}/${childRel}`);
       }
     }

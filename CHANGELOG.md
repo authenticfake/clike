@@ -4,6 +4,70 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
+### Changed
+
+- **The agent chat no longer asks before each edit or command** (`clike.agentChat.approvals` now `auto` by
+  default). In Coding mode and Harper free text, Claude Code and GPT Codex work without prompts; after the run
+  CLike checks what they wrote, as in the Harper phases: files changed outside `generated/` are reported in
+  the chat, sensitive ones (git hooks, agent settings and hooks, CI workflows) fail the run. `ask` restores
+  a question per edit or command.
+
+### Fixed
+
+- **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
+  soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost
+  and the menu stayed empty. The first messages are now kept and answered.
+- **The Agent model menu shows the models of the agent chosen.** The menu of Claude Code lists its models,
+  that of OpenCode its own, that of GPT Codex those of its login; with `auto`, those of the agent `auto`
+  picks in the current mode (it showed GPT Codex's). Before the first state of the chat, the agent shown is the
+  one saved, never the first of the menu, and OpenCode's list says it is loading while its CLI answers.
+- **The cloud model is dimmed when it is not used.** With Execution on agent only the cloud model menu is
+  dimmed and says so; with Execution on cloud, the agent model.
+- **Every layout has the Agent and Agent model selectors.** `classic`, `pro`, `studio` and `paper` had only
+  the cloud model menu; the agent and its model are now in their toolbar, the same controls as the Cockpit.
+- **An agent may go on with the files of an earlier message.** Each Coding message gets its own
+  `generated/<id>/` folder; an agent that edited a file of an earlier message (another folder under
+  `generated/`) was refused — a smaller local model retried for minutes and the run ended with no file. The
+  agents may now write anywhere under `generated/`, and the chat lists the files of the run wherever they are.
+- **An agent that answers with text only says so.** A model that wrote no file because it did not use its
+  write tool (a smaller local model, or one imitating CLike's summary of an earlier turn) now gets a clear
+  message with what to do (send again, start a new chat, choose a stronger model). In the history sent to the
+  agent, CLike's summary of an earlier Coding turn reads as a note, not as an answer to copy.
+- **A Coding agent is no longer told to answer through a tool it does not have.** The cloud model's rule
+  (files only through the `emit_files` call, never plain text) reached the agent's prompt too. Agents
+  write with their own tools, and a smaller local model following that rule answered with text only.
+  A request sent again after a failed turn now reaches the agent once, not once per attempt. The earlier
+  turns reach the agent as context (what was asked, which files were written) and the latest message as
+  the current request: as a plain dialogue, a smaller local model went on with it, copying the earlier
+  answers instead of writing the files.
+- **OpenCode on a local model starts each Coding turn clean.** In Coding and Harper free text it no longer
+  resumes its session: each message writes in a new folder, and the resumed model went on in the previous
+  one, rewriting the same files for minutes. It gets the earlier turns as context and the latest message as
+  the request. Cloud models through OpenCode, Claude Code and Codex keep their session.
+- **A failed gate leaves a finished REQ done.** The gate of a REQ already done, whose KIT is not promoted,
+  set it back to in progress in `plan.json` and `PLAN.md`, though its promoted code had not changed (an old
+  KIT gated after later releases). It stays done now, and the chat says why.
+- **Eval checks run through a project's own script stay in sequence.** A lint or type check run through
+  the project's script or task runner (`python ci/check.py …`, `node ci/….mjs`, `npm run …`, `make …`) could
+  run beside the next checks, and such a script may write: two of them copying the web app into the same
+  workspace broke each other. Only read-only tools named in the command (a linter, a type checker, a
+  security scanner) run beside the others now.
+- **An eval environment left half-made is made again.** A run cancelled while the sandbox created a REQ's
+  Python environment left it without pip, and every later eval and gate of that REQ failed with "No module
+  named pip". An environment without pip is now created again.
+- **Attachments survive a change of agent.** `/agent-default`, `/agent-model` and `/agent-session` no longer
+  take the files attached (they use none) nor clear them: attach, switch the agent, then `/idea` keeps them.
+- **`/status`, `/where` and `/switch` answer in the chat.** They wrote only to the history, seen after the
+  chat was reopened. `/status` also says the execution, the agent and its model; `/switch` opens the project's
+  folder (a path, or a folder beside the open one) instead of a placeholder.
+- **Development tools of the extension updated** for two security advisories (`cross-spawn`, `semver`); the
+  packaged extension is unchanged.
+- **A cloud model's error reads as one sentence.** When the provider refuses a chat (a credit balance too low,
+  a rate limit, an unknown model) the chat says which model and why, and what to do, instead of the request and
+  its JSON.
+- **`/agent-default` says when the agent will not answer.** With Execution on cloud, the chat and the phases
+  use the cloud model whatever the default agent; `/agent-default` now says so, and how to reach the agent.
+
 ## [1.12.0] — 2026-12-16 — Any model behind the same gate
 
 Open-weight models — on a hosted server, a model router or the developer's own machine — and a third local

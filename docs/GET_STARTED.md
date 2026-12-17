@@ -22,7 +22,8 @@ in the language of your latest message.
 the chat on the left and, on the right, the mode, execution, models, agent, methodology (Harper or
 BMAD with the role per phase) and the project — release progress, phases, REQs, the next action
 with **Run** and **▶ Autopilot**, the last eval. Beside the editor it becomes one column with the
-cockpit in a drawer (☰). `classic`, `pro`, `studio` and `paper` have the same features. The whole
+cockpit in a drawer (☰). `classic`, `pro`, `studio` and `paper` have the same features (the agent and its
+model in the toolbar). The whole
 UI, area by area, with its picture: [chat-ui.md](chat-ui.md).
 
 **Run card** (every layout): while a command runs, a card above the chat shows its real steps
@@ -63,13 +64,15 @@ With execution = agent, the chat **is** a conversation with Claude Code, GPT Cod
   and the next step (auto-eval after a KIT, the `/finalize` verification) does not start; files an
   agent wrote before the stop stay in `runs/kit/<REQ>/`, uncommitted.
 - Free is read-only (questions only). Coding and **Harper free text** let the agent also create
-  files, only under `generated/<id>/` (e.g. in Harper: "create a script that computes N!"); the
+  files, only under `generated/` (each message gets its own `generated/<id>/`; the agent may also go on with
+  the files of an earlier message, e.g. in Harper: "create a script that computes N!"); the
   Harper artifacts (SPEC, PLAN, KIT, ...) change only through the phase commands;
-- in **Coding** and **Harper**, every edit and command waits for your choice (**Allow**, **Allow all this turn**,
-  **Deny**) and writes outside `generated/` are denied without asking. Claude Code asks through
-  CLike, Codex runs through `codex app-server`. `clike.agentChat.approvals = auto` turns the
-  questions off (edits under `generated/` then run without asking). OpenCode does not ask: it
-  writes only under `generated/<id>/`, runs no commands, fetches nothing, and is refused elsewhere
+- in **Coding** and **Harper** the agent works without asking (`clike.agentChat.approvals = auto`, the
+  default); after the run CLike checks what it wrote: files changed outside `generated/` are reported in
+  the chat, sensitive ones (git hooks, agent settings, CI) fail the run. With `ask`, every edit and command
+  waits for your choice (**Allow**, **Allow all this turn**, **Deny**) and writes outside `generated/` are
+  denied without asking (Claude Code asks through CLike, Codex runs through `codex app-server`). OpenCode does not ask: it
+  writes only under `generated/`, runs no commands, fetches nothing, and is refused elsewhere
   (the workspace must be a Git repository; elsewhere every write is refused).
 
 ## 2. A first Harper project

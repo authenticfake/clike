@@ -8,9 +8,9 @@ const { cfg, cfgChat, computeProfileHint, effectiveHistoryScope, explicitProvide
 const { appendSessionJSONL, loadSessionFiltered, loadSessionFilteredHarper } = require('./ext-session-log');
 const { partitionAttachments } = require('./ext-attachments');
 const { getProjectId, preIndexRag } = require('./utility');
-const { buildLocalAgentDisplayLabel, describeLocalAgentUnavailability, executionPreferenceRequestsLocalAgent, localAgentSupportsPhase, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
-const { newSession, sessionKey } = require('./agent-chat');
-const { postJson, withTimeout } = require('./ext-http');
+const { buildLocalAgentDisplayLabel, describeLocalAgentUnavailability, executionPreferenceRequestsLocalAgent, getExecutorConfig, localAgentSupportsPhase, normalizeExecutionPreference, normalizeLocalAgentExecutor, resolveSelectedLocalAgentExecutor } = require('./local-agent-executors');
+const { newSession, resumesAgentSession, sessionKey } = require('./agent-chat');
+const { chatErrorText, postJson, withTimeout } = require('./ext-http');
 const { saveGeneratedFiles } = require('./ext-files');
 const { CHAT_NEXT } = require('./ext-chat-context');
 
@@ -69,7 +69,13 @@ async function handleSendChat(chat, msg, turn) {
   : historyForThisModel;
 
  
-  const messages = source.map(b => ({ role: b.role, content: b.content }));
+  // CLike's own summary of an agent's Coding turn ("Generated N file(s) under …") is a note, not an answer to
+  // imitate: a smaller model copied it as its reply instead of writing the files
+  const asNote = (text) => {
+    const m = /^Generated (\d+) file\(s\) under ([^\n]+?)\/?:\n([\s\S]*)$/.exec(String(text || ''));
+    return m ? `[CLike note: in that turn the agent wrote these files on disk: ${m[3].replace(/^- /gm, '').split('\n').filter(Boolean).join(', ')}]` : text;
+  };
+  const messages = source.map(b => ({ role: b.role, content: b.role === 'assistant' ? asNote(b.content) : b.content }));
   const projectId = getProjectId();
   const { orchestratorUrl, routes } = cfg();
   try { 
@@ -124,8 +130,11 @@ async function handleSendChat(chat, msg, turn) {
 
   // Native agent chat (H1): one agent session per (mode, agent), resumed message after message.
   const agentSessions = context.workspaceState.get('clike.agentSessions') || {};
+  const agentChatMode = msg.type === 'sendGenerate' ? 'coding' : activeMode;
+  // OpenCode on a local model writes each turn from the conversation, not from a resumed session (agent-chat.js)
   const agentSessionKeyValue = selectedLocalExecutor
-    ? sessionKey(msg.type === 'sendGenerate' ? 'coding' : activeMode, selectedLocalExecutor)
+    && resumesAgentSession(selectedLocalExecutor, agentChatMode, (getExecutorConfig(selectedLocalExecutor, settingsLA) || {}).model)
+    ? sessionKey(agentChatMode, selectedLocalExecutor)
     : '';
   const agentSession = agentSessionKeyValue
     ? (agentSessions[agentSessionKeyValue] || newSession(selectedLocalExecutor))
@@ -217,6 +226,14 @@ async function handleSendChat(chat, msg, turn) {
         }
         // Live bubble label: agent badge plus the model actually used.
         const liveBadge = localOut.model ? `${localOut.badge} · ${localOut.model}` : localOut.badge;
+        // approvals off: files the agent changed outside the output root, said once (CLike never commits them)
+        const outside = Array.isArray(localOut.outsideWrites) ? localOut.outsideWrites : [];
+        if (outside.length) {
+          const shown = outside.slice(0, 12).join(', ') + (outside.length > 12 ? `, … (${outside.length} in all)` : '');
+          panel.webview.postMessage({ type: 'echo', message:
+            `⚠ ${localOut.badge} also changed files outside generated/: ${shown}. Review them (git status); ` +
+            'clike.agentChat.approvals = ask makes the agent ask before each edit and denies writes there.' });
+        }
         if (localOut.mode === 'coding') {
           // Clean bubble (agent badge + file list), Files tab populated and
           // active. Files are already on disk, so no Apply/base64 preview.
@@ -289,7 +306,7 @@ async function handleSendChat(chat, msg, turn) {
     }
 
   } catch (err) {
-    const emsg = String(err);
+    const emsg = chatErrorText(err, activeModel);
     //await appendSessionJSONL(activeMode, { role: 'assistant', content: `Error: ${emsg}`, model: activeModel });
     panel.webview.postMessage({ type: 'error', message: emsg });
   } finally {

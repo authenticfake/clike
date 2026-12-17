@@ -24,9 +24,10 @@ The current webview parser supports the following slash commands.
 - `/init` — with no parameters, initializes the folder open in VS Code, in place (as `/init <name> <parent folder> --force`); an existing project keeps every file, see [Bringing an existing project into CLike](adopt.md)
 - `/adopt [--area <name>] [--dry-run]` — brings an existing project into CLike: survey, baseline, project memory, then the analysis into Harper documents and adopted REQs; see [Bringing an existing project into CLike](adopt.md)
 - `/init <name> [<parent folder>] [--force]` — `--force` adds CLike to a folder that already has files: only missing template files are created, existing ones are kept, `.gitignore` gets only the CLike rules it lacks. A repository that already has its own review / PR / CI process (a CI workflow, a code-owners file or a PR template) keeps it: CLike's `.github/CODEOWNERS`, PR template and workflow go to `.clike/proposals/.github/`
-- `/status`
-- `/where`
-- `/switch <name|path>`
+- `/status` — mode, execution, agent and its model (for `auto`, the agent it picks), cloud model, history scope
+- `/where` — the folder of the project open in VS Code
+- `/switch <name|path>` — opens another project: a path, or the name of a folder beside this one (VS Code
+  reloads the window on it)
 
 ### Harper commands
 - `/idea`
@@ -59,6 +60,9 @@ The current webview parser supports the following slash commands.
 - `/agent-default claude` — prefer Claude Code
 - `/agent-default codex` — prefer GPT Codex
 - `/agent-default opencode` — prefer OpenCode; when OpenCode is not installed, CLike says so, with the command that installs it
+
+The agent answers only when the Execution selector is on agent: with Execution on cloud, the chat and the phases
+use the cloud model, and `/agent-default` says so.
 
 Optional governed methodology flags are supported on Harper phase commands:
 - `--methodology bmad`
@@ -311,6 +315,9 @@ non-blocking checks) do not block unless `clike.gate.strictWarnings`; regression
 block with `GATE_BLOCKED_REGRESSION`. When nothing changed since a passing `/eval` (same files,
 LTCs and REQ statuses), the gate reuses that verdict instead of running everything again; the
 acceptance integrity and required outputs are still checked (see `auto-eval.md`, *Speed*).
+A passing gate promotes the KIT and marks the REQ done; a failing one leaves it in progress, but a REQ
+that was already done stays done (its promoted code is unchanged). A KIT written before later releases
+replaces what they promoted, so it fails there: a finished REQ changes through a new REQ (`/idea --extend`).
 
 ### `/gate <REQ-ID> --fix ["hint"]`
 Auto-gate: when the gate fails (checks, regression, required outputs), a KIT repair with the same
@@ -663,4 +670,4 @@ Current executor choices:
 - `gpt_codex`
 - `opencode`
 
-`/agent-default claude|codex|opencode|auto` (or the Agent selector of the Cockpit) sets the default local executor; `/autopilot --executor` overrides it for one run.
+`/agent-default claude|codex|opencode|auto` (or the Agent selector of the chat, in every layout) sets the default local executor; `/autopilot --executor` overrides it for one run.

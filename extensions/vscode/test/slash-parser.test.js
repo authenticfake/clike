@@ -281,3 +281,9 @@ test('/eval REQ --accept "reason": the developer accepts an edited acceptance su
   assert.equal(parseSlash('/eval REQ-002 --accept').args.accept, '');
   assert.equal(parseSlash('/eval REQ-002').args.accept, undefined);
 });
+
+test('/switch takes the project to open, a path with spaces included', () => {
+  assert.deepEqual(parseSlash('/switch other-project').args.name, 'other-project');
+  assert.deepEqual(parseSlash('/switch /Users/me/My Projects/demo').args.name, '/Users/me/My Projects/demo');
+  assert.equal(parseSlash('/switch').args.name, '');
+});

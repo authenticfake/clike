@@ -1267,6 +1267,10 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
   // writes a report; "ask" keeps the interactive strategy choice; "off" never promotes.
   const promoteMode = String(options.promote || vscode.workspace.getConfiguration('clike').get('gate.autoPromote', 'merge'));
   let autoMerge = null;
+  // a REQ already done keeps its status when this candidate is not promoted: the promoted code is unchanged
+  // (lead-generation: a gate of REQ-001's old KIT after v3 had set the finished release's REQ back to in_progress)
+  const doneBefore = String(effectivePlan.reqs.find((r) => String(r.id || '').trim().toUpperCase() === String(targetReqId || '').trim().toUpperCase())?.status || '').trim().toLowerCase() === 'done';
+  const notPromotedStatus = doneBefore ? 'done' : 'in_progress';
   if (isPass && promoteMode === 'merge') {
     try {
       // the gate ran this candidate with the regression of the promoted REQs (not an override): a
@@ -1285,11 +1289,11 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
       log(`[saveGateCommand] REQ ${targetReqId} not found in plan.json`);
     }
   } else if (isPass) {
-    setReqStatus(effectivePlan, targetReqId, 'in_progress');
-    log(`[saveGateCommand] auto-merge left conflicts for ${targetReqId}; status kept as in_progress`);
+    setReqStatus(effectivePlan, targetReqId, notPromotedStatus);
+    log(`[saveGateCommand] auto-merge left conflicts for ${targetReqId}; status ${notPromotedStatus}`);
   } else {
-    setReqStatus(effectivePlan, targetReqId, 'in_progress');
-    log(`[saveGateCommand] gate not passed for ${targetReqId}; status kept as in_progress`);
+    setReqStatus(effectivePlan, targetReqId, notPromotedStatus);
+    log(`[saveGateCommand] gate not passed for ${targetReqId}; status ${notPromotedStatus}`);
   }
 
   await writePlanJson(projectRootUri, effectivePlan);
@@ -1334,7 +1338,7 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
         const picked = autoMergePromotion({ workspaceRoot: projectRootUri.fsPath, reqId: targetReqId, tested });
         filesToCommit.push(...picked.written, ...picked.reportFiles);
         if (!picked.promoted) {
-          setReqStatus(effectivePlan, targetReqId, 'in_progress');
+          setReqStatus(effectivePlan, targetReqId, notPromotedStatus);
           await writePlanJson(projectRootUri, effectivePlan);
           await updatePlanMdInPlace(projectRootUri, effectivePlan);
         }
@@ -1363,7 +1367,7 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
     }
   } else {
     try {
-      vscode.window.showWarningMessage(`Gate failed for ${targetReqId}. REQ not promoted.`);
+      vscode.window.showWarningMessage(`Gate failed for ${targetReqId}. REQ not promoted.${doneBefore ? ` ${targetReqId} stays done: its promoted code is unchanged.` : ''}`);
     } catch {}
   }
 
@@ -1377,6 +1381,7 @@ async function saveGateCommand(projectRootUri, plan, targetReqId, report, out, o
     report_file,
     filesToCommit,
     planFiles: [planJsonUri.fsPath, planMdUri.fsPath],
+    keptDone: doneBefore && !(isPass && (!autoMerge || autoMerge.promoted)),
     promotion: autoMerge ? { promoted: autoMerge.promoted, summary: autoMerge.summary, report: autoMerge.reportPath || null } : null,
   };
 }
@@ -2166,7 +2171,7 @@ async function runLocalAgentSync({
   const timeoutMs = Math.max(1, Number(timeoutMinutes || 20)) * 60 * 1000;
 
   // E1: the run's real footprint, whatever the phase collects afterwards (agent-write-guard.js)
-  // (Harper phases; a chat with the agent is the developer's own session and is not guarded)
+  // (Harper phases, and the writable agent chat when its approvals are off)
   const writeGuard = guardWrites ? agentWriteGuard.snapshot(workspaceRootUri.fsPath) : null;
   const inspectWrites = () => {
     if (!writeGuard) return { changed: [], sensitive: [], restored: [], outside: [] };

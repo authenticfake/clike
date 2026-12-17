@@ -23,6 +23,32 @@ class AgentTurnTests(unittest.TestCase):
     def test_new_session_gets_the_whole_conversation(self):
         self.assertEqual(_agent_turn_messages(MSGS, {}), MSGS)
 
+    def test_a_request_sent_again_after_a_failed_turn_is_kept_once(self):
+        msgs = [{"role": "user", "content": "sqrt"}, {"role": "user", "content": "sqrt "}, {"role": "user", "content": "sqrt"}]
+        self.assertEqual(_agent_turn_messages(msgs, {}), msgs[:1])
+        answered = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "ok"}, {"role": "user", "content": "a"}]
+        self.assertEqual(_agent_turn_messages(answered, {}), answered)
+
+    def test_earlier_turns_are_context_and_the_latest_message_is_the_request(self):
+        # a flat User:/Assistant: dialogue made a local model copy CLike's file note in a loop, writing nothing
+        from routes.v1 import _local_agent_prompt
+        msgs = [
+            {"role": "system", "content": "instructions"},
+            {"role": "user", "content": "sqrt"},
+            {"role": "assistant", "content": "[CLike note: in that turn the agent wrote these files on disk: generated/a/s.py]"},
+            {"role": "user", "content": "primes"},
+            {"role": "assistant", "content": "Here:\nis_prime"},
+            {"role": "user", "content": "sqrt again"},
+        ]
+        prompt = _local_agent_prompt(msgs, {})
+        self.assertNotIn("Assistant:", prompt)
+        self.assertNotIn("CLike note", prompt)
+        self.assertIn("- User: sqrt\n  Done: the agent wrote generated/a/s.py\n- User: primes\n  Answer: Here:\n  is_prime", prompt)
+        self.assertIn("Current request (do it now, with your tools):\nsqrt again\n\n", prompt)
+        self.assertTrue(prompt.startswith("instructions\n\nEarlier turns of this chat"))
+        # a first turn keeps the plain form
+        self.assertEqual(_local_agent_prompt(msgs[:2], {}).split("\n\n")[:2], ["System:\ninstructions", "User:\nsqrt"])
+
     def test_resumed_session_gets_context_and_the_new_turn(self):
         self.assertEqual(
             [m["content"] for m in _agent_turn_messages(MSGS, {"agentSessionResume": True})],
@@ -84,6 +110,18 @@ class LocalChatPackageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(REPLY_LANGUAGE, r.json()["prompt"])
         self.assertTrue(r.json()["prompt"].endswith(LANGUAGE_REMINDER))
+
+    def test_a_coding_agent_is_not_told_to_answer_through_a_tool_it_does_not_have(self):
+        # the cloud's emit_files rule ("never write normal content") made a local model answer with text only
+        r = self.client.post("/v1/generate", json={
+            "mode": "coding", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",
+            "localAgentExecutor": "opencode", "messages": [{"role": "user", "content": "crea factorial.py"}],
+        }, headers={"Authorization": f"Bearer {self.TOKEN}"})
+        self.assertEqual(r.status_code, 200, r.text)
+        prompt = r.json()["prompt"]
+        self.assertNotIn("emit_files", prompt)
+        self.assertIn(f"under the directory '{r.json()['output_root']}/'", prompt)
+        self.assertIn("crea factorial.py", prompt)
 
     def test_the_language_of_the_latest_message_is_named_whatever_came_before(self):
         body = {"mode": "free", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",

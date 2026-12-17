@@ -95,7 +95,8 @@ The extension checks:
 - From the chat, in any mode: `/agent-model` shows the execution preference, the default agent and the models in use;
   `/agent-model claude sonnet` (or `opus`, `haiku`, an exact id) and
   `/agent-model codex <model-id>` and `/agent-model opencode <provider/model>` change them (workspace settings).
-- `/agent-default claude|codex|opencode|auto` chooses which agent runs.
+- `/agent-default claude|codex|opencode|auto` chooses which agent runs, when the Execution selector is on agent
+  (with Execution on cloud the cloud model answers, and CLike says so).
 
 ### Claude Code settings
 - `clike.claudeCode.enabled`
@@ -438,9 +439,13 @@ language of the instructions, the context or earlier turns; after the user's tur
 language when its common words make it clear (Italian, English, Spanish, French, German, Portuguese).
 
 OpenCode answers the Free and Coding chat too, one session per mode (`opencode run --format json`, then
-`--session <id>`). What it may do is its permission configuration, set by CLike for the mode and passed with the
-catalog's models: Free reads only; Coding and Harper free text write only under the output root
-(`generated/<id>`); no command and no web fetch in any mode. CLike's permissions replace any the user or the
+`--session <id>`). On a model served on this machine (the `local`, `clike`, `ollama`, `lmstudio`, `mlx`,
+`vllm` providers) Coding and Harper free text do not resume the session: each message writes in a new folder,
+and a smaller model resumed with the earlier turns went on in the previous folder, rewriting the same files.
+It gets the earlier turns as context (what was asked, which files were written) and the latest message as
+the request. What it may do is its permission configuration, set by CLike for the mode and passed with the
+catalog's models: Free reads only; Coding and Harper free text write only under `generated/` (this message's
+folder, or an earlier message's files when the request goes on with them); no command and no web fetch in any mode. CLike's permissions replace any the user or the
 project sets, so a project `opencode.json` cannot widen them. OpenCode does not ask before each edit (the
 `ask` approvals of Claude Code and Codex): it writes under the output root and is refused everywhere else. The
 path rule needs the workspace to be a Git repository; elsewhere every write is refused.
@@ -461,13 +466,17 @@ path rule needs the workspace to be a Git repository; elsewhere every write is r
 
 ### Coding
 - Invocation is **write-capable**; the agent writes the requested artifacts
-  (documentation, code, images, etc.) under `generated/<id>/` in the workspace
+  (documentation, code, images, etc.) under `generated/<id>/` in the workspace (it may also edit the files
+  an earlier message wrote elsewhere under `generated/`; the chat lists the files of the run, wherever they are)
   root, mirroring the cloud generation layout.
 - The chat bubble shows the agent badge plus the generated-file list; the files
   are already on disk and are clickable in the **Files** tab (no Apply step).
-- **Approvals** (`clike.agentChat.approvals`, default `ask`): each edit and
+- **Approvals** (`clike.agentChat.approvals`, default `auto`): with `auto` the agent works without asking
+  (Claude Code in acceptEdits, Codex in its sandbox) and, after the run, CLike checks what it wrote as in the
+  Harper phases: files changed outside `generated/` are reported in the chat, sensitive ones (git hooks,
+  agent settings and hooks, CI workflows) fail the run. With `ask`, each edit and
   command waits for **Allow** / **Allow all this turn** / **Deny** in VS Code
-  (closing the dialog denies); writes outside `generated/<id>/` are denied
+  (closing the dialog denies); writes outside `generated/` are denied
   without asking. Claude Code runs with `--permission-mode default` and
   `--permission-prompt-tool`, answered by a local MCP server that lives for one
   turn (`http://localhost:<random port>`, random token). Codex runs through

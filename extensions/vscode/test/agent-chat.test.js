@@ -58,3 +58,18 @@ test('/agent-session parses its action', () => {
   assert.equal(parseSlash('/agent-session new all').args.action, 'new all');
   assert.equal(parseSlash('/agent-session').args.action, '');
 });
+
+test('OpenCode on a local model writes each Coding and Harper turn without resuming its session', () => {
+  const { resumesAgentSession } = require('../agent-chat');
+  // a resumed local model went on in the previous turn's folder, rewriting the same files in a loop
+  for (const model of ['local/default_model', 'clike/qwen-coder', 'ollama/qwen3-coder', 'LMStudio/x']) {
+    assert.equal(resumesAgentSession('opencode', 'coding', model), false, model);
+    assert.equal(resumesAgentSession('opencode', 'harper', model), false, model);
+    assert.equal(resumesAgentSession('opencode', 'free', model), true, `${model}: Free writes nothing`);
+  }
+  // a cloud model through OpenCode, and the other agents, keep their session
+  assert.equal(resumesAgentSession('opencode', 'coding', 'openai/gpt-5'), true);
+  assert.equal(resumesAgentSession('opencode', 'coding', ''), true);
+  assert.equal(resumesAgentSession('claude_code', 'coding', 'local/x'), true);
+  assert.equal(resumesAgentSession('gpt_codex', 'harper', ''), true);
+});

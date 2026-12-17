@@ -280,7 +280,12 @@ async function handleHarperRun(chat, msg, turn) {
       log(`[harperRun][agent-default] updated localAgentExecutor=${nextExecutor} mode=${currentUiMode}`);
       // OpenCode: say now what keeps it from running, not at the first phase
       const ocProblem = nextExecutor === 'opencode' ? (await opencodeState({ force: true })).problem : '';
-      const defaultMessage = `✔ AGENT-DEFAULT ${label}` + (ocProblem ? `\n⚠ ${ocProblem}` : '');
+      // Execution on cloud: the chat keeps the cloud model, whatever the agent; say how to reach the agent
+      const cloudOnly = normalizeExecutionPreference(nextState.executionPreference || getDefaultExecutionPreference()) === 'cloud_only';
+      const cloudNote = cloudOnly
+        ? `\nℹ Execution is cloud: the chat and the phases use the cloud model. Set Execution to agent for ${nextExecutor === 'auto' ? 'the local agent' : label} to answer.`
+        : '';
+      const defaultMessage = `✔ AGENT-DEFAULT ${label}` + (ocProblem ? `\n⚠ ${ocProblem}` : '') + cloudNote;
 
       await appendSessionJSONL(currentUiMode, {
         role: 'system',

@@ -414,7 +414,7 @@ async function handleHarperEDD(chat, msg, turn) {
         panel.webview.postMessage({ type: 'echo', message: `⚡ GATE ${targets}: nothing changed since the passing eval${at ? ` of ${at}` : ''} — its verdict is reused (no second run); acceptance integrity and required outputs checked now.` });
       }
       msg.__report = summarizeEvalReport(report);
-      const { report_file, filesToCommit, planFiles, promotion } = await saveGateCommand(
+      const { report_file, filesToCommit, planFiles, promotion, keptDone } = await saveGateCommand(
         ws_root,
         plan,
         targets,
@@ -431,6 +431,9 @@ async function handleHarperEDD(chat, msg, turn) {
         msg.__report = { ...(msg.__report || {}), promotion };
       }
 
+      if (keptDone) {
+        panel.webview.postMessage({ type: 'echo', message: `ℹ ${targets} stays done: this KIT was not promoted, the promoted code is unchanged. A KIT written before later releases replaces what they promoted: to change a finished REQ, plan a new one (/idea --extend).` });
+      }
       log("report_file, filesToCommit, planFiles", report_file, filesToCommit, planFiles);
 
       const gateVerdict = String(report?.gate || '').trim().toLowerCase();

@@ -36,8 +36,11 @@ async function fetchOpencodeConfig(fetchJson, orchestratorUrl, { force = false }
 function opencodeModePermission(mode, outputRoot = '') {
   const root = String(outputRoot || '').replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '');
   const writable = (mode === 'coding' || mode === 'harper') && root && !root.split('/').includes('..');
+  // the generated area (generated/), not only this message's folder: a conversation goes on improving the
+  // files of an earlier message, and a smaller model reuses that folder (denied, it retried for minutes)
+  const area = root.split('/')[0];
   return {
-    edit: writable ? { '*': 'deny', [`${root}/**`]: 'allow' } : 'deny',
+    edit: writable ? { '*': 'deny', [`${area}/**`]: 'allow' } : 'deny',
     bash: 'deny',
     webfetch: 'deny',
   };

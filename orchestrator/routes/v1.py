@@ -516,21 +516,70 @@ def _flatten_msgs_to_prompt(msgs: List[Dict[str, Any]]) -> str:
     return "\n\n".join(parts).strip()
 
 
+_AGENT_FILES_NOTE_RE = re.compile(r"^\[CLike note: in that turn the agent wrote these files on disk: (?P<files>.*)\]$", re.DOTALL)
+_EARLIER_TURNS_HEADER = (
+    "Earlier turns of this chat, for context only (already done: do not repeat them, do not copy their wording):"
+)
+_CURRENT_REQUEST_HEADER = "Current request (do it now, with your tools):"
+
+
+def _indent(text: str) -> str:
+    return text.replace("\n", "\n  ")
+
+
+def _agent_prompt_text(msgs: List[Dict[str, Any]]) -> str:
+    """The text an agent reads. With earlier turns, they come as context and the latest user message as the
+    current request: a flat User:/Assistant: dialogue makes a smaller model continue it, copying the earlier
+    answers (CLike's note of the files a turn wrote) instead of doing the request."""
+    def role(m: Dict[str, Any]) -> str:
+        return str(m.get("role") or "user").strip().lower()
+
+    def text(m: Dict[str, Any]) -> str:
+        return str(m.get("content") or "").strip()
+
+    turns = [m for m in msgs or [] if role(m) in ("user", "assistant") and text(m)]
+    last_user = max((i for i, m in enumerate(turns) if role(m) == "user"), default=-1)
+    if last_user <= 0:
+        return _flatten_msgs_to_prompt(msgs)
+    lines = [_EARLIER_TURNS_HEADER]
+    for m in turns[:last_user]:
+        if role(m) == "user":
+            lines.append(f"- User: {_indent(text(m))}")
+            continue
+        note = _AGENT_FILES_NOTE_RE.match(text(m))
+        lines.append(f"  Done: the agent wrote {note.group('files')}" if note else f"  Answer: {_indent(text(m))}")
+    systems = [text(m) for m in msgs or [] if role(m) == "system" and text(m)]
+    return "\n\n".join([*systems, "\n".join(lines), f"{_CURRENT_REQUEST_HEADER}\n{text(turns[last_user])}"])
+
+
 def _local_agent_prompt(msgs: List[Dict[str, Any]], body: Dict[str, Any]) -> str:
     """The prompt of an agent's chat turn: the conversation (or, resumed, the context and the new turn),
     then the language reminder, naming the language of the user's latest message when it is clear."""
     latest = next((str(m.get("content") or "") for m in reversed(msgs or []) if str(m.get("role") or "").lower() == "user"), "")
-    return f"{_flatten_msgs_to_prompt(_agent_turn_messages(msgs, body))}\n\n{language_reminder(latest, LANGUAGE_REMINDER)}"
+    return f"{_agent_prompt_text(_agent_turn_messages(msgs, body))}\n\n{language_reminder(latest, LANGUAGE_REMINDER)}"
 
 
 def _agent_turn_messages(msgs: List[Dict[str, Any]], body: Dict[str, Any]) -> List[Dict[str, Any]]:
     """A resumed local-agent session (agentSessionResume) already holds the conversation: send the
     context (system messages: instructions, RAG, attachments) and the new user turn only."""
     if not body.get("agentSessionResume"):
-        return msgs
+        return _without_repeated_user_turns(msgs)
     system = [m for m in msgs or [] if str(m.get("role") or "").lower() == "system"]
     users = [m for m in msgs or [] if str(m.get("role") or "").lower() == "user"]
     return [*system, *users[-1:]]
+
+
+def _without_repeated_user_turns(msgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A request sent again after a failed turn has no answer between the copies: keep it once, so the
+    agent does not read the same request several times in a row."""
+    out: List[Dict[str, Any]] = []
+    for m in msgs or []:
+        prev = out[-1] if out else None
+        if (prev is not None and str(m.get("role") or "").lower() == "user" == str(prev.get("role") or "").lower()
+                and str(m.get("content") or "").strip() == str(prev.get("content") or "").strip()):
+            continue
+        out.append(m)
+    return out
 
 
 def _local_execution_package(
@@ -1189,9 +1238,10 @@ async def generate(req: Request):
     _use_respfmt = prov in PROVIDERS_RESPONSE_FORMAT
     _use_tools = prov in PROVIDERS_TOOL_CALL
 
-    messages = body.get("messages") or []
-    # Enforce tool-call in coding mode
-    messages = _inject_coding_system(messages)
+    # The conversation as the user wrote it: an agent gets this one (it writes with its own tools);
+    # a cloud model also gets the emit_files tool-call rule.
+    user_messages = body.get("messages") or []
+    messages = _inject_coding_system(user_messages)
 
     if not isinstance(messages, list) or not messages:
         raise HTTPException(422, "messages (list) is required")
@@ -1239,7 +1289,7 @@ async def generate(req: Request):
     if local_requested:
         output_root = f"generated/{gen_id}"
         write_sys = {"role": "system", "content": _CODING_LOCAL_SYSTEM.format(output_root=output_root)}
-        local_msgs = [write_sys] + list(messages)
+        local_msgs = [write_sys] + list(user_messages)
         local_msgs = await _augment_messages_with_context(local_msgs, inline_files, rag_files, user_query, project_id)
         prompt = _local_agent_prompt(local_msgs, body)
         run_id = str(body.get("runId") or gen_id)
