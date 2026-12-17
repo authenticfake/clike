@@ -6,13 +6,13 @@ const {
   evaluateExtendInputPreflight,
 } = require('../local-agent-write-policy');
 
-test('/idea is blocked when there are no current-run attachments', () => {
+test('/idea is blocked with no attachment and no source in docs/inputs or docs/reference', () => {
   const result = evaluateDocumentPhaseInputPreflight({
     phase: 'idea',
     attachmentCount: 0,
   });
   assert.strictEqual(result.ok, false);
-  assert.strictEqual(result.code, 'IDEA_REQUIRES_CURRENT_ATTACHMENT');
+  assert.strictEqual(result.code, 'IDEA_REQUIRES_SOURCE');
   assert.match(result.message, /without a source/i);
 });
 

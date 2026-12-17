@@ -57,7 +57,7 @@ If a capability is required both for cloud and on-prem operation, the plan MUST 
 - placeholder
 - future adapter
 - later hardening
-- post-MVP completion
+- completion in a later release
 - optional follow-up
 
 unless IDEA/SPEC explicitly mark that mode as out of scope.

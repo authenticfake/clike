@@ -347,11 +347,22 @@ Capabilities are shipped by `/init` from the template under
 
 Figma source modes (the attachment and none modes work with every executor):
 - **mcp** — remote Figma MCP at `https://mcp.figma.com/mcp`: highest fidelity
-  (node tree, Auto Layout, components, Variables). It needs an agent that loads the
-  MCP server from its own configuration during a Harper run: GPT Codex and OpenCode
-  do; Claude Code's Harper runs load no MCP server (`--strict-mcp-config`), so with
-  Claude Code use the attachment mode. A cloud KIT (one generation call) cannot
-  query it and uses the attachment mode.
+  (node tree, Auto Layout, components, Variables). Add the Figma server to the agent's
+  own configuration (Claude Code, GPT Codex or OpenCode) and authenticate it once: a
+  Harper run loads it, since `figma` is in `clike.localAgent.phaseMcpServers` by default.
+  A cloud KIT (one generation call) cannot query it and uses the attachment mode.
+
+A Harper run loads only the MCP servers of `clike.localAgent.phaseMcpServers` (default
+`["figma"]`; an entry matches a server's name or a word of its URL's host): the run is
+unattended, and a slow or broken server would stall it. Every other server of the user's
+or the project's configuration is left out, CLike's own included (the eval checks go
+through the file bridge). Each agent in its own terms: Claude Code `--mcp-config` with the
+allowed servers plus `--strict-mcp-config`; Codex `-c mcp_servers.<name>.enabled=false`
+for the others (as `codex mcp list` names them); OpenCode `mcp.<name>.enabled = false` in
+the configuration CLike passes. OpenCode's Harper runs also read the project's skills from
+`.agents/skills` only (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS`): `.claude/skills` holds the
+same ones, and the user's own `~/.claude/skills` do not belong to a phase. The chat keeps
+every agent's own servers and skills.
 - **attachment** — a Figma export attached to the request and materialized under
   `runs/<phase>/attachments/` (HTML > PDF > image fidelity).
 - **none** — no Figma source: CLike still generates a coherent, accessible

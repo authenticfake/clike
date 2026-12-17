@@ -11,8 +11,17 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   CLike checks what they wrote, as in the Harper phases: files changed outside `generated/` are reported in
   the chat, sensitive ones (git hooks, agent settings and hooks, CI workflows) fail the run. `ask` restores
   a question per edit or command.
+- **Every local agent's Harper run loads only the MCP servers it needs** (`clike.localAgent.phaseMcpServers`,
+  default `["figma"]`). Claude Code's runs loaded none, so the Figma mcp mode did not work with it; GPT Codex
+  and OpenCode loaded every server of the user's and the project's configuration, CLike's own included, into
+  an unattended run. Now the three agents load the allowed servers and leave out the others. OpenCode's
+  runs read the project's skills once, from `.agents/skills`.
 
 ### Fixed
+
+- **The `/idea` MCP tool says what it needs.** Its description asked for at least one attachment; `/idea`
+  also runs on the files already in `docs/inputs/`. The error without any source is `IDEA_REQUIRES_SOURCE`.
+- **No more "MVP" in the phase prompts** (SPEC, PLAN, BMAD UX role): the same rules, worded without it.
 
 - **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
   soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost

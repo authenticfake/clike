@@ -440,6 +440,12 @@
           ],
           "description": "Unit of work /plan sizes REQs on, by what the KIT executor can sustain (default C2: KITs written by a coding agent). Choose C1 when the KITs run in the cloud. The same rules reach the cloud prompt and the local agents."
         },
+        "clike.localAgent.phaseMcpServers": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["figma"],
+          "description": "The MCP servers a local agent (Claude Code, GPT Codex, OpenCode) may load during a Harper phase run, by name or by a word of its URL's host (\"figma\" matches mcp.figma.com). Every other server of your or the project's configuration is left out of the run, CLike's own included: the run is unattended, and a slow or broken server would stall it. The chat is not affected."
+        },
         "clike.localAgent.timeoutMinutes": {
           "type": "number",
           "default": 30,

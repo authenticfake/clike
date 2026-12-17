@@ -559,14 +559,17 @@ function withMachineReadableOutput(executorId, args) {
   return list;
 }
 
-// Harper phase runs use no MCP server (eval checks go through the file bridge): Claude is started
-// with --strict-mcp-config so the servers of the user/project config (a broken or slow one
-// included) are not loaded into a non-interactive run whose tools could not be approved anyway.
-function withIsolatedMcp(executorId, args) {
+// Harper phase runs load only the MCP servers of clike.localAgent.phaseMcpServers (eval checks go through
+// the file bridge): the other servers of the user/project config (a broken or slow one included) are not
+// loaded into a non-interactive run whose tools could not be approved anyway. `isolation` comes from
+// agent-mcp-isolation.js (the args of each agent); without it Claude gets --strict-mcp-config alone.
+// Launcher args that already set the MCP configuration are the user's choice and are kept as they are.
+function withIsolatedMcp(executorId, args, isolation = null) {
   const list = Array.isArray(args) ? [...args] : [];
-  if (normalizeLocalAgentExecutor(executorId) === 'claude_code' && !list.includes('--strict-mcp-config') && !list.includes('--mcp-config')) {
-    list.push('--strict-mcp-config');
-  }
+  const normalized = normalizeLocalAgentExecutor(executorId);
+  if (normalized === 'claude_code' && (list.includes('--strict-mcp-config') || list.includes('--mcp-config'))) return list;
+  if (isolation && Array.isArray(isolation.args)) return [...list, ...isolation.args];
+  if (normalized === 'claude_code') list.push('--strict-mcp-config');
   return list;
 }
 

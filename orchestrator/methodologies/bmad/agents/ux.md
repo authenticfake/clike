@@ -15,7 +15,7 @@ The UX role makes user experience a first-class input to `/spec` without taking 
 
 ## Canonical outputs
 
-- None for `spec/ux`; UX is companion-context-only in MVP.
+- None for `spec/ux`; UX is companion-context-only.
 
 ## Companion outputs
 
