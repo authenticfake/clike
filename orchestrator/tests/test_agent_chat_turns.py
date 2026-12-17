@@ -85,6 +85,18 @@ class LocalChatPackageTests(unittest.TestCase):
         self.assertIn(REPLY_LANGUAGE, r.json()["prompt"])
         self.assertTrue(r.json()["prompt"].endswith(LANGUAGE_REMINDER))
 
+    def test_a_coding_agent_is_not_told_to_answer_through_a_tool_it_does_not_have(self):
+        # the cloud's emit_files rule ("never write normal content") made a local model answer with text only
+        r = self.client.post("/v1/generate", json={
+            "mode": "coding", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",
+            "localAgentExecutor": "opencode", "messages": [{"role": "user", "content": "crea factorial.py"}],
+        }, headers={"Authorization": f"Bearer {self.TOKEN}"})
+        self.assertEqual(r.status_code, 200, r.text)
+        prompt = r.json()["prompt"]
+        self.assertNotIn("emit_files", prompt)
+        self.assertIn(f"under the directory '{r.json()['output_root']}/'", prompt)
+        self.assertIn("crea factorial.py", prompt)
+
     def test_the_language_of_the_latest_message_is_named_whatever_came_before(self):
         body = {"mode": "free", "model": "auto", "project_id": "p", "executionPreference": "local_agent_only",
                 "localAgentExecutor": "opencode", "messages": [

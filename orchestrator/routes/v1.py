@@ -1189,9 +1189,10 @@ async def generate(req: Request):
     _use_respfmt = prov in PROVIDERS_RESPONSE_FORMAT
     _use_tools = prov in PROVIDERS_TOOL_CALL
 
-    messages = body.get("messages") or []
-    # Enforce tool-call in coding mode
-    messages = _inject_coding_system(messages)
+    # The conversation as the user wrote it: an agent gets this one (it writes with its own tools);
+    # a cloud model also gets the emit_files tool-call rule.
+    user_messages = body.get("messages") or []
+    messages = _inject_coding_system(user_messages)
 
     if not isinstance(messages, list) or not messages:
         raise HTTPException(422, "messages (list) is required")
@@ -1239,7 +1240,7 @@ async def generate(req: Request):
     if local_requested:
         output_root = f"generated/{gen_id}"
         write_sys = {"role": "system", "content": _CODING_LOCAL_SYSTEM.format(output_root=output_root)}
-        local_msgs = [write_sys] + list(messages)
+        local_msgs = [write_sys] + list(user_messages)
         local_msgs = await _augment_messages_with_context(local_msgs, inline_files, rag_files, user_query, project_id)
         prompt = _local_agent_prompt(local_msgs, body)
         run_id = str(body.get("runId") or gen_id)

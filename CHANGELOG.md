@@ -33,6 +33,9 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   write tool (a smaller local model, or one imitating CLike's summary of an earlier turn) now gets a clear
   message with what to do (send again, start a new chat, choose a stronger model). In the history sent to the
   agent, CLike's summary of an earlier Coding turn reads as a note, not as an answer to copy.
+- **A Coding agent is no longer told to answer through a tool it does not have.** The cloud model's rule
+  (files only through the `emit_files` call, never plain text) reached the agent's prompt too. Agents
+  write with their own tools, and a smaller local model following that rule answered with text only.
 - **An eval environment left half-made is made again.** A run cancelled while the sandbox created a REQ's
   Python environment left it without pip, and every later eval and gate of that REQ failed with "No module
   named pip". An environment without pip is now created again.
