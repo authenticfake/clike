@@ -36,7 +36,10 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 - **A Coding agent is no longer told to answer through a tool it does not have.** The cloud model's rule
   (files only through the `emit_files` call, never plain text) reached the agent's prompt too. Agents
   write with their own tools, and a smaller local model following that rule answered with text only.
-  A request sent again after a failed turn now reaches the agent once, not once per attempt.
+  A request sent again after a failed turn now reaches the agent once, not once per attempt. The earlier
+  turns reach the agent as context (what was asked, which files were written) and the latest message as
+  the current request: as a plain dialogue, a smaller local model went on with it, copying the earlier
+  answers instead of writing the files.
 - **Eval checks run through a project's own script stay in sequence.** A lint or type check run through
   the project's script or task runner (`python ci/check.py …`, `node ci/….mjs`, `npm run …`, `make …`) could
   run beside the next checks, and such a script may write: two of them copying the web app into the same

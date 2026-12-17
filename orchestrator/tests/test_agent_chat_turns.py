@@ -29,6 +29,26 @@ class AgentTurnTests(unittest.TestCase):
         answered = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "ok"}, {"role": "user", "content": "a"}]
         self.assertEqual(_agent_turn_messages(answered, {}), answered)
 
+    def test_earlier_turns_are_context_and_the_latest_message_is_the_request(self):
+        # a flat User:/Assistant: dialogue made a local model copy CLike's file note in a loop, writing nothing
+        from routes.v1 import _local_agent_prompt
+        msgs = [
+            {"role": "system", "content": "instructions"},
+            {"role": "user", "content": "sqrt"},
+            {"role": "assistant", "content": "[CLike note: in that turn the agent wrote these files on disk: generated/a/s.py]"},
+            {"role": "user", "content": "primes"},
+            {"role": "assistant", "content": "Here:\nis_prime"},
+            {"role": "user", "content": "sqrt again"},
+        ]
+        prompt = _local_agent_prompt(msgs, {})
+        self.assertNotIn("Assistant:", prompt)
+        self.assertNotIn("CLike note", prompt)
+        self.assertIn("- User: sqrt\n  Done: the agent wrote generated/a/s.py\n- User: primes\n  Answer: Here:\n  is_prime", prompt)
+        self.assertIn("Current request (do it now, with your tools):\nsqrt again\n\n", prompt)
+        self.assertTrue(prompt.startswith("instructions\n\nEarlier turns of this chat"))
+        # a first turn keeps the plain form
+        self.assertEqual(_local_agent_prompt(msgs[:2], {}).split("\n\n")[:2], ["System:\ninstructions", "User:\nsqrt"])
+
     def test_resumed_session_gets_context_and_the_new_turn(self):
         self.assertEqual(
             [m["content"] for m in _agent_turn_messages(MSGS, {"agentSessionResume": True})],
