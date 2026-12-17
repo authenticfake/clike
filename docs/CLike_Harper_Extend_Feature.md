@@ -87,6 +87,14 @@ docs/harper/SPEC.md
 docs/harper/lane-guides/<concern>.md
 ```
 
+PLAN.md, plan.json and SPEC.md are never written back whole: the model returns their patches
+(`docs/harper/plan.patch.json` with the new REQs, `docs/harper/PLAN.patch.md` and
+`docs/harper/SPEC.patch.md` with the new lines under the headings of their sections) and CLike merges
+them into the documents before the checks below (`extensions/vscode/harper-patch.js`): REQs added by
+id, lines added to their sections, nothing replaced or deleted, the snapshot and the REQ-IDs table
+recounted. A local agent may edit the documents in place instead. The rules are in
+`orchestrator/services/extend_cascade.py` (`patch_rules`), once for the cloud prompt and the agent package.
+
 Forbidden by default:
 
 ```text
@@ -193,6 +201,7 @@ docs/harper/SPEC.md
 docs/harper/lane-guides/
 docs/harper/EXTEND_*.md
 docs/harper/TECH_CONSTRAINTS.yaml   (cascade only: /extend gets it restored)
+docs/harper/plan.patch.json, docs/harper/PLAN.patch.md, docs/harper/SPEC.patch.md, docs/harper/IDEA.patch.md
 ```
 
 ## Validation Rules

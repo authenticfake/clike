@@ -63,14 +63,14 @@ def anthropic_message(text, stop):
 
 
 class Upstream:
-    """Answers every provider call with the same body and records the requests."""
+    """Answers every provider call with the same body (and status) and records the requests."""
 
-    def __init__(self, body):
-        self.body, self.requests = body, []
+    def __init__(self, body, status=200):
+        self.body, self.status, self.requests = body, status, []
 
     def __call__(self, request):
         self.requests.append(request)
-        return httpx.Response(200, json=self.body)
+        return httpx.Response(self.status, json=self.body)
 
 
 class HarperRunSafetyTests(unittest.TestCase):
@@ -166,6 +166,17 @@ class HarperRunSafetyTests(unittest.TestCase):
         self.upstream(openai_chat(SPEC_BLOCK, "length"))
         out = self.run_phase("spec", "openai:gpt-4o", gen={"max_tokens": 4000, "api": "chat"}).json()
         self.assertIn("after 5 output tokens", out["text"])
+
+    def test_a_provider_error_stops_every_phase_with_its_message(self):
+        # /extend (and /idea) went on with an empty placeholder file: the chat then reported a plan error
+        credit = {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low"}}
+        for phase in ["extend", "spec"]:
+            with self.subTest(phase):
+                up = Upstream(credit, status=400)
+                with patch.object(phttp, "TRANSPORT", httpx.MockTransport(up)):
+                    r = self.run_phase(phase, "anthropic:sonnet", extend={"rawInput": "csv export"})
+                self.assertEqual(r.status_code, 502, r.text)
+                self.assertIn("credit balance is too low", r.text)
 
     # --- one output format, every provider ----------------------------------------------------
 

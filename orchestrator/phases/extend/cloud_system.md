@@ -58,16 +58,17 @@ Then:
 
 ## Output Contract
 
-Return complete files, each as a BEGIN_FILE / END_FILE block (the BEGIN_FILE line holds only the path).
+Return each file as a BEGIN_FILE / END_FILE block (the BEGIN_FILE line holds only the path). PLAN.md, plan.json,
+SPEC.md and IDEA.md are never returned whole: return their patches (the EXTEND REQUEST says how CLike merges them).
 
 Required files:
 
 ```text
-BEGIN_FILE docs/harper/PLAN.md
-<full updated content>
+BEGIN_FILE docs/harper/plan.patch.json
+{"reqs": [<each new REQ, complete>], "set": {<top-level fields that change>}, "append": {<list field>: [<entries>]}}
 END_FILE
-BEGIN_FILE docs/harper/plan.json
-<full updated JSON>
+BEGIN_FILE docs/harper/PLAN.patch.md
+<only what is new, under the headings of the sections it belongs to>
 END_FILE
 BEGIN_FILE docs/harper/EXTEND_<YYYY-MM-DD>_<FIRST_REQ>_<LAST_REQ>.md
 <audit report>
@@ -77,8 +78,8 @@ END_FILE
 Conditional files:
 
 ```text
-BEGIN_FILE docs/harper/SPEC.md
-<full updated content>
+BEGIN_FILE docs/harper/SPEC.patch.md
+<only what is new, under the headings of the sections it belongs to>
 END_FILE
 BEGIN_FILE docs/harper/lane-guides/<concern>.md
 <full updated content>
@@ -103,8 +104,9 @@ Validation Checklist
 
 Before returning, verify:
 
-	•	plan.json is valid JSON.
+	•	plan.patch.json is valid JSON, and plan.json is valid JSON once merged.
 	•	Each new REQ appears in both PLAN.md and plan.json.
+	•	So each new REQ is in both PLAN.patch.md and plan.patch.json.
 	•	Every new REQ has acceptance criteria.
 	•	Every new dependency resolves.
 	•	Existing REQs are preserved.

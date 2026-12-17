@@ -24,7 +24,7 @@ from services.local_agent.document import (
     _render_canonical_parity_block,
 )
 from services.phase_definitions import phase_text
-from services.extend_cascade import cascade_options, cascade_rules, cascade_title, delta_outputs, extra_write_roots
+from services.extend_cascade import cascade_options, cascade_rules, cascade_title, delta_outputs, extra_write_roots, patch_rules
 
 
 def _text(key: str) -> list:
@@ -179,6 +179,9 @@ def build_extend_local_agent_package(
                 "only docs/harper/." if str(cascade.get("mode") or "").lower() == "adopt" else
                 "- You may read src/, test/ and runs/kit/*/ci/LTC.json to ground the delta; never write them.")]
               if cascade else []),
+            "",
+            "Document patches:",
+            *[f"- {rule}" for rule in patch_rules(local_agent=True)],
             f"- anchor_req: {anchor_req or '<auto-detect-last-req>'}",
             f"- explicit_req: {explicit_req or '<none>'}",
             f"- from_attachment: {from_attachment}",

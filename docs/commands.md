@@ -53,7 +53,7 @@ The current webview parser supports the following slash commands.
   approves for the project (`.clike/eval-tools.yaml`). See `auto-eval.md`.
 - `/autopilot [N] [--executor cloud|claude|codex|opencode] [--methodology bmad] | stop | status` — the REQs of the plan unattended: `/kit` → `/eval --fix` → `/gate` each, a REQ that needs you parked with its reason (see below)
 - `/finalize`
-- `/extend` — appends REQs to the existing plan, plan only (see `CLike_Harper_Extend_Feature.md`); for a new release use `/idea --extend`
+- `/extend` — appends REQs to the existing plan, plan only, by patch (`plan.patch.json`, `PLAN.patch.md`: see `/idea --extend`, *Patches*, and `CLike_Harper_Extend_Feature.md`); for a new release use `/idea --extend`
 
 ### Local agent selection
 - `/agent-default auto` — let CLike choose the local executor
@@ -154,6 +154,16 @@ IDEA → SPEC → PLAN in continuity with what exists:
   release is added inside the sections it belongs to, plus a `## Release vN` section.
   TECH_CONSTRAINTS.yaml changes only by addition. A document that drops a section of the earlier
   release is restored and the run says so.
+- **Patches, not whole documents.** IDEA, SPEC, PLAN and plan.json grow with every release (one
+  project reached a 1 MB plan.json): written back whole they would be cut at the model's output limit
+  and lose REQs. The model returns only what is new — `docs/harper/plan.patch.json` (the new REQs,
+  plus `set` and `append` for top-level fields) and `docs/harper/IDEA|SPEC|PLAN.patch.md` (the new
+  lines, each under the heading of its section) — and CLike merges them: REQs added by id, lines added
+  to their sections (the ones already there skipped, table rows after the last row), new headings at
+  the end of their parent; nothing is replaced or deleted, the snapshot and the REQ-IDs table are
+  recounted from plan.json. A local agent may edit the documents in place instead. The same holds for
+  `/extend` and `/adopt`, and with a cloud model the cascade no longer has a size limit on what it
+  writes back.
 - **Use cases, as `/spec` writes them.** Every journey the release adds or changes is a use case of
   SPEC.md `## Use Cases` (`### UC-nn — <name>`, steps `UC-nn.n`, errors, prerequisites); a SPEC
   without the section gets it, with at least the journeys of the release. The new REQs cover their

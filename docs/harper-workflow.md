@@ -283,7 +283,7 @@ puts in the prompt what the local agent would read, bounded:
 - Context sources (`.clike/context.yaml`) reach the acceptance stage too; attachments reach the
   local KIT and FINALIZE packages as workspace copies.
 - A cloud run that cannot fit is refused with its size (`cloud_context_too_large`): see
-  `CLIKE_CLOUD_MAX_PROMPT_CHARS` / `CLIKE_CLOUD_MAX_OUTPUT_CHARS` in `setup-and-runtime.md`; the
+  `CLIKE_CLOUD_MAX_PROMPT_CHARS` in `setup-and-runtime.md`; the
   local agents have no such limit. An answer cut at the output limit is rejected
   (`output_truncated`) on every provider, and nothing is written.
 - The rules that decide a KIT's verdict (acceptance format, MODIFIED/supersedes, where test support

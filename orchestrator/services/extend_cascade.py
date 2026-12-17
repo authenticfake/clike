@@ -23,6 +23,39 @@ def extra_write_roots(cascade: Optional[Dict[str, Any]]) -> List[str]:
     return CASCADE_EXTRA_WRITE_ROOTS + (ADOPT_EXTRA_WRITE_ROOTS if adopt else []) + delta_outputs(cascade)
 
 
+PATCH_FILES = (
+    "docs/harper/plan.patch.json",
+    "docs/harper/PLAN.patch.md",
+    "docs/harper/SPEC.patch.md",
+    "docs/harper/IDEA.patch.md",
+)
+
+
+def patch_rules(*, local_agent: bool) -> List[str]:
+    """How /extend, /idea --extend and /adopt change the documents that grow with each release (P7): by patch,
+    merged by CLike (extensions/vscode/harper-patch.js). Written back whole, a large plan.json or PLAN.md is cut
+    off by the model's output limit and loses REQs. One text for the cloud prompt and the local-agent package."""
+    return [
+        "Patches, never whole documents: IDEA.md, SPEC.md, PLAN.md and plan.json grow with every release and are "
+        "never written back whole (a cut-off file loses REQs). Write only what is new or changes, in these files; "
+        "CLike merges them into the documents after the run:",
+        "docs/harper/plan.patch.json — a JSON object: {\"reqs\": [each new REQ, complete, in the plan.json shape], "
+        "\"set\": {top-level fields whose value changes, e.g. \"release\"}, \"append\": {top-level list fields: "
+        "[the entries to add]}}. Never repeat an existing REQ. CLike recounts the snapshot.",
+        "docs/harper/PLAN.patch.md, docs/harper/SPEC.patch.md, docs/harper/IDEA.patch.md — only what is new, each "
+        "line under the heading of the section it belongs to, as the document writes it: under a heading the "
+        "document has, your lines are added to that section (lines it already has are skipped; table rows go after "
+        "its last row); sub-headings below it are merged the same way; a new heading goes at the end of its parent "
+        "section, or of the document. Give the parent heading when a heading repeats in the document (e.g. "
+        "## Use Cases, then ### UC-07 — …). Nothing is replaced or deleted: a statement that changes gets a new line "
+        "(e.g. `superseded in vN: <new statement>`). CLike rewrites PLAN.md's snapshot and REQ-IDs table from "
+        "plan.json.",
+        "A document that does not exist yet: its patch is the whole document.",
+        *(["You may instead edit IDEA.md, SPEC.md, PLAN.md and plan.json in place with your edit tool; never rewrite "
+           "one whole with a write."] if local_agent else []),
+    ]
+
+
 def extend_options(payload: Dict[str, Any]) -> Dict[str, Any]:
     opts = payload.get("extend") if isinstance(payload.get("extend"), dict) else {}
     return dict(opts or {})
@@ -308,12 +341,14 @@ def cloud_extend_section(payload: Dict[str, Any]) -> str:
     if cascade:
         lines += ["", f"### {cascade_title(cascade)}", *[f"- {rule}" for rule in cascade_rules(cascade)]]
         deltas = delta_outputs(cascade)
-        lines += ["- Return the complete files: docs/harper/IDEA.md, docs/harper/SPEC.md, docs/harper/PLAN.md, "
-                  "docs/harper/plan.json, the EXTEND report, and docs/harper/TECH_CONSTRAINTS.yaml when it changes."
+        lines += ["- Return the patches docs/harper/IDEA.patch.md, docs/harper/SPEC.patch.md, docs/harper/PLAN.patch.md "
+                  "and docs/harper/plan.patch.json (rules below), the EXTEND report complete, and "
+                  "docs/harper/TECH_CONSTRAINTS.yaml complete when it changes."
                   + (f" Also the release deltas: {', '.join(deltas)}." if deltas else "")
                   + (" Also docs/harper/TECH_CONSTRAINTS.yaml, docs/harper/HOWTO_RUN.md, the lane guides and the root "
-                     "README.md (the existing one, integrated)." if str(cascade.get("mode") or "").lower() == "adopt" else "")]
+                     "README.md (the existing one, integrated), each complete." if str(cascade.get("mode") or "").lower() == "adopt" else "")]
         lines += adopt_documents(cascade)
+    lines += ["", "### Document patches", *[f"- {rule}" for rule in patch_rules(local_agent=False)]]
     return "\n".join(lines)
 
 
