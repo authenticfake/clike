@@ -249,4 +249,40 @@ function applyHarperPatches({ root, files, isAgent, refreshPlanMd = null }) {
   return { applied, warnings, errors };
 }
 
-module.exports = { PATCH_FILES, applyHarperPatches, mergeMarkdown, mergePlanJson, parseMarkdown, renderMarkdown };
+/**
+ * The documents of a run with every line they had before it: a model that rewrote one whole and dropped lines
+ * (a local model on /extend dropped PLAN.md's KIT Readiness section) gets them back, merged as a patch of the
+ * earlier text (each in its section, nothing of the run lost). `before` maps a document path to its text before
+ * the run. Returns [{ target, restored: number of lines put back }] for the documents that had lost some.
+ */
+function keepEveryLine({ root, files, isAgent, before = {}, refreshPlanMd = null }) {
+  const list = Array.isArray(files) ? files : [];
+  const find = (rel) => list.find((f) => norm(f && f.path) === rel);
+  const current = (rel) => {
+    const f = find(rel);
+    if (f && typeof f.content === 'string') return f.content;
+    return isAgent && root ? readRel(root, rel) : null;
+  };
+  const out = [];
+  for (const [rel, earlier] of Object.entries(before)) {
+    const now = current(rel);
+    if (earlier == null || now == null || now === earlier) continue;
+    const lines = new Set(now.split('\n').map((l) => l.trim()));
+    // the snapshot and the REQ-IDs table are rewritten from plan.json: their old lines are not content
+    const status = (l) => /^- \*\*(Counts|Progress):|^\|\s*(REQ-\d+|ID)\s*\|/.test(l.trim());
+    const lost = earlier.split('\n').filter((l) => l.trim() && !lines.has(l.trim()) && !status(l));
+    if (!lost.length) continue;
+    let text = mergeMarkdown(now, earlier.split('\n').filter((l) => !status(l)).join('\n')).text;
+    if (rel === PLAN_MD && typeof refreshPlanMd === 'function') {
+      try { text = refreshPlanMd(text, JSON.parse(current(PLAN_JSON) || '')); } catch { /* the plan check reports it */ }
+    }
+    const f = find(rel);
+    if (f) f.content = text;
+    else if (!isAgent) list.push({ path: rel, content: text });
+    if (isAgent && root) fs.writeFileSync(path.join(root, ...rel.split('/')), text, 'utf8');
+    out.push({ target: rel, restored: lost.length });
+  }
+  return out;
+}
+
+module.exports = { PATCH_FILES, applyHarperPatches, keepEveryLine, mergeMarkdown, mergePlanJson, parseMarkdown, renderMarkdown };

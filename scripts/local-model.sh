@@ -58,9 +58,15 @@ download() {
 serve() {
   if [ "$(engine)" = mlx ]; then
     ensure_mlx
+    # the MLX server on the next port, behind a small proxy on $PORT that turns a tool call the model wrote as
+    # text (Qwen3-Coder, after a sentence of its own, without <tool_call>) into a real one (local_model_proxy.py)
+    local inner=$(( PORT + 1 ))
     echo "serving $MLX_MODEL on http://127.0.0.1:$PORT/v1 as $NAME (Ctrl-C stops it)"
-    exec mlx_lm.server --model "$MLX_MODEL" --host 127.0.0.1 --port "$PORT" \
-      --prompt-cache-size "$PROMPT_CACHE" --prompt-cache-bytes "$(( PROMPT_CACHE_GB * 1024 * 1024 * 1024 ))"
+    mlx_lm.server --model "$MLX_MODEL" --host 127.0.0.1 --port "$inner" \
+      --prompt-cache-size "$PROMPT_CACHE" --prompt-cache-bytes "$(( PROMPT_CACHE_GB * 1024 * 1024 * 1024 ))" &
+    local server=$!
+    trap 'kill "$server" 2>/dev/null' EXIT INT TERM
+    python3 "$(dirname "$0")/local_model_proxy.py" --port "$PORT" --upstream "http://127.0.0.1:$inner"
   else
     need llama-server "install llama.cpp (brew install llama.cpp, a package, or the release binaries)"
     echo "serving $GGUF_MODEL on http://127.0.0.1:$PORT/v1 as $NAME (Ctrl-C stops it)"

@@ -546,6 +546,33 @@ function keepRejected(root, files, now = new Date()) {
   } catch { return ''; }
 }
 
+/**
+ * A local agent's /extend, /idea --extend or /adopt run that failed before CLike checked it (a required output
+ * missing, the agent stopped, a timeout): the documents it changed go back to what they were, the patches and
+ * the EXTEND report it left go, and what it wrote is kept under runs/extend/rejected/ for comparison (a local
+ * model left a broken plan.json behind). Returns { restored: [paths], kept: dir or '' }.
+ */
+function restoreFailedRun(root, before) {
+  if (!before) return { restored: [], kept: '' };
+  const tracked = { ...DOC_FILES, ...PLAN_FILES, ...ADOPT_FILES };
+  const changed = Object.entries(tracked).filter(([k, rel]) => read(root, rel) !== (before[k] ?? null)).map(([, rel]) => rel);
+  const lanes = [...new Set([...Object.keys(before.laneGuides || {}), ...listDir(root, LANE_DIR, /\.md$/i).map((n) => `${LANE_DIR}/${n}`)])]
+    .filter((rel) => read(root, rel) !== ((before.laneGuides || {})[rel] ?? null));
+  const reports = listDir(root, 'docs/harper', /^EXTEND_.+\.md$/).filter((n) => !(before.reports || []).includes(n)).map((n) => `docs/harper/${n}`);
+  const patches = listDir(root, 'docs/harper', /\.patch\.(md|json)$/).map((n) => `docs/harper/${n}`);
+  const all = [...changed, ...lanes, ...reports, ...patches];
+  if (!all.length) return { restored: [], kept: '' };
+  const kept = keepRejected(root, all.map((rel) => [rel, read(root, rel)]));
+  const put = (rel, text) => {
+    const abs = path.join(root, ...rel.split('/'));
+    if (text == null) { try { fs.unlinkSync(abs); } catch { /* absent */ } } else fs.writeFileSync(abs, text, 'utf8');
+  };
+  for (const [k, rel] of Object.entries(tracked)) if (changed.includes(rel)) put(rel, before[k] ?? null);
+  for (const rel of lanes) put(rel, (before.laneGuides || {})[rel] ?? null);
+  for (const rel of [...reports, ...patches]) put(rel, null);
+  return { restored: all, kept };
+}
+
 /** The section CLike appends to the EXTEND report: facts it checked itself. */
 function verificationMarkdown({ release, baseline, inputs = [], references = [], attachments = [], baselineInfo, docs = {}, delta = [], restored = [], warnings = [], dryRun = false, tag = '' }) {
   const cell = (v) => String(v ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
@@ -872,6 +899,7 @@ module.exports = {
   projectAreas,
   registerAreas,
   reconcileExtend,
+  restoreFailedRun,
   keepRejected,
   syncPlanMd,
   tagBaseline,

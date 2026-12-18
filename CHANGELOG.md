@@ -27,6 +27,17 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ### Fixed
 
+- **A local model's tool call written as text runs.** After a sentence of its own, the local coding model
+  sometimes wrote a tool call without its opening tag; the MLX server returned it as text, so OpenCode never
+  ran it and `/extend` wrote nothing. `scripts/local-model.sh serve` now puts a small proxy in front of the
+  server, on the same port, that turns such text into a real tool call.
+- **A document rewritten whole keeps every line it had.** In `/extend` and `/idea --extend`, an agent that
+  rewrote IDEA, SPEC or PLAN.md and dropped lines (a local model dropped PLAN.md's KIT Readiness section)
+  gets them back, each in its section; the chat says how many. PLAN.md's snapshot and REQ-IDs table are
+  still rewritten from plan.json.
+- **The orchestrator starts with `CLIKE_MCP_SERVER_ENABLED=false`.** It tried to start the MCP session
+  manager of a server it had not mounted and stopped at startup.
+
 - **The `/idea` MCP tool says what it needs.** Its description asked for at least one attachment; `/idea`
   also runs on the files already in `docs/inputs/`. The error without any source is `IDEA_REQUIRES_SOURCE`.
 - **No more "MVP" in the phase prompts** (SPEC, PLAN, BMAD UX role): the same rules, worded without it.

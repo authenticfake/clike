@@ -41,6 +41,14 @@ a rule a 4-bit model takes its parameter count in billions × 0.6 GB, plus room 
 65536 by default). `PORT` changes the port (8100 by default; 8000 and 8080 are the CLike services).
 On Apple silicon the server keeps at most two past prompts' caches in memory, 4 GB in all (`PROMPT_CACHE`,
 `PROMPT_CACHE_GB`): its default of ten grew to several GB during a chat, until the GPU ran out of memory.
+When memory is tight (the machine swaps, every answer takes minutes), restart the server with smaller
+caches: `PROMPT_CACHE=1 PROMPT_CACHE_GB=2 scripts/local-model.sh serve`.
+
+On Apple silicon the MLX server runs on the next port (8101) behind a small proxy on 8100
+(`scripts/local_model_proxy.py`, standard library only): after a sentence of its own the model sometimes
+writes a tool call without its opening `<tool_call>` tag, and the server then returned it as text — the agent
+never ran it and the phase wrote nothing. The proxy turns such text into a real tool call; a request without
+tools passes through unchanged.
 
 The model is always served under the name `default_model`, so the configuration below is the same on every
 machine and with either engine.
