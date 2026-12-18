@@ -525,13 +525,19 @@ async function handleHarperEDD(chat, msg, turn) {
     // Every exit (cancel, error, early return) releases the run: MCP and /autopilot check it.
     harperRun.release();
   }
+  // A --fix loop goes on (repair, eval again) as the same run: the chat stays busy and the run held until the
+  // loop ends. Released and shown idle in between, the chat took a /gate that ran beside the repair (18/12).
+  const continuesFix = (phase === 'eval' || phase === 'gate') && msg.fix && !isManual;
+  if (continuesFix) {
+    harperRun.hold();
+    try {
+      if (phase === 'eval') await continueAutoEval(msg, report, targets);
+      else await continueAutoGate(msg, report, targets);
+    } finally {
+      harperRun.release();
+    }
+  }
   panel.webview.postMessage({ type: 'busy', on: false, force: true });
-  if (phase === 'eval' && msg.fix && !isManual) {
-    await continueAutoEval(msg, report, targets);
-  }
-  if (phase === 'gate' && msg.fix && !isManual) {
-    await continueAutoGate(msg, report, targets);
-  }
   return CHAT_NEXT;
 }
 

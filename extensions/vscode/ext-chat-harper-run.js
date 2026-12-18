@@ -1385,6 +1385,8 @@ async function handleHarperRun(chat, msg, turn) {
         `The verification stopped: run /finalize again to continue from the current state. Evidence: ${finalizeVerify.EVIDENCE_PATH}` });
     }
   }
+  // the repair KIT of an /eval or /gate --fix loop: the loop evaluates it next and ends the run itself
+  if (msg.autoEvalRepair) return CHAT_NEXT;
   harperRun.release();
   panel.webview.postMessage({ type: 'busy', on: false, force: true });
   return CHAT_NEXT;
