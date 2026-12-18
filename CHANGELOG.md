@@ -24,8 +24,21 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   with every agent and cloud model: REQs added by id, lines added to their sections, new headings at the end of
   their parent, nothing replaced or deleted, snapshot and REQ-IDs table recounted. A local agent may still edit the
   documents in place. The existing checks run on the merged documents; `CLIKE_CLOUD_MAX_OUTPUT_CHARS` is gone.
+- **Claude Code writes the scripts a phase needs on a managed machine.** An organisation's Claude Code policy may
+  ask a person before writing `*.sh`, `*.ps1`, `Dockerfile`, CI workflows or lockfiles; in an agent run nobody
+  answers, so the write was denied and `/finalize` stopped without its setup and start scripts. CLike now answers
+  those requests (`clike.agentChat.approvals`): with `auto`, the default, it allows a write inside the phase's
+  write roots; with `ask` it asks you. Writes outside the roots, sensitive files and commands are still denied,
+  and each decision is shown in the chat.
 
 ### Fixed
+
+- **`/eval --fix` and `/gate --fix` are one run until the loop ends.** Between the eval and its repair the chat
+  went idle for a moment and took the next command: a `/gate` ran beside the repair and failed on code not yet
+  repaired. The chat now stays busy from the first eval to the last.
+- **A local agent's rejected result says why.** The chat showed only the error code, e.g.
+  `finalize_required_outputs_missing`; it now names the outputs missing and the files Claude Code was not allowed
+  to write, with the way out.
 
 - **A local model's tool call written as text runs.** After a sentence of its own, the local coding model
   sometimes wrote a tool call without its opening tag; the MLX server returned it as text, so OpenCode never

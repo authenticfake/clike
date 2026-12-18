@@ -494,6 +494,15 @@ path rule needs the workspace to be a Git repository; elsewhere every write is r
   `codex app-server` (`workspace-write` sandbox, `untrusted` approval policy)
   and keeps the same session as `codex exec`. `auto`: no questions (Claude
   `acceptEdits`, Codex sandbox).
+- **Approvals in the Harper phases** (Claude Code): a permission rule that asks a person — on a managed
+  machine, an organisation's `ask` rules on `*.sh`, `*.ps1`, `Dockerfile`, CI workflows or lockfiles — used to
+  deny the write, since nobody answers in an agent run, and `/finalize` stopped short of its scripts. Every
+  phase run of Claude Code now has CLike's approval tool (`--permission-prompt-tool`, the same one-run local
+  MCP server), which receives only those writes. With `auto` (the default) CLike allows a write inside the
+  phase's write roots; with `ask` it asks **Allow** / **Allow all this turn** / **Deny**. A write outside the
+  roots, a sensitive one (git hooks, agent settings, CI workflows) and any command are denied in both modes;
+  `deny` rules never reach CLike. Every decision is a `🔐` line in the chat, and a write still denied is
+  named when the phase ends. Codex and OpenCode are unchanged: their sandbox decides.
 
 ### Authentication
 Local agents authenticate through their own CLI session. No cloud API key is

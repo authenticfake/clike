@@ -596,6 +596,20 @@ function normalizeAgentStdout(executorId, stdout) {
   return plain.join('\n');
 }
 
+/**
+ * The files Claude Code was not allowed to write in a run (its result's permission_denials): a permission rule
+ * of the machine's Claude Code settings that asks a person (an organisation's policy on *.sh, *.ps1, Dockerfile,
+ * lockfiles) denies the write when nobody can answer, and the agent stops short of its outputs.
+ */
+function deniedFileWrites(denials) {
+  if (!Array.isArray(denials)) return [];
+  const files = denials
+    .filter((d) => d && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(String(d.tool_name || '')))
+    .map((d) => String(d.tool_input?.file_path || d.tool_input?.notebook_path || '').trim())
+    .filter(Boolean);
+  return [...new Set(files)];
+}
+
 function addTokens(total, key, value) {
   const n = Number(value);
   if (Number.isFinite(n)) total[key] = (total[key] || 0) + n;
@@ -636,6 +650,8 @@ function parseLocalAgentRun(executorId, stdout, { durationMs = null, fallbackMod
     }
     if (Number.isFinite(Number(envelope.duration_ms))) telemetry.duration_ms = Number(envelope.duration_ms);
     telemetry.num_turns = envelope.num_turns;
+    const denied = deniedFileWrites(envelope.permission_denials);
+    if (denied.length) telemetry.denied_writes = denied;
     return { text: String(envelope.result || ''), telemetry, isError: envelope.is_error === true };
   }
   if (normalized === 'gpt_codex') {
@@ -742,6 +758,7 @@ function resetLocalAgentProbeCache() {
 }
 
 module.exports = {
+  deniedFileWrites,
   HARPER_EXECUTORS,
   CHAT_EXECUTORS,
   resetLocalAgentProbeCache,

@@ -272,7 +272,9 @@ Current extension settings include:
 ### Execution
 - `clike.execution.defaultPreference`
 - `clike.agentChat.approvals` (`auto`) — approvals of the agent chat's edits and commands: `auto` asks nothing and
-  checks the writes after the run, `ask` asks before each one
+  checks the writes after the run, `ask` asks before each one. In the Harper phases with Claude Code it answers
+  what a permission rule sends to a person (an organisation's `ask` rules on scripts, Dockerfile, lockfiles):
+  `auto` allows the writes inside the phase's roots, `ask` asks
 
 ### Eval, gate, finalize
 - `clike.eval.regression` (`true`), `clike.gate.strictWarnings` (`false`), `clike.gate.autoPromote` (`merge`)
