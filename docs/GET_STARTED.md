@@ -86,8 +86,10 @@ are small IDEAs to start with.
    `TECH_CONSTRAINTS.yaml`), or write it with `/idea`.
 4. `/spec` then `/plan` → `docs/harper/SPEC.md`, `PLAN.md`, `plan.json` (the REQs).
    Put requirement documents (docx, pdf, xlsx, pptx, md) in `docs/inputs/` and UI material (HTML
-   prototypes, CSS, screenshots) in `docs/harper/ux/`: the phases read them as declared in
-   `.clike/context.yaml` ([context sources](context-sources.md)).
+   prototypes, CSS, screenshots, Figma exports) in `docs/harper/ux/`: the phases read them as declared in
+   `.clike/context.yaml` ([context sources](context-sources.md)); `docs/reference/` is background the KIT
+   does not read. A Figma design can also be read live by the local agents:
+   [from a Figma design](design-systems.md#from-a-figma-design).
 5. For each REQ:
    ```text
    /kit REQ-001            # code, tests, eval profile under runs/kit/REQ-001/

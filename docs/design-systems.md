@@ -55,3 +55,24 @@ A visual reference of the solution — an HTML prototype, mockups, screenshots �
 wording and tokens). `docs/reference/` is background for `/idea`, `/spec` and `/plan` only: the KIT does not read
 it. For a new release, the requirement goes in `docs/inputs/vN/` and the prototype in `docs/harper/ux/`; the
 requirement names the prototype and the design system.
+
+A file attached to a single request serves that run only: keep the reference every KIT must see in
+`docs/harper/ux/`.
+
+### From a Figma design
+
+A Figma file can be the reference instead of an HTML prototype, or next to it:
+
+| | Figma through its MCP server | Exports and prototypes in `docs/harper/ux/` |
+|---|---|---|
+| Fidelity | highest: frames, Auto Layout, components, Variables | what the file shows |
+| Executors | local agents only | every executor: the cloud reads HTML, CSS and PDF text; images are opened by the local agents and only named to the cloud |
+| Updates | reads the current design | export again after a change |
+| Setup | add the server to each agent and sign in once | none |
+
+Put the Figma link (file and main frames) in a document of `docs/inputs/`, and an export of the main frames in
+`docs/harper/ux/` (HTML when a cloud model runs phases, since it reads text and only the names of images): the
+cloud, or an agent whose sign-in has expired, still has the design. `/plan` binds the
+`figma-fidelity` skill (and `design-tokens-sync`, Figma Variables → theme tokens) to the REQs with a UI; with a
+Figma source the gate blocks a page with no frame mapping or without its frame's primary components. Setup and
+modes: [local-agents.md](local-agents.md#frontend-from-figma-framework-agnostic).

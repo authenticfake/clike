@@ -30,6 +30,12 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   those requests (`clike.agentChat.approvals`): with `auto`, the default, it allows a write inside the phase's
   write roots; with `ask` it asks you. Writes outside the roots, sensitive files and commands are still denied,
   and each decision is shown in the chat.
+- **The documentation says where UI material goes and how to use a Figma design.** `docs/harper/ux/` is the
+  place for prototypes, mockups and Figma exports (every `/kit` reads it; `docs/reference/` is background the
+  KIT does not read; a file attached to one request serves that run only). The Figma MCP mode now has its setup
+  steps: add the server to each local agent and sign in once from a terminal, since an unattended phase run
+  cannot. `design-systems.md` compares the live Figma source with exports, and the project guide written by
+  `/init` lists the folders.
 
 ### Deprecated
 

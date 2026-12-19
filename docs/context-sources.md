@@ -24,6 +24,8 @@ limits:                            # optional
 
 Without the file CLike reads `docs/inputs/**` as `requirements` and `docs/reference/**` as
 `reference` (idea, spec, plan, extend), and `docs/harper/ux/**` as `ui_reference` (spec, plan, kit).
+The `docs/reference/*.html` entry above is an example of a choice: by default `docs/reference/` is
+background the KIT does not read, and UI material goes in `docs/harper/ux/`.
 
 ## Release folders
 
