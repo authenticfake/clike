@@ -54,6 +54,7 @@ Harper is an outcome-driven, AI-native workflow: IDEA → SPEC → PLAN → KIT 
   - `/spec`: generate/update SPEC from IDEA.
   - `/plan`: generate/update PLAN from SPEC.
   - `/kit`: implement & test in short loops.
+  - Deprecated (kept for compatibility, cloud execution only; `/eval REQ --fix` and `/gate` cover them):
   - `/kit [REQ-ID] --integrity`: → runs `integrity_eval` on the latest candidate for that REQ.
   - `/kit [REQ-ID] --hardener`:→ runs `promotion_hardener` on the latest candidate for that REQ.
   - `/kit [REQ-ID] --promotion-eval`: → runs `promotion_eval` on the latest candidate for that REQ.

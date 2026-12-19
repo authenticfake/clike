@@ -31,6 +31,12 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   write roots; with `ask` it asks you. Writes outside the roots, sensitive files and commands are still denied,
   and each decision is shown in the chat.
 
+### Deprecated
+
+- **The follow-up KIT phases** `/kit REQ --integrity`, `--hardener`, `--promotion-eval` and `--phases=…`. They
+  run on cloud execution only (a local agent runs base `/kit` only) and `/eval REQ --fix` and `/gate` cover
+  what they did. They still work, unchanged; the documentation marks them deprecated.
+
 ### Fixed
 
 - **`/eval --fix` and `/gate --fix` are one run until the loop ends.** Between the eval and its repair the chat

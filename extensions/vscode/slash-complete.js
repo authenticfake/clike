@@ -84,6 +84,8 @@ function createSlashCompleter(bmadRoles, agents) {
     '/add-req': { '--after': { desc: 'insert after this REQ', value: 'req' }, '--from': { desc: 'REQs from the attachments', value: 'from' } },
     '/kit': {
       '--repair': { desc: 'repair from the latest eval failures' },
+      // DEPRECATED follow-up phases (--integrity, --hardener, --promotion-eval, --phases=): cloud execution only,
+      // kept for compatibility (see slash-parser.js)
       '--integrity': { desc: 'follow-up phase: integrity eval', excludes: ['--phases='] },
       '--hardener': { desc: 'follow-up phase: promotion hardener', excludes: ['--phases='] },
       '--promotion-eval': { desc: 'follow-up phase: promotion eval', excludes: ['--phases='] },

@@ -309,6 +309,9 @@ The extension currently supports a **base KIT run by default**, plus optional ex
 - **`/kit REQ-001`**
   - runs base KIT for the selected REQ
 
+- **Deprecated follow-up phases** (kept for compatibility, cloud execution only: a local agent runs base `/kit`
+  only; `/eval REQ --fix` and `/gate` cover them):
+
 - **`/kit REQ-001 --integrity`**
   - runs `integrity_eval`
 
@@ -664,7 +667,7 @@ Typical flow:
 3. `/spec`
 4. `/plan`
 5. `/kit REQ-XXX`
-6. optionally:
+6. optionally (deprecated, cloud execution only):
    - `/kit REQ-XXX --integrity`
    - `/kit REQ-XXX --hardener`
    - `/kit REQ-XXX --promotion-eval`

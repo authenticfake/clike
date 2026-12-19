@@ -312,8 +312,8 @@ With a local agent (Claude Code, GPT Codex, OpenCode) the repair follows the sam
   amendments are audited; rejected changes and deleted files are restored
   (`↺ AUTO-EVAL ... restored`).
 
-Follow-up KIT stages (`/kit REQ --integrity|--hardener|--promotion-eval`) work on the current
-candidate: they do not start a new KIT generation, and once the tests are locked (first eval)
+Follow-up KIT stages (`/kit REQ --integrity|--hardener|--promotion-eval`, **deprecated**: cloud execution only,
+kept for compatibility) work on the current candidate: they do not start a new KIT generation, and once the tests are locked (first eval)
 their changes to `test/` and `ci/` go through the same governance as a repair.
 
 ## Promotability: the acceptance criteria are delivered

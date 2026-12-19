@@ -2102,6 +2102,8 @@ def _kit_repair(payload: Dict[str, Any]) -> Dict[str, Any]:
     return repair if isinstance(repair, dict) and repair else {}
 
 
+# DEPRECATED follow-up KIT stages (/kit --integrity, --hardener, --promotion-eval, --phases=): kept for
+# compatibility, cloud execution only (a local agent is refused them, below); /eval --fix and /gate cover them.
 _KIT_FOLLOW_UP_STAGES = {"integrity_eval", "promotion_hardener", "promotion_eval"}
 
 

@@ -146,7 +146,7 @@ Finalize artifacts remain CLike-owned.
 
 ## KIT Flags Remain Compatible
 
-Existing KIT options remain valid:
+Existing KIT options remain valid. **Deprecated:** `--integrity`, `--hardener`, `--promotion-eval` and `--phases=…` are kept for compatibility but no longer recommended. They run on cloud execution only (a local agent refuses them: base `/kit` only); `/eval REQ --fix` and `/gate` cover what they did.
 
 ```text
 /kit REQ-001 --integrity
