@@ -86,3 +86,17 @@ test('Harper agent runs carry the reasoning effort: Codex high by default, Claud
   assert.deepEqual(buildLocalAgentEffortArgs('gpt_codex', { effort: 'high' }, ['-c', 'model_reasoning_effort="low"']), []);
   assert.deepEqual(buildLocalAgentEffortArgs('gpt_codex', { effort: 'bogus' }), []);
 });
+
+test('an OpenCode variant is the model provider\'s own name: any single word goes through, nothing else', () => {
+  const { buildLocalAgentEffortArgs } = require('../local-agent-executors');
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: 'minimal' }), ['--variant', 'minimal']);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: 'High' }), ['--variant', 'high']);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: 'thinking-16k' }), ['--variant', 'thinking-16k']);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: '' }), []);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: 'high --yolo' }), []);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: '-x' }), []);
+  assert.deepEqual(buildLocalAgentEffortArgs('opencode', { effort: 'max' }, ['--variant', 'low']), []);
+  // the fixed levels stay fixed for the other two agents
+  assert.deepEqual(buildLocalAgentEffortArgs('claude_code', { effort: 'minimal' }), []);
+  assert.deepEqual(buildLocalAgentEffortArgs('gpt_codex', { effort: 'minimal' }), []);
+});

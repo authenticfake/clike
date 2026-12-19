@@ -573,7 +573,7 @@ Current configuration keys exposed by the extension include:
 - `clike.opencode.enabled` — default `true`; use OpenCode when `opencode` is on the PATH
 - `clike.opencode.command` — default `opencode`
 - `clike.opencode.model` — `provider/model`, as `opencode models` lists them (CLike's local catalog models as `clike/<catalog name>`); empty = its default. Change it from the chat with `/agent-model opencode <provider/model>`
-- `clike.opencode.variant` — reasoning variant of the model on Harper phases (`--variant`); empty = provider default
+- `clike.opencode.variant` — reasoning variant of the model on Harper phases (`--variant`): any variant name the model offers, as one word; empty = provider default
 - `clike.opencode.timeoutMinutes` — unset = `clike.localAgent.timeoutMinutes`
 
 ### Eval / gate / auto-eval

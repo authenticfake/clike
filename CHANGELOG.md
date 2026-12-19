@@ -4,18 +4,26 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
 
 ## [Unreleased]
 
+## [1.12.1] — 2026-12-19 — Unattended agent runs that finish
+
+A new project taken from `/init` to `/finalize` on each local agent stopped where nobody was there to answer: an
+organisation's policy made the agent ask before writing the setup scripts of `/finalize`, and the run ended without
+them; the chat took the next command in the middle of an `/eval --fix` loop; a rejected result named only an error
+code. This release lets those runs finish, and says why when they do not. The same project, every phase, passed on
+both local agents.
+
 ### Changed
 
 - **The agent chat no longer asks before each edit or command** (`clike.agentChat.approvals` now `auto` by
-  default). In Coding mode and Harper free text, Claude Code and GPT Codex work without prompts; after the run
+  default). In Coding mode and Harper free text, the local agents work without prompts; after the run
   CLike checks what they wrote, as in the Harper phases: files changed outside `generated/` are reported in
   the chat, sensitive ones (git hooks, agent settings and hooks, CI workflows) fail the run. `ask` restores
   a question per edit or command.
 - **Every local agent's Harper run loads only the MCP servers it needs** (`clike.localAgent.phaseMcpServers`,
-  default `["figma"]`). Claude Code's runs loaded none, so the Figma mcp mode did not work with it; GPT Codex
-  and OpenCode loaded every server of the user's and the project's configuration, CLike's own included, into
-  an unattended run. Now the three agents load the allowed servers and leave out the others. OpenCode's
-  runs read the project's skills once, from `.agents/skills`.
+  default `["figma"]`). One agent's runs loaded none, so the design MCP mode did not work with it; the other two
+  loaded every server of the user's and the project's configuration, CLike's own included, into an unattended
+  run. Now the three agents load the allowed servers and leave out the others. The third agent's runs read the
+  project's skills once, from `.agents/skills`.
 - **`/extend`, `/idea --extend` and `/adopt` write patches, not whole documents.** IDEA, SPEC, PLAN and plan.json
   grow with each release (one project: plan.json 1.1 MB, PLAN.md 281 KB): written back whole they were cut at the
   model's output limit and lost REQs, and a cloud cascade was refused above 240k characters. The model now returns
@@ -24,17 +32,17 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   with every agent and cloud model: REQs added by id, lines added to their sections, new headings at the end of
   their parent, nothing replaced or deleted, snapshot and REQ-IDs table recounted. A local agent may still edit the
   documents in place. The existing checks run on the merged documents; `CLIKE_CLOUD_MAX_OUTPUT_CHARS` is gone.
-- **Claude Code writes the scripts a phase needs on a managed machine.** An organisation's Claude Code policy may
+- **A local agent writes the scripts a phase needs on a managed machine.** An organisation's policy for the agent may
   ask a person before writing `*.sh`, `*.ps1`, `Dockerfile`, CI workflows or lockfiles; in an agent run nobody
   answers, so the write was denied and `/finalize` stopped without its setup and start scripts. CLike now answers
   those requests (`clike.agentChat.approvals`): with `auto`, the default, it allows a write inside the phase's
   write roots; with `ask` it asks you. Writes outside the roots, sensitive files and commands are still denied,
   and each decision is shown in the chat.
-- **The documentation says where UI material goes and how to use a Figma design.** `docs/harper/ux/` is the
-  place for prototypes, mockups and Figma exports (every `/kit` reads it; `docs/reference/` is background the
-  KIT does not read; a file attached to one request serves that run only). The Figma MCP mode now has its setup
+- **The documentation says where UI material goes and how to use a design file.** `docs/harper/ux/` is the
+  place for prototypes, mockups and design exports (every `/kit` reads it; `docs/reference/` is background the
+  KIT does not read; a file attached to one request serves that run only). The design MCP mode now has its setup
   steps: add the server to each local agent and sign in once from a terminal, since an unattended phase run
-  cannot. `design-systems.md` compares the live Figma source with exports, and the project guide written by
+  cannot. `design-systems.md` compares the live design source with exports, and the project guide written by
   `/init` lists the folders.
 
 ### Deprecated
@@ -49,11 +57,19 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   went idle for a moment and took the next command: a `/gate` ran beside the repair and failed on code not yet
   repaired. The chat now stays busy from the first eval to the last.
 - **A local agent's rejected result says why.** The chat showed only the error code, e.g.
-  `finalize_required_outputs_missing`; it now names the outputs missing and the files Claude Code was not allowed
+  `finalize_required_outputs_missing`; it now names the outputs missing and the files the agent was not allowed
   to write, with the way out.
-
+- **Any reasoning variant of the third local agent's model is passed.** `clike.opencode.variant` took only
+  `low` … `max`: a variant the model offers under another name (`minimal`, `thinking-16k`) was dropped without a
+  word and the run used the default. Any single-word variant now goes to `--variant`; the other two agents keep
+  their fixed levels.
+- **The BMAD PM role of `/plan` is documented as it runs: companion-only.** The commands table, the role profile
+  and the CoffeeBuddy guide said it may rewrite `PLAN.md` and `plan.json`; CLike forbids it, on the cloud and on
+  the agents, and the run adds only stories, the story map and the readiness review under
+  `docs/harper/bmad/plan/`. The role profile the model reads now says so too, and that a plan change the review
+  asks for is made with the architect's `/plan`.
 - **A local model's tool call written as text runs.** After a sentence of its own, the local coding model
-  sometimes wrote a tool call without its opening tag; the MLX server returned it as text, so OpenCode never
+  sometimes wrote a tool call without its opening tag; the local model server returned it as text, so the agent never
   ran it and `/extend` wrote nothing. `scripts/local-model.sh serve` now puts a small proxy in front of the
   server, on the same port, that turns such text into a real tool call.
 - **A document rewritten whole keeps every line it had.** In `/extend` and `/idea --extend`, an agent that
@@ -62,21 +78,20 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   still rewritten from plan.json.
 - **The orchestrator starts with `CLIKE_MCP_SERVER_ENABLED=false`.** It tried to start the MCP session
   manager of a server it had not mounted and stopped at startup.
-
 - **The `/idea` MCP tool says what it needs.** Its description asked for at least one attachment; `/idea`
   also runs on the files already in `docs/inputs/`. The error without any source is `IDEA_REQUIRES_SOURCE`.
-- **No more "MVP" in the phase prompts** (SPEC, PLAN, BMAD UX role): the same rules, worded without it.
+- **The phase prompts no longer use the minimum-viable-product label** (SPEC, PLAN, BMAD UX role): the same
+  rules, worded without it.
 - **A cloud provider error stops `/idea` and `/extend` with its message.** The gateway turned it into an empty
   placeholder file for these two phases, and the chat then reported "no new REQ was added" instead of, for example,
   the provider's credit error.
-
 - **The chat's model menu fills every time it opens.** The chat page asks for its state and the model list as
   soon as it loads; when opening the chat took longer (the history, the init summary), that request was lost
   and the menu stayed empty. The first messages are now kept and answered.
-- **The Agent model menu shows the models of the agent chosen.** The menu of Claude Code lists its models,
-  that of OpenCode its own, that of GPT Codex those of its login; with `auto`, those of the agent `auto`
-  picks in the current mode (it showed GPT Codex's). Before the first state of the chat, the agent shown is the
-  one saved, never the first of the menu, and OpenCode's list says it is loading while its CLI answers.
+- **The Agent model menu shows the models of the agent chosen.** Each agent's menu lists its own models (one
+  agent: those of its login); with `auto`, those of the agent `auto` picks in the current mode (it showed
+  another agent's). Before the first state of the chat, the agent shown is the one saved, never the first of the
+  menu, and a list that takes a moment says it is loading while the agent's CLI answers.
 - **The cloud model is dimmed when it is not used.** With Execution on agent only the cloud model menu is
   dimmed and says so; with Execution on cloud, the agent model.
 - **Every layout has the Agent and Agent model selectors.** `classic`, `pro`, `studio` and `paper` had only
@@ -96,10 +111,10 @@ All notable changes to CLike. Extension, orchestrator and gateway share one vers
   turns reach the agent as context (what was asked, which files were written) and the latest message as
   the current request: as a plain dialogue, a smaller local model went on with it, copying the earlier
   answers instead of writing the files.
-- **OpenCode on a local model starts each Coding turn clean.** In Coding and Harper free text it no longer
+- **An agent on a local model starts each Coding turn clean.** In Coding and Harper free text it no longer
   resumes its session: each message writes in a new folder, and the resumed model went on in the previous
   one, rewriting the same files for minutes. It gets the earlier turns as context and the latest message as
-  the request. Cloud models through OpenCode, Claude Code and Codex keep their session.
+  the request. Cloud models through the local agents keep their session.
 - **A failed gate leaves a finished REQ done.** The gate of a REQ already done, whose KIT is not promoted,
   set it back to in progress in `plan.json` and `PLAN.md`, though its promoted code had not changed (an old
   KIT gated after later releases). It stays done now, and the chat says why.

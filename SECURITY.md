@@ -9,7 +9,7 @@ to report a vulnerability.
 CLike is designed for a **single developer on localhost**. The services are not meant to be exposed
 on a network or shared between users.
 
-## Security model (1.12.0)
+## Security model (1.12.1)
 
 | Area | Control |
 |---|---|
@@ -57,7 +57,10 @@ on a network or shared between users.
   never committed. The guard cannot tell the agent from a person editing the same paths during the
   run; a write outside the workspace, or one undone before the run ends, is not seen. Only the agent
   flags CLike knows pass from the orchestrator's package; a wider permission (Claude Code
-  `bypassPermissions`, Codex `danger-full-access`) only from the developer's own settings. The
+  `bypassPermissions`, Codex `danger-full-access`) only from the developer's own settings. When an
+  organisation policy makes an agent ask before a write, CLike answers for the unattended run
+  (`clike.agentChat.approvals`): `auto` allows only a write inside the phase's write roots to a file that is
+  not sensitive, `ask` asks the developer; commands and every other write are denied. The
   `/finalize` local check runs without the developer's credentials and is stopped whole on a time-out.
 - **`npm audit` in `extensions/vscode` reports 2 high findings** (`@azure/msal-node` 6.x,
   GHSA-xcx6-jx8p-x3h5, and `@azure/identity`, which pins `msal-node ^6`). They come only from

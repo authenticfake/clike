@@ -504,13 +504,20 @@ function buildLocalAgentModelArgs(executorId, executorConfig) {
 }
 
 // The reasoning-effort arguments of a Harper agent run: Codex `-c model_reasoning_effort="<level>"`,
-// Claude Code `--effort <level>`; none when unset (the CLI default) or already given.
+// Claude Code `--effort <level>`, OpenCode `--variant <name>`; none when unset (the CLI default) or already given.
+// Codex and Claude Code take the fixed levels; an OpenCode variant is the model provider's own name (minimal,
+// high, max, thinking…), so any single word goes through.
 const EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const VARIANT_NAME = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 function buildLocalAgentEffortArgs(executorId, executorConfig, existingArgs = []) {
   const effort = String((executorConfig && executorConfig.effort) || '').trim().toLowerCase();
-  if (!EFFORT_LEVELS.has(effort)) return [];
   const args = Array.isArray(existingArgs) ? existingArgs.map(String) : [];
   const normalized = normalizeLocalAgentExecutor(executorId);
+  if (normalized === 'opencode') {
+    if (!VARIANT_NAME.test(effort) || args.includes('--variant')) return [];
+    return ['--variant', effort];
+  }
+  if (!EFFORT_LEVELS.has(effort)) return [];
   if (normalized === 'gpt_codex') {
     if (args.some((a) => a.includes('model_reasoning_effort'))) return [];
     return ['-c', `model_reasoning_effort="${effort === 'max' ? 'xhigh' : effort}"`];
@@ -518,11 +525,6 @@ function buildLocalAgentEffortArgs(executorId, executorConfig, existingArgs = []
   if (normalized === 'claude_code') {
     if (args.includes('--effort')) return [];
     return ['--effort', effort];
-  }
-  if (normalized === 'opencode') {
-    // the provider's reasoning variant (high, max, minimal…)
-    if (args.includes('--variant')) return [];
-    return ['--variant', effort];
   }
   return [];
 }

@@ -156,7 +156,7 @@ eval and gate as the other two agents, and answers the Free and Coding chat with
 - `clike.opencode.model` — `provider/model`, as `opencode models` lists them; empty = its default.
   The Agent model menu of the Cockpit lists them; a model OpenCode does not list stops the run with
   `LOCAL_AGENT_MODEL_INVALID` before it starts, with the closest one.
-- `clike.opencode.variant` — the model's reasoning variant (`--variant`: `high`, `max`, …).
+- `clike.opencode.variant` — the model's reasoning variant (`--variant`): any variant name the model offers, as one word (`minimal`, `high`, `max`, …).
 - `clike.opencode.timeoutMinutes` — unset = `clike.localAgent.timeoutMinutes`.
 
 Choose it with `/agent-default opencode`, the Agent selector of the chat, or for one autopilot run
