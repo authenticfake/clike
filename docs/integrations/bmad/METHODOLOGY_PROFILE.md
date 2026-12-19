@@ -72,7 +72,7 @@ The orchestrator is the single resolver for `methodology_context`. Clients may p
 
 ## PLAN Phase Profile
 
-For `/plan`, BMAD `architect` and `pm` roles guide requirement shaping while CLike owns the canonical `PLAN.md` and `plan.json` artifacts.
+For `/plan`, the BMAD `architect` role shapes the REQs into CLike's canonical `PLAN.md` and `plan.json`; the `pm` role is companion-only and adds stories, the story map and the readiness review under `docs/harper/bmad/plan/**` without rewriting the plan.
 
 The PLAN phase should produce REQs that are implementation-ready for `/kit`. Each REQ should include or clearly imply Functional Scope, Technical Scope, Non-Functional Requirements, Security Requirements, Compliance and Privacy Requirements when applicable, Observability and Operations, Integration Contracts, Data Contracts, Dependencies, Acceptance Criteria, Test Strategy, Risk and Mitigation, TECH_CONSTRAINTS obligations, the main module boundary, what this REQ builds now, what this REQ intentionally defers, and what downstream REQs may assume.
 

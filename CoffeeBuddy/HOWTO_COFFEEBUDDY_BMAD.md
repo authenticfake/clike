@@ -448,13 +448,8 @@ Command:
 /plan --methodology bmad --agent pm
 ```
 
-Expected canonical artifacts:
-
-```text
-docs/harper/PLAN.md
-docs/harper/plan.json
-docs/harper/lane-guides/*.md
-```
+Canonical artifacts: none. PLAN PM is companion-only and needs the architect's plan (run section 10 first);
+`PLAN.md`, `plan.json` and the lane guides stay as the architect wrote them.
 
 Expected BMAD plan companion artifacts:
 
@@ -466,15 +461,15 @@ docs/harper/bmad/plan/IMPLEMENTATION_READINESS.md
 
 Developer checkpoint:
 
-- This run may update canonical PLAN artifacts.
-- Review the diff carefully.
-- Keep the architect-produced architecture boundaries if they are still valid.
-- Do not accept a PM plan refinement that weakens `plan.json` machine-readability or KIT readiness.
+- This run does not change `PLAN.md`, `plan.json` or the lane guides.
+- Read `IMPLEMENTATION_READINESS.md`: a gap it reports in the plan (a journey without its owning REQ, a sequencing
+  issue) is fixed with a new architect `/plan --methodology bmad`, not by this run.
 
 Verification:
 
 ```bash
-git diff -- docs/harper/PLAN.md docs/harper/plan.json docs/harper/lane-guides docs/harper/bmad/plan
+git diff --stat -- docs/harper/PLAN.md docs/harper/plan.json docs/harper/lane-guides   # expected: no changes
+git status --short docs/harper/bmad/plan
 ```
 
 ---
@@ -858,13 +853,14 @@ Use telemetry to detect prompt bloat, missing companion ingestion, repeated eval
 /finalize --methodology bmad --agent tech-writer
 ```
 
-If you want the safer first pass, skip the PM PLAN refinement and run only:
+The PM PLAN pass only adds stories, the story map and the readiness review; it never changes the plan. For a
+shorter first pass, run only:
 
 ```text
 /plan --methodology bmad --agent architect
 ```
 
-Then add the PM PLAN refinement only if stories or implementation readiness are still weak.
+Then add the PM PLAN pass when you want the stories and the readiness review.
 
 ---
 

@@ -60,7 +60,7 @@ Use the architect role when `PLAN.md` and `plan.json` need stronger implementati
 /plan --methodology bmad --agent architect
 ```
 
-`/plan --methodology bmad --agent architect` and `/plan --methodology bmad --agent pm` keep CLike ownership of `docs/harper/PLAN.md` and `docs/harper/plan.json`.
+`/plan --methodology bmad --agent architect` writes CLike's canonical `docs/harper/PLAN.md` and `docs/harper/plan.json`; `/plan --methodology bmad --agent pm` never rewrites them (see below).
 
 BMAD guidance enriches planning so each REQ is implementation-ready for `/kit`. Each REQ should make functional scope, technical scope, non-functional requirements, security requirements, compliance and privacy requirements when applicable, observability and operations, integration contracts, data contracts, dependencies, acceptance criteria, test strategy, risk and mitigation, TECH_CONSTRAINTS obligations, the main module boundary, current build scope, deferred scope, and downstream assumptions clear.
 
@@ -77,6 +77,8 @@ Use the PM role during planning when scope slicing, acceptance criteria, impleme
 ```
 
 The PM role should help clarify what each REQ builds now, what it intentionally defers, and what downstream REQs may assume.
+
+PLAN PM is companion-only: it reads the architect's plan and adds stories, the story map and an implementation readiness review under `docs/harper/bmad/plan/**`. It never writes `PLAN.md`, `plan.json`, the lane guides, IDEA, SPEC, `src/` or `test/`, on the cloud (Gateway drops those outputs) and on the local agents (outside the run's write roots). It needs the plan first: without `docs/harper/plan.json` the command stops and asks for `/plan --methodology bmad` (architect). A change the readiness review asks for in the plan (a missing journey owner, a sequencing gap) is made with a new architect `/plan`.
 
 ### Next Release (`/idea --extend`)
 
@@ -197,7 +199,7 @@ Cloud and local-agent runners use the same contract model with different enforce
 | `/spec --methodology bmad --agent pm` | `docs/harper/SPEC.md` | `docs/harper/bmad/spec/PRD.md`, `EPICS.md`, `ACCEPTANCE_MODEL.md`, `SCOPE_DECISIONS.md`, and other useful files under `docs/harper/bmad/spec/**` |
 | `/spec --methodology bmad --agent ux` | none in the current release | `docs/harper/ux/DESIGN.md`, `EXPERIENCE.md`, `USER_JOURNEYS.md`, `INTERACTION_STATES.md`, `SPEC_UX_APPENDIX.md`, and other useful files under `docs/harper/ux/**` |
 | `/plan --methodology bmad --agent architect` | `docs/harper/PLAN.md`, `docs/harper/plan.json`, `docs/harper/lane-guides/**` | `docs/harper/bmad/architecture/ARCHITECTURE.md`, `DECISIONS.md`, `INTEGRATION_BOUNDARIES.md`, `RISKS.md`, and other useful files under `docs/harper/bmad/architecture/**` |
-| `/plan --methodology bmad --agent pm` | `docs/harper/PLAN.md`, `docs/harper/plan.json`, `docs/harper/lane-guides/**` | `docs/harper/bmad/plan/STORIES.md`, `STORY_MAP.md`, `IMPLEMENTATION_READINESS.md`, and other useful files under `docs/harper/bmad/plan/**` |
+| `/plan --methodology bmad --agent pm` | none (companion-only; needs the architect's plan) | `docs/harper/bmad/plan/STORIES.md`, `STORY_MAP.md`, `IMPLEMENTATION_READINESS.md`, and other useful files under `docs/harper/bmad/plan/**` |
 | `/kit REQ-001 --methodology bmad --agent developer` | Candidate files under `runs/kit/REQ-001/src`, `test`, `ci`, and contract docs | `runs/kit/REQ-001/docs/BMAD_DEV_STORY.md`, `IMPLEMENTATION_NOTES.md`, `SELF_REVIEW.md`, `RUNBOOK.md`, and other useful candidate docs under `runs/kit/REQ-001/docs/**` |
 | `/eval REQ-001 --methodology bmad --agent qa` | none; canonical eval remains EvalRunner-owned | `runs/kit/REQ-001/docs/BMAD_QA_ADVISORY.md`, `FIX_GUIDANCE.md`, `MISSING_TESTS.md`, `RISK_REVIEW.md`, and other useful advisory docs under `runs/kit/REQ-001/docs/**` |
 | `/finalize --methodology bmad --agent tech-writer` | CLike finalize outputs such as `README.md` and `docs/harper/FINALIZE_NOTES.md` | `docs/harper/bmad/finalize/DOC_REVIEW.md`, `RELEASE_NARRATIVE.md`, `STAKEHOLDER_SUMMARY.md`, and other useful files under `docs/harper/bmad/finalize/**` |
