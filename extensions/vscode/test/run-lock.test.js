@@ -41,3 +41,21 @@ test('an MCP run and the autopilot claim the run before any await', () => {
   assert.ok(!/\bawait\b/.test(auto.slice(autoCheck, autoClaim)), 'no await before the claim');
   assert.match(auto.slice(autoClaim), /try \{\s*return await startAutopilot\(msg, say, refuse\);\s*\} finally \{\s*releaseRun\(\);\s*\}/);
 });
+
+test('an /eval or /gate --fix loop is one busy run until it ends', () => {
+  // Released and shown idle between the eval and its repair, the chat took a /gate that ran beside the repair
+  // (live run, 18/12): the loop holds the run again before it goes on, and the chat goes idle only after it.
+  const block = moduleSource('ext-chat-harper-edd.js');
+  const tail = block.slice(block.indexOf('// Every exit (cancel, error, early return) releases the run'));
+  const hold = tail.indexOf('harperRun.hold();');
+  const loop = tail.indexOf('await continueAutoEval(msg, report, targets)');
+  const idle = tail.indexOf("panel.webview.postMessage({ type: 'busy', on: false, force: true });");
+  assert.ok(hold > 0 && loop > hold, 'the run is held again before the loop goes on');
+  assert.ok(idle > loop, 'the chat goes idle only after the loop');
+  assert.ok(!/await/.test(tail.slice(0, hold)), 'no await between the release and the new hold');
+  assert.ok(tail.indexOf('await continueAutoGate(msg, report, targets)') > hold, 'the gate loop too');
+  // the repair KIT does not end the run: the loop evaluates it next
+  const run = moduleSource('ext-chat-harper-run.js');
+  const end = run.lastIndexOf("harperRun.release();\n  panel.webview.postMessage({ type: 'busy', on: false, force: true });");
+  assert.ok(end > 0 && run.slice(end - 120, end).includes('if (msg.autoEvalRepair) return CHAT_NEXT;'), 'the repair KIT leaves the run to its loop');
+});

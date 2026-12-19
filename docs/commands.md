@@ -253,6 +253,11 @@ Runs the base KIT flow by default or explicit follow-up KIT phases. The candidat
 as `scripts/` or `deploy/`, promoted to `<path>` — see `git-and-promotion.md`).
 
 Supported patterns in current parser:
+
+**Deprecated:** `--integrity`, `--hardener`, `--promotion-eval` and `--phases=…` are kept for compatibility but no
+longer recommended. They run on cloud execution only (a local agent refuses them: base `/kit` only); `/eval REQ --fix`
+and `/gate` cover what they did.
+
 ```text
 /kit
 /kit REQ-001

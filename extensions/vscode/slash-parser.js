@@ -366,6 +366,9 @@ function parseSlash(input) {
         repair = true;
         continue;
       }
+      // DEPRECATED: --integrity, --hardener, --promotion-eval and --phases= (follow-up KIT phases). Kept for
+      // compatibility, cloud execution only: the orchestrator refuses them for a local agent (base /kit only);
+      // /eval REQ --fix and /gate cover what they did. Parsing unchanged.
       if (lower === '--integrity') {
         phaseTokens.push('integrity_eval');
         continue;

@@ -18,7 +18,7 @@ const { agentRunTelemetry, isDocumentLocalAgentPhase, isLocalAgentEligiblePhase,
 const { appendSessionJSONL, loadSessionFiltered, loadSessionFilteredHarper } = require('./ext-session-log');
 const { clikeGitSync, toFsPath } = require('./git');
 const { carryReleaseFields, readPlanText, validateExtendPlan } = require('./extend-guard');
-const { applyHarperPatches } = require('./harper-patch');
+const { applyHarperPatches, keepEveryLine } = require('./harper-patch');
 const { callHarper, fetchJson } = require('./ext-http');
 const { AGENTS, AGENT_ALIASES, findAgent } = require('./agent-registry');
 const { agentModelListMessage, readCodexModelSlugs, validateAgentModel } = require('./agent-model-validation');
@@ -875,6 +875,15 @@ async function handleHarperRun(chat, msg, turn) {
         const failMsg = `[harperRun][agent] ${err?.message || String(err)}`;
         log(failMsg);
         await recordFailedAgentRun(wsroot, project_id, runId, phase, err?.message || String(err));
+        // an extend the agent did not finish: the documents it changed go back (a broken plan.json stayed behind)
+        if (extendBefore) {
+          const undone = releaseExtend.restoreFailedRun(toFsPath(wsroot), extendBefore);
+          if (undone.restored.length) {
+            panel.webview.postMessage({ type: 'echo', message: `↩ ${String(cmd || '').toUpperCase()}: the agent did not finish — ${undone.restored.length} document(s) it changed are restored` +
+              (undone.kept ? `; what it wrote is kept in ${undone.kept}/ for comparison.` : '.') });
+            log(`[extend] failed run restored: ${undone.restored.join(', ')}`);
+          }
+        }
         // the developer stopped the agent: no cloud fallback, nothing written
         if (harperCancelled()) return discardCancelledRun();
 
@@ -1012,6 +1021,15 @@ async function handleHarperRun(chat, msg, turn) {
         log(`[extend] patches merged: ${JSON.stringify(patches.applied)}`);
       }
       for (const w of [...patches.warnings, ...patches.errors]) panel.webview.postMessage({ type: 'echo', message: `⚠ ${commandLabel}: ${w}` });
+      // merge, never regenerate: a document rewritten whole that dropped lines gets them back (a first /adopt
+      // writes documents from scratch: nothing earlier to keep)
+      if (!msg.__adopt || (msg.__adopt.adoptedBefore || []).length) {
+        const kept = keepEveryLine({ root, files: _out.files, isAgent, refreshPlanMd: replacePlanStatusSections,
+          before: { 'docs/harper/IDEA.md': extendBefore.idea, 'docs/harper/SPEC.md': extendBefore.spec, 'docs/harper/PLAN.md': extendBefore.planMd } });
+        for (const k of kept) {
+          panel.webview.postMessage({ type: 'echo', message: `⚠ ${commandLabel}: ${k.target.replace('docs/harper/', '')} was rewritten and dropped ${k.restored} existing line(s): put back in their sections (merge, never regenerate)` });
+        }
+      }
       const returnedPlan = _out.files.find((f) => String(f?.path || '').replace(/^\.?\//, '') === 'docs/harper/plan.json');
       let verdict;
       if (msg.__adopt) {
@@ -1367,6 +1385,8 @@ async function handleHarperRun(chat, msg, turn) {
         `The verification stopped: run /finalize again to continue from the current state. Evidence: ${finalizeVerify.EVIDENCE_PATH}` });
     }
   }
+  // the repair KIT of an /eval or /gate --fix loop: the loop evaluates it next and ends the run itself
+  if (msg.autoEvalRepair) return CHAT_NEXT;
   harperRun.release();
   panel.webview.postMessage({ type: 'busy', on: false, force: true });
   return CHAT_NEXT;

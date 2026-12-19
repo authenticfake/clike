@@ -16,7 +16,7 @@ const extensionMcp = require('./extension-mcp');
 const autopilot = require('./autopilot');
 const { safePanel, panelPost } = require('./safe-panel');
 const { syncAgentSkills, lockedRootsEnv } = require('./agent-skills');
-const { agentWriteScope } = require('./agent-write-guard');
+const { agentWriteScope, isSensitive } = require('./agent-write-guard');
 const { configuredMcpServers, phaseMcpIsolation } = require('./agent-mcp-isolation');
 const { extractSessionId, sessionToResume, rememberSession, resumeArgs } = require('./agent-sessions');
 const KIT_SESSIONS_KEY = 'clike.kitAgentSessions';
@@ -38,7 +38,7 @@ const { saveGeneratedFiles, resolveToWorkspaceUri, collectGeneratedFilePaths, co
 const { getActiveEditorOrThrow, documentInfoFromEditor, currentDocContext, mapDocContextToPayload, mapOpToIntent, extractCodeBlockOrPlain, insertAboveSelection, replaceWholeSafe, isLikelyShortDocstring, isSaneReplacement, readSelectionOrClipboard, commitAppliedFile, writeBackupIfNeeded, ensureCleanGitIfRequired, isUnifiedDiffStr, diffHeaderContainsPath } = require('./ext-editor');
 const { cmdRagReindex, ragDocsStatus, ragReindexDocsIfEmpty } = require('./ext-rag');
 const { extensionMcpToolsList } = require('./ext-mcp-tools');
-const { isDocumentLocalAgentPhase, agentRunTelemetry } = require('./ext-phases');
+const { isDocumentLocalAgentPhase, agentRunTelemetry, rejectedAgentResultMessage, deniedWritesMessage } = require('./ext-phases');
 const { handlePickWorkspaceFiles, handlePickExternalFiles, handleRagIndex, handleRagSearch, handleEvalTools } = require('./ext-chat-files');
 const { CHAT_NEXT } = require('./ext-chat-context');
 const { handleWebviewReady, handleSetHistoryScope, handleFetchModels, handleUiChanged, handleClearSession, handleDeleteBubble } = require('./ext-chat-session');
@@ -201,7 +201,7 @@ const {
 
 
 const { buildAgentChatArgs, createAgentStreamParser } = require('./agent-chat');
-const { createApprovalGate, createCodexAppServerTurn, startClaudeApprovalServer } = require('./agent-approvals');
+const { createApprovalGate, createCodexAppServerTurn, createPhaseApprovalGate, startClaudeApprovalServer } = require('./agent-approvals');
 const { CLAUDE_ALIASES, readCodexModelSlugs, validateAgentModel } = require('./agent-model-validation');
 const { fetchOpencodeConfig, opencodeEnv, opencodeModePermission, listOpencodeModels, opencodeProblem } = require('./opencode-catalog');
 const { augmentPathFromLoginShell } = require('./login-path');
@@ -599,6 +599,25 @@ async function executeLocalAgentPackage({
       out.appendLine(`[agentSkills] sync failed: ${e?.message || e}`);
     }
   }
+  // Claude Code: what a permission rule sends to a person (an organisation's `ask` rules on scripts, Dockerfile,
+  // lockfiles) is answered by CLike instead of denied unanswered (agent-approvals.js createPhaseApprovalGate)
+  let approvalServer = null;
+  if (selectedExecutor === 'claude_code') {
+    const roots = Array.isArray(localAgentPackage.allowed_write_roots) && localAgentPackage.allowed_write_roots.length
+      ? localAgentPackage.allowed_write_roots : agentWriteScope(phaseForAgent, reqForAgent);
+    approvalServer = await startClaudeApprovalServer(createPhaseApprovalGate({
+      mode: settings.agentChatApprovals,
+      ask: (request) => askAgentChatApproval({ ...request, executorLabel }),
+      workspaceRoot: toFsPath(wsroot),
+      writeRoots: roots,
+      isSensitive,
+      onEvent: (text, request) => {
+        log(`[harperRun][agent][approval] ${text}`);
+        // the chat shows the file decisions; a denied command was always denied in a phase run (log only)
+        if (request.kind === 'edit') panel.webview.postMessage({ type: 'echo', message: `🔐 ${executorLabel}: ${text}` });
+      },
+    }));
+  }
   const agentStartedAt = Date.now();
   let agentResult;
   let timedOut = null;
@@ -624,7 +643,7 @@ async function executeLocalAgentPackage({
         ...(launcherArgs.includes('--model') ? [] : buildLocalAgentModelArgs(selectedExecutor, executorConfig)),
         // the reasoning depth of a Harper phase (Codex high by default; Claude Code its own default)
         ...buildLocalAgentEffortArgs(selectedExecutor, executorConfig, launcherArgs),
-      ]), mcpIsolation),
+      ]), mcpIsolation).concat(approvalServer ? approvalServer.args : []), // after the isolation: it skips a list with --mcp-config
       promptTransport,
       // the time spent waiting for eval checks in the sandbox does not eat the agent's own budget
       timeoutMinutes: agentTimeoutMinutes(Number(invocation.timeout_seconds || 1800) / 60, evalCheck),
@@ -659,6 +678,7 @@ async function executeLocalAgentPackage({
       log(`[evalCheck] agent used ${evalCheckBridge.runs} eval-check run(s)`);
       evalCheckBridge.stop();
     }
+    if (approvalServer) await approvalServer.close();
   }
   const outsideWrites = agentResult?.writes?.outside || [];
   if (outsideWrites.length) {
@@ -879,9 +899,7 @@ async function executeLocalAgentPackage({
   if (completeOut && !completeOut.usage) completeOut.usage = agentRun.telemetry.usage;
 
   if (!completeOut?.ok) {
-    throw new Error(unlessTimedOut(
-      `Orchestrator rejected local-agent result: ${(completeOut?.errors || []).join(' | ') || 'unknown error'}`
-    ));
+    throw new Error(unlessTimedOut(rejectedAgentResultMessage(completeOut, agentRun.telemetry.denied_writes, toFsPath(wsroot))));
   }
 
   panel.webview.postMessage({
@@ -891,6 +909,8 @@ async function executeLocalAgentPackage({
         `(the agent timed out, but its required outputs were complete).`
       : `✅ ${executorLabel} local ${phaseForAgent.toUpperCase()} normalized by orchestrator for ${reqForAgent}.`
   });
+  const denied = deniedWritesMessage(agentRun.telemetry.denied_writes, toFsPath(wsroot));
+  if (denied) panel.webview.postMessage({ type: 'echo', message: `⚠ ${denied}` });
 
   return completeOut;
 }

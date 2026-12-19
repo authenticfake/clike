@@ -1057,6 +1057,10 @@ class HarperKitOptions(BaseModel):
     - default: ["kit"]
     - allowed: "kit", "integrity_eval", "promotion_hardener", "promotion_eval"
 
+    The follow-up phases (integrity_eval, promotion_hardener, promotion_eval: --integrity, --hardener,
+    --promotion-eval, --phases=) are DEPRECATED: kept for compatibility, cloud execution only (a local
+    agent runs base /kit only); /eval --fix and /gate cover what they did.
+
     Examples:
     - /kit REQ-001                         -> phases omitted => ["kit"]
     - /kit REQ-001 --integrity            -> phases=["integrity_eval"]

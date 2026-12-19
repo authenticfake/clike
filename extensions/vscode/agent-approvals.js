@@ -51,6 +51,41 @@ function createApprovalGate({ ask, workspaceRoot, writeRoot, onEvent = null }) {
   };
 }
 
+/**
+ * The approval gate of a Harper phase run by Claude Code (--permission-prompt-tool). In acceptEdits only what a
+ * permission rule sends to a person reaches it: on a managed machine, the organisation's `ask` rules on *.sh,
+ * *.ps1, Dockerfile, CI workflows, lockfiles. Unanswered, that write was denied and /finalize fell short of its
+ * scripts (live run, 18/12). A write inside the phase's write roots: `auto` (clike.agentChat.approvals, the
+ * default) allows it, `ask` asks the developer; a sensitive one (git hooks, agent settings, CI) or one outside the
+ * roots is denied; commands and other tools are denied, as in any agent run of a phase. Every decision is reported.
+ */
+function createPhaseApprovalGate({ mode = 'auto', ask, workspaceRoot, writeRoots = [], isSensitive = () => false, onEvent = null }) {
+  let allowAll = mode !== 'ask';
+  const say = (text, request) => { if (typeof onEvent === 'function') onEvent(text, request); };
+  const rel = (p) => path.relative(workspaceRoot, path.resolve(workspaceRoot, String(p || ''))).split(path.sep).join('/');
+  const roots = writeRoots.map((r) => path.resolve(workspaceRoot, String(r || '').replace(/^\.?\/+|\/+$/g, ''))).filter(Boolean);
+  async function check(request) {
+    if (request.kind !== 'edit') return { allow: false, reason: 'a Harper phase runs no command that needs approval' };
+    const files = (Array.isArray(request.paths) ? request.paths : []).filter(Boolean).map(rel);
+    if (!files.length) return { allow: false, reason: 'no file named' };
+    const sensitive = files.filter((f) => isSensitive(f));
+    if (sensitive.length) return { allow: false, reason: `sensitive file(s), never written by a phase: ${sensitive.join(', ')}` };
+    const outside = files.filter((f) => !roots.some((r) => isUnder(r, path.resolve(workspaceRoot, f))));
+    if (outside.length) return { allow: false, reason: `outside what this phase writes: ${outside.join(', ')}` };
+    if (allowAll) return { allow: true, reason: mode === 'ask' ? 'allowed for this run' : 'clike.agentChat.approvals = auto' };
+    const choice = await ask({ ...request, paths: files });
+    if (choice === 'allowAll') allowAll = true;
+    const allow = choice === 'allow' || choice === 'allowAll';
+    return { allow, reason: allow ? 'allowed by the developer' : 'denied by the developer' };
+  }
+  return async function decide(request) {
+    const decision = await check(request);
+    const files = (request.paths || []).map(rel).join(', ') || String(request.summary || '').slice(0, 160);
+    say(`${decision.allow ? '✔ allowed' : '✖ denied'} ${request.kind === 'edit' ? `writing ${files}` : String(request.summary || '').slice(0, 160)} — ${decision.reason}`, request);
+    return decision;
+  };
+}
+
 function describeClaudeRequest(toolName, input) {
   const i = input || {};
   if (CLAUDE_WRITE_TOOLS.has(toolName)) {
@@ -281,6 +316,7 @@ function createCodexAppServerTurn({ cwd, prompt, session, model, sandbox, approv
 
 module.exports = {
   createApprovalGate,
+  createPhaseApprovalGate,
   createCodexAppServerTurn,
   describeClaudeRequest,
   describeCodexRequest,

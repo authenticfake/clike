@@ -347,10 +347,40 @@ Capabilities are shipped by `/init` from the template under
 
 Figma source modes (the attachment and none modes work with every executor):
 - **mcp** — remote Figma MCP at `https://mcp.figma.com/mcp`: highest fidelity
-  (node tree, Auto Layout, components, Variables). Add the Figma server to the agent's
-  own configuration (Claude Code, GPT Codex or OpenCode) and authenticate it once: a
-  Harper run loads it, since `figma` is in `clike.localAgent.phaseMcpServers` by default.
-  A cloud KIT (one generation call) cannot query it and uses the attachment mode.
+  (node tree, Auto Layout, components, Variables), always the current file. Local agents
+  only: a cloud KIT (one generation call) cannot query it and uses the attachment mode.
+  Set it up once per machine, as below.
+- **attachment** — a Figma export (HTML > PDF > image fidelity; a cloud model reads HTML and
+  PDF text, and only the name of an image). An export in
+  `docs/harper/ux/` is read by `/spec`, `/plan` and every `/kit` as `ui_reference`
+  ([design-systems.md](design-systems.md#ui-references)); a file attached to one request is
+  materialized under `runs/<phase>/attachments/` and serves that run only.
+- **none** — no Figma source: CLike still generates a coherent, accessible
+  default-styled UI from the SPEC and records the applied style as an assumption.
+
+The two sources combine: with the Figma link in the inputs, keep an export of the main frames
+in `docs/harper/ux/` too. A cloud run, or an agent whose Figma sign-in has expired, still has
+the design, and the eval has a picture to compare the pages against.
+
+**Setting up the mcp mode (once per machine, from a terminal).** A Harper run is unattended:
+it cannot open a browser to sign in, and a server that is not signed in gives the agent no
+Figma tools. Add the server to each agent you run phases with and sign in before the first
+run: CLike starts the agent as your user, with that configuration.
+
+```text
+# Claude Code: the server goes in your user configuration (~/.claude.json)
+claude mcp add --scope user --transport http figma https://mcp.figma.com/mcp
+claude            # then /mcp → figma → Authenticate (the browser opens)
+
+# GPT Codex
+codex mcp add figma --url https://mcp.figma.com/mcp
+codex mcp login figma
+```
+
+OpenCode: add a remote server named `figma` with that URL to its configuration and sign in
+with its CLI. A design server connected to your account in the desktop or web app is not
+part of the agent's configuration: CLike passes on the servers of `~/.claude.json`, the
+project's `.mcp.json` and Codex's `config.toml`, so add the server as above.
 
 A Harper run loads only the MCP servers of `clike.localAgent.phaseMcpServers` (default
 `["figma"]`; an entry matches a server's name or a word of its URL's host): the run is
@@ -363,10 +393,6 @@ the configuration CLike passes. OpenCode's Harper runs also read the project's s
 `.agents/skills` only (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS`): `.claude/skills` holds the
 same ones, and the user's own `~/.claude/skills` do not belong to a phase. The chat keeps
 every agent's own servers and skills.
-- **attachment** — a Figma export attached to the request and materialized under
-  `runs/<phase>/attachments/` (HTML > PDF > image fidelity).
-- **none** — no Figma source: CLike still generates a coherent, accessible
-  default-styled UI from the SPEC and records the applied style as an assumption.
 
 Fallback / gating policy (from `figma-fidelity`):
 - Missing Figma evidence does **not** block generation or promotion; default-styled
@@ -377,8 +403,9 @@ Fallback / gating policy (from `figma-fidelity`):
   build/typecheck/lint must pass and every SPEC page REQ must have a page/view plus a
   functional test (see `journey-ui-states`).
 
-Typical flow: declare the stack in `TECH_CONSTRAINTS.yaml` → reference the Figma
-(MCP link or export) in `/idea` → declare page functionalities in `/spec` → bind a UI
+Typical flow: declare the stack and the design system in `TECH_CONSTRAINTS.yaml` → put
+the Figma link (file and main frames) in a document of `docs/inputs/` and the exports in
+`docs/harper/ux/`, so `/idea` and `/spec` carry them → declare page functionalities in `/spec` → bind a UI
 design profile + `figma-fidelity` + `journey-ui-states` (+ `design-tokens-sync`)
 per FE REQ in `/plan` → generate sources in `/kit` → verify in `/eval` and `/gate`.
 
@@ -494,6 +521,15 @@ path rule needs the workspace to be a Git repository; elsewhere every write is r
   `codex app-server` (`workspace-write` sandbox, `untrusted` approval policy)
   and keeps the same session as `codex exec`. `auto`: no questions (Claude
   `acceptEdits`, Codex sandbox).
+- **Approvals in the Harper phases** (Claude Code): a permission rule that asks a person — on a managed
+  machine, an organisation's `ask` rules on `*.sh`, `*.ps1`, `Dockerfile`, CI workflows or lockfiles — used to
+  deny the write, since nobody answers in an agent run, and `/finalize` stopped short of its scripts. Every
+  phase run of Claude Code now has CLike's approval tool (`--permission-prompt-tool`, the same one-run local
+  MCP server), which receives only those writes. With `auto` (the default) CLike allows a write inside the
+  phase's write roots; with `ask` it asks **Allow** / **Allow all this turn** / **Deny**. A write outside the
+  roots, a sensitive one (git hooks, agent settings, CI workflows) and any command are denied in both modes;
+  `deny` rules never reach CLike. Every decision is a `🔐` line in the chat, and a write still denied is
+  named when the phase ends. Codex and OpenCode are unchanged: their sandbox decides.
 
 ### Authentication
 Local agents authenticate through their own CLI session. No cloud API key is

@@ -152,3 +152,27 @@ test('a large plan (300 REQs) merges a release patch without losing a line or a 
   assert.equal(p.reqs.length, 301);
   assert.equal(p.snapshot.progressPct, 100);
 });
+
+test('a document rewritten whole gets back the lines it dropped, in their sections, keeping the new ones', () => {
+  const { keepEveryLine } = require('../harper-patch');
+  // the live bench: OpenCode on a local model rewrote PLAN.md and dropped its KIT Readiness section
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clike-keep-'));
+  fs.mkdirSync(path.join(root, 'docs', 'harper'), { recursive: true });
+  const before = '# PLAN — P\n\n## Plan Snapshot\n- **Counts:** total=1\n\n## REQ-IDs Table\n| ID | T |\n| REQ-001 | a |\n\n## Dependency Graph\n- REQ-002 → REQ-001\n\n## Risks\n| Risk | Owner |\n| slow | ops |\n\n## KIT Readiness\n- REQ-001: ready\n';
+  const rewritten = '# PLAN — P\n\n## Plan Snapshot\n- **Counts:** total=2\n\n## Dependency Graph\n- REQ-003 → REQ-001\n\n## Release v2\n- REQ-003\n';
+  fs.writeFileSync(path.join(root, 'docs/harper/PLAN.md'), rewritten);
+  fs.writeFileSync(path.join(root, 'docs/harper/plan.json'), JSON.stringify({ reqs: [{ id: 'REQ-001' }, { id: 'REQ-003' }] }));
+  const kept = keepEveryLine({ root, files: [], isAgent: true, before: { 'docs/harper/PLAN.md': before },
+    refreshPlanMd: (md) => md.replace(/- \*\*Counts:\*\*.*\n/, '- **Counts:** total=2\n') });
+  assert.deepEqual(kept, [{ target: 'docs/harper/PLAN.md', restored: 7 }]);
+  assert.ok(fs.readFileSync(path.join(root, 'docs/harper/PLAN.md'), 'utf8').includes('## Risks\n| Risk | Owner |\n| slow | ops |'), 'another table comes back whole');
+  const md = fs.readFileSync(path.join(root, 'docs/harper/PLAN.md'), 'utf8');
+  assert.ok(md.includes('## Dependency Graph\n- REQ-003 → REQ-001\n- REQ-002 → REQ-001'), 'the dropped line back in its section');
+  assert.ok(md.includes('## KIT Readiness\n- REQ-001: ready') && md.includes('## Release v2\n- REQ-003'), 'the dropped section back, the new one kept');
+  assert.equal((md.match(/Counts/g) || []).length, 1, 'the snapshot is not content: refreshed, not doubled');
+  assert.ok(!md.includes('| REQ-001 | a |'), 'the REQ-IDs table is rewritten from plan.json, its old rows are not put back');
+  // nothing dropped: nothing done; cloud documents not returned: nothing done
+  assert.deepEqual(keepEveryLine({ root, files: [], isAgent: true, before: { 'docs/harper/PLAN.md': md } }), []);
+  assert.deepEqual(keepEveryLine({ root, files: [], isAgent: false, before: { 'docs/harper/SPEC.md': '# SPEC\nx\n' } }), []);
+  fs.rmSync(root, { recursive: true, force: true });
+});

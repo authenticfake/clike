@@ -41,7 +41,9 @@ for uvicorn_logger in ("uvicorn", "uvicorn.error", "uvicorn.access"):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
-        if clike_mcp is not None:
+        # the MCP session manager exists only once its app is mounted (CLIKE_MCP_SERVER_ENABLED): with the server
+        # off, starting it raised at startup and the orchestrator did not start
+        if clike_mcp is not None and _mcp_enabled:
             async with clike_mcp.session_manager.run():
                 yield
         else:

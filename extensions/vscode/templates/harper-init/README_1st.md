@@ -54,6 +54,7 @@ Harper is an outcome-driven, AI-native workflow: IDEA → SPEC → PLAN → KIT 
   - `/spec`: generate/update SPEC from IDEA.
   - `/plan`: generate/update PLAN from SPEC.
   - `/kit`: implement & test in short loops.
+  - Deprecated (kept for compatibility, cloud execution only; `/eval REQ --fix` and `/gate` cover them):
   - `/kit [REQ-ID] --integrity`: → runs `integrity_eval` on the latest candidate for that REQ.
   - `/kit [REQ-ID] --hardener`:→ runs `promotion_hardener` on the latest candidate for that REQ.
   - `/kit [REQ-ID] --promotion-eval`: → runs `promotion_eval` on the latest candidate for that REQ.
@@ -74,9 +75,17 @@ docs/harper/
   PLAYBOOK.md   # how to fill IDEA/SPEC, gates & commands
   IDEA.md       # business/tech idea (human+assistant)
   SPEC.md       # system specification (human+assistant)
+  ux/           # UI references: HTML prototypes, CSS, mockups, screenshots, Figma exports
+docs/inputs/    # requirement documents (docx, pdf, xlsx, pptx, md) — the Figma link too
+docs/reference/ # background for /idea, /spec, /plan (the KIT does not read it)
 runs/           # manifests, diffs, test logs
 .clike/         # project config & policy
 ```
+
+UI material goes in `docs/harper/ux/`: `/spec`, `/plan` and every `/kit` reproduce it. A Figma file can be
+read live by the local agents through the Figma MCP server (add it to the agent and sign in once, from a
+terminal); keep an export of its main frames in `docs/harper/ux/` as well (HTML for a cloud model, which reads only the
+names of images).
 
 ## CLike Capability System
 

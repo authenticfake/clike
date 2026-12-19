@@ -813,6 +813,7 @@ var HELP_COMMANDS = [
   {cmd:'/plan [spec_path]', desc:'Generates/Updates PLAN.md from the SPEC; each REQ lists the use-case steps it implements (covers) and CLike then reports every SPEC step no REQ covers (⚠ USE CASES); each REQ says whether it is KIT-ready (kit_ready, blockers: only questions the owner must answer, ordinary choices are decided in the SPEC Assumptions) and CLike lists those that wait (⚠ KIT READINESS)'},
   {cmd:'/extend [REQ-ID] "<title>" | --after REQ-ID [--from attachment]', desc:'Appends new REQs to PLAN.md/plan.json without modifying consolidated REQs'},
   {cmd:'/add-req', desc:'Alias for /extend'},
+  // the follow-up flags are DEPRECATED (cloud execution only, kept for compatibility; see slash-parser.js)
   {cmd:'/kit [REQ-ID] [--integrity|--hardener|--promotion-eval|--phases=...]', desc:'Runs base KIT by default, or explicit follow-up KIT phases on an existing/generated candidate. Candidate in runs/kit/<REQ>/ (src/, test/, ci/, docs/, root/ for repository-root files like scripts/ or deploy/); --repair uses the latest eval failures'},
   {cmd:'/kit <REQ-ID> (clike.kit.acceptanceFirst)', desc:'Acceptance-first: tests and eval profile from SPEC/PLAN written and locked first, then the code against them'},
   {cmd:'/kit REQ-001 --repair --methodology bmad --agent developer', desc:'Runs a governed BMAD developer repair pass inside KIT candidate roots'},
